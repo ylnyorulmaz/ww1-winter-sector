@@ -182,6 +182,7 @@
                     <span class="text-[9px] text-emerald-400/80 uppercase">Allied Inf</span>
                     <span class="font-bold text-emerald-300 whitespace-nowrap"><span id="hud-friendly-inf">10 / 10</span> <span id="hud-morale-txt" class="text-[10px] text-red-300"></span></span>
                     <div class="flex items-center gap-1 mt-0.5" title="Ortalama moral"><span class="text-[8px] text-slate-400 uppercase">Moral</span><div class="w-12 h-1.5 rounded-full bg-slate-800 overflow-hidden border border-slate-600/60"><div id="hud-morale-bar" class="h-full transition-all duration-300" style="width: 80%"></div></div></div>
+                    <span id="hud-own-mg" class="roomy text-[10px] whitespace-nowrap"></span>
                 </div>
                 <div class="flex flex-col">
                     <span class="text-[9px] text-amber-300/80 uppercase">Mark I Armor</span>
@@ -242,6 +243,7 @@
         </div>
         <div id="build" class="mt-2 flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
             <div id="supply" class="rounded-lg px-2.5 py-1.5 font-bold text-amber-200 flex items-center justify-center" style="background:rgba(15,23,42,0.8)" title="İkmal puanı">İKMAL 0</div>
+            <button id="build-gun" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
             <button id="build-trench" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
             <button id="build-bags" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
             <button id="build-wire" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
@@ -1311,7 +1313,7 @@
         const COVER_KIND = {
             bags: { label: 'Kum torbası arkasında', bonus: 15, hit: 0.5 }, wall: { label: 'Duvar arkasında', bonus: 15, hit: 0.45 },
             trench: { label: 'Siperde', bonus: 20, hit: 0.35 }, crater: { label: 'Mermi çukurunda', bonus: 10, hit: 0.65 },
-            barricade: { label: 'Barikatın arkasında', bonus: 15, hit: 0.45 }, window: { label: 'Evin penceresinde', bonus: 20, hit: 0.17 }, indoors: { label: 'Evin içinde', bonus: 16, hit: 0.6 }, nest: { label: 'Makineli yuvasında', bonus: 20, hit: 0.07, flank: 0.5 }
+            barricade: { label: 'Barikatın arkasında', bonus: 15, hit: 0.45 }, window: { label: 'Evin penceresinde', bonus: 20, hit: 0.17 }, indoors: { label: 'Evin içinde', bonus: 16, hit: 0.6 }, nest: { label: 'Makineli yuvasında', bonus: 20, hit: 0.07, flank: 0.5 }, gunpit: { label: 'Makineli yerinde', bonus: 20, hit: 0.24 }
         };
         const coverSpots = [], buildings = []; // buildings: footprints nobody can walk or see through
         for (const c of SHELL_HOLES) for (let i = 0; i < 3; i++) coverSpots.push({ x: c.x + Math.cos(i * 2.094 + 0.5) * c.r * 0.45, z: c.z + Math.sin(i * 2.094 + 0.5) * c.r * 0.45, side: 'friendly', kind: COVER_KIND.crater });
@@ -1980,7 +1982,7 @@
                 for (let i = 0; i < 18; i++) { const a = i / 18 * 6.28; smoke.add(x + Math.cos(a) * 0.5, y + 0.2, z + Math.sin(a) * 0.5, { vx: Math.cos(a) * 9, vy: 0.7 + Math.random() * 0.8, vz: Math.sin(a) * 9, size: 0.5, grow: 1.9, life: 0.9, alpha: 0.6, color: DUST, drag: 3.4 }); }
                 for (let i = 0; i < 6; i++) smoke.add(x + around(0.25), y + 0.8 + i * 0.45, z + around(0.25), { vx: 0.5, vy: 2.4 - i * 0.2, size: 0.9, grow: 2.6, life: 2.6 + i * 0.25, alpha: 0.55, color: i % 2 ? POWDER : SOOT, drag: 0.7, spin: around(0.5) });
             }
-            if (heavyGun) heavyGun.blast(pos, mills ? 78 : damage > 80 ? 48 : 15);
+            for (const gun of [heavyGun, ownGun]) if (gun) gun.blast(pos, mills ? 78 : damage > 80 ? 48 : 15);
             state.shake = Math.min(1, state.shake + 0.55 * k);
 
             for (const u of units) {
@@ -2414,6 +2416,7 @@
             mgBack: ['Bırak demiri, piyadeye dön!', 'Delinmiyor bu, piyadeyi tara!'],
             mgReload: ['Şerit bitti, şerit ver!', 'Yeni şerit, çabuk!'],
             mgTakeOver: ['Makineliye ben geçiyorum!', 'Çekil, ben basarım!'],
+            ownGunLost: ['Bizim makineli sustu!', 'Vickers\'ın başında kimse kalmadı!'], manGun: ['Makineli bizde!', 'Vickers hazır, gelsinler!'],
             mgSilent: ['Makineli sustu, koşun!', 'Sustu lan, yürüyün!'],
             mgProne: ['Makineli! Yat yere!', 'Yat yat yat!', 'Kafanı kaldırma!'], mgCover: ['Siper al, siper!', 'Çukura atla!'], mgTankWalk: ['Tankın arkasına geç!', 'Tankla beraber yürü, yavaş!'], mgUp: ['Kalk, sıçra!', 'Şimdi, koş koş!'],
             tankAlone: ['Tank yalnız kaldı, bombayla gidin!', 'Piyadesi yok bunun, yürüyün!'], intoHouse: ['Eve girin, eve!', 'Pencerelere geçin!'], outOfHouse: ['Ev başımıza yıkılıyor, çıkın!'],
@@ -2487,6 +2490,7 @@
             if (u.indoors) return u.atPost ? COVER_KIND.window : COVER_KIND.indoors;
             const x = u.root.position.x, z = u.root.position.z;
             if (Math.hypot(x - GUN_NEST.x, z - GUN_NEST.z) < GUN_NEST.r - 0.2) return COVER_KIND.nest;
+            if (ownGun && ownGun.ready && Math.hypot(x - ownGun.at.x, z - ownGun.at.z) < 1.9) return COVER_KIND.gunpit;
             if (tankUnit && u.team === 'friendly') {
                 const d = Math.hypot(x - tankUnit.root.position.x, z - tankUnit.root.position.z);
                 if (d < 4.6 && z > tankUnit.root.position.z - 1.5) return { label: tankUnit.alive ? 'Tankın arkasında' : 'Enkazın arkasında', bonus: 16, hit: 0.45 };
@@ -2710,7 +2714,7 @@
                 this.hitbox.position.y = 0.9; this.hitbox.userData.unit = this;
                 this.root.add(this.hitbox); unitHitboxes.push(this.hitbox);
 
-                this.role = null; this.atGun = false;                      // machine gun team: gunner, loader, carrier
+                this.attacker = false; this.role = null; this.atGun = false; // machine gun team: gunner, loader, carrier
                 this.indoors = false; this.level = null; this.claim = this.atPost = null; this.path = null; // the floor of the house he is on, and the window that is his
                 this.nearestEnemy = this.target = null; this.scanIn = Math.random() * 0.25; this.lastSeen = 0; this.postIn = 2 + Math.random() * 2;
                 this.suppression = 0; this.drill = null; this.drillGrace = 0; this.crawl = 0; this.hunt = false;
@@ -2930,6 +2934,7 @@
                 const weights = kinds.map((k) => PANIC[k].weights[this.experience] * (k === 'flee' ? 1 + stage * 0.5 + (this.alone ? 0.6 : 0) : k === 'cower' && this.cover ? 1.5 : 1));
                 let roll = Math.random() * weights.reduce((a, b) => a + b, 0), kind = 'cower';
                 for (let i = 0; i < kinds.length; i++) { roll -= weights[i]; if (roll <= 0) { kind = kinds[i]; break; } }
+                if (this.team === 'friendly' && kind === 'flee') leaveGun(this);
                 this.panic = kind; this.panicTime = 0; this.panicGoal = null; this.fallingBack = false; this.stopBayonetCharge(); this.targetPos = null; this.focusTarget = null; this.drill = this.bombOrder = null; this.atGun = false; if (kind === 'flee') this.release();
                 if (kind === 'cower' && !this.cover) this.panicGoal = findCoverSpot(this, 9);
                 if (kind === 'flee') this.panicGoal = this.fleeGoal();
@@ -3039,6 +3044,7 @@
                 if (this.suppression > 0.28) this.react();
             }
             react() {
+                if (this.role || this.team === 'enemy' && !this.attacker) return; // crews stay at their gun, the garrison at its post
                 if (this.drill || this.fallingBack || this.drillGrace > 0 || this.bayonetActive || (this.bombOrder && this.bombOrder.wind !== undefined) || this.panic || this.indoors || (this.cover && !this.targetPos)) return;
                 const p = this.root.position, tank = tankUnit && tankUnit.alive && tankUnit.hasShelter() ? p.distanceTo(tankUnit.root.position) : Infinity, spot = findCoverSpot(this, 7);
                 const odds = [['prone', 0.5], ['cover', spot ? 0.45 + this.experience * 0.15 : 0], ['tank', tank < 15 ? (tank < 9 ? 0.75 : 0.4) + this.experience * 0.12 : 0]];
@@ -3056,7 +3062,7 @@
                 this.suppression = Math.max(0, this.suppression - dt * 0.4); this.drillGrace -= dt; this.orderLag -= dt;
                 const d = this.drill; if (!d) return;
                 if (d.ordered) return; // told to stay down
-                d.t += dt; const quiet = !heavyGun.firing(4);
+                d.t += dt; const foeGun = this.team === 'friendly' ? heavyGun : ownGun, quiet = !(foeGun && foeGun.firing(4));
                 if (d.kind === 'prone') { if (d.t > d.hold && (this.suppression < 0.6 || d.t > d.hold + 3) || quiet && d.t > Math.min(1.8, d.hold)) this.endDrill(); }
                 else if (d.kind === 'cover') { if (d.there) d.still += dt; if (d.still > d.hold || d.t > 12 || quiet && d.still > 1) this.endDrill(); }
                 else { // behind the tank: for as long as it rolls on and the gun can still fire
@@ -3083,6 +3089,7 @@
 
             // ---- The garrison's own judgement: into the house when it gets hot outside, out of it when it comes down, somewhere else when there is nothing to shoot at
             updatePost(dt) {
+                this.suppression = Math.max(0, this.suppression - dt * 0.4);
                 if ((this.postIn -= dt) > 0 || this.targetPos || this.role) return;
                 this.postIn = 0.8 + Math.random() * 0.6;
                 const close = this.nearestEnemy && this.nearestEnemy.type === 'infantry' ? this.root.position.distanceTo(this.nearestEnemy.root.position) : Infinity;
@@ -3117,7 +3124,7 @@
             fireAt(target, moving, wild = false) {
                 const shaken = this.morale < MORALE_SHAKEN, exp = EXPERIENCE[this.experience];
                 const auraBoost = this.hasNearbyOfficer() ? 0.93 : 1.0, rankBoost = 1 - this.rankLevel * 0.15;
-                this.fireCD = wild ? 0.45 + Math.random() * 0.4 : ((this.team === 'friendly' ? 1.15 : 1.3) + Math.random() * 0.65) * auraBoost * rankBoost * (shaken ? 1.35 : 1) * (this.vengeance > 0 ? 0.85 : 1);
+                this.fireCD = wild ? 0.45 + Math.random() * 0.4 : ((this.team === 'friendly' ? 1.15 : 1.3) + Math.random() * 0.65) * auraBoost * rankBoost * (shaken ? 1.35 : 1) * (this.vengeance > 0 ? 0.85 : 1) * (this.team === 'enemy' && this.suppression > 0.4 ? 1.6 : 1); // with a Vickers on their window they keep their heads down
                 this.recoilTimer = 0.1; this.firedAt = state.time;
                 const muzzle = new THREE.Vector3(0, 0.03, 0.9).applyMatrix4(this.rifleGroup.matrixWorld); sfx.playRifle(muzzle, this.team === 'enemy', this.indoors);
                 const spread = wild ? 3.4 : moving ? 1.3 : shaken ? 1.0 : 0.6;
@@ -3232,7 +3239,7 @@
                 this.updateMorale(dt);
                 this.root.position.y = this.groundY();
                 if (this.panic) { this.updatePanic(dt, nearestEnemy, nearestDist); return; }
-                if (this.role && heavyGun.work(this, dt)) return;
+                if (this.role && (this.team === 'friendly' ? ownGun : heavyGun).work(this, dt)) return;
                 if (this.team === 'friendly') this.updateDrill(dt); else this.updatePost(dt);
                 if (this.bombOrder && this.updateBomb(dt)) return;
 
@@ -3316,7 +3323,9 @@
         // 500 rounds a minute in bursts, belts of 100. It sweeps a wide front, cannot turn to the rear, and stops for a fresh belt: that is the moment to run.
         const MG = { range: 34, arc: 1.25, turn: 0.95, gap: 0.12, belt: 100, hit: 0.43, damage: 50, reload: 4.4 };
         class HeavyGun {
-            constructor() {
+            // face: the direction its front looks to, 0 is south. The arc it can sweep lies around that.
+            constructor(team = 'enemy', at = GUN_NEST, face = 0) {
+                this.team = team; this.at = at; this.face = face; this.ours = team === 'friendly';
                 this.base = new THREE.Group(); scene.add(this.base);
                 const steel = 0x77838c, dark = 0x4a535b, brass = 0xc79a45, wood = 0x5a4431, cloth = 0xb3a67e, can = 0x3f4a44;
                 const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.25 });
@@ -3326,11 +3335,12 @@
                 this.turret = new THREE.Group(); this.turret.scale.setScalar(S); this.base.add(this.turret);
                 // the sledge: two runners turned up in front, cross bars, four legs up to the cradle
                 const sled = [];
-                for (const s of [-1, 1]) {
+                if (this.ours) for (const [a, len] of [[0.75, 0.95], [-0.75, 0.95], [Math.PI, 1.15]]) { const leg = new THREE.CylinderGeometry(0.026, 0.032, len, 7); leg.rotateX(-0.98); leg.translate(0, 0.28, len * 0.42); leg.rotateY(a); sled.push(paintedPart(leg, 0x5b6248, 0, 0, 0)); } // the Vickers stood on a tripod
+                else for (const s of [-1, 1]) {
                     sled.push(boxPart(0.06, 0.06, 1.25, dark, s * 0.24, 0.07, -0.05), boxPart(0.06, 0.06, 0.34, dark, s * 0.24, 0.14, 0.68, -0.55), cyl(0.022, 0.022, 0.62, steel, s * 0.17, 0.33, 0.24, -0.5), cyl(0.022, 0.022, 0.66, steel, s * 0.17, 0.33, -0.34, 0.55));
                     sled.push(boxPart(0.1, 0.05, 0.16, wood, s * 0.24, 0.12, -0.52));
                 }
-                for (const z of [-0.55, 0.05, 0.55]) sled.push(cyl(0.02, 0.02, 0.5, steel, 0, 0.09, z, 0, Math.PI / 2));
+                if (!this.ours) for (const z of [-0.55, 0.05, 0.55]) sled.push(cyl(0.02, 0.02, 0.5, steel, 0, 0.09, z, 0, Math.PI / 2));
                 sled.push(boxPart(0.3, 0.05, 0.3, dark, 0, 0.56, -0.05)); build(sled, this.turret);
                 // the gun itself, tilting on the cradle
                 this.gun = new THREE.Group(); this.gun.position.set(0, 0.68, 0); this.turret.add(this.gun);
@@ -3351,22 +3361,25 @@
                 this.muzzleAt = new THREE.Vector3(); this.reset();
             }
             reset() {
-                const y = getTerrainHeight(GUN_NEST.x, GUN_NEST.z); this.base.position.set(GUN_NEST.x, y, GUN_NEST.z);
-                this.yaw = 0; this.pitch = 0; this.opened = false; this.hp = 100; this.ready = true; this.rounds = MG.belt; this.reloading = 0; this.burst = 0; this.shotIn = 1.5; this.pause = 1.2; this.target = null; this.scanIn = 0; this.heat = 0; this.shake = 0;
+                const y = getTerrainHeight(this.at.x, this.at.z); this.base.position.set(this.at.x, y, this.at.z); this.kit.rotation.y = this.face; this.base.visible = true;
+                this.yaw = this.face; this.pitch = 0; this.opened = false; this.hp = 100; this.ready = true; this.rounds = MG.belt; this.reloading = 0; this.burst = 0; this.shotIn = 1.5; this.pause = 1.2; this.target = null; this.scanIn = 0; this.heat = 0; this.shake = 0;
                 this.crew = []; this.swapIn = 0; this.joined = 0; this.lastShot = -99; this.silentSaid = false; this.startled = 0; this.tankBursts = 0; this.tankRetry = 0; this.sawTank = false; this.bounces = 0;
-                this.turret.rotation.set(0, 0, 0); this.turret.position.set(0, 0, 0); this.gun.rotation.set(0, 0, 0); this.beltIn.visible = this.beltOut.visible = true;
+                this.turret.rotation.set(0, this.face, 0); this.turret.position.set(0, 0, 0); this.gun.rotation.set(0, 0, 0); this.beltIn.visible = this.beltOut.visible = true;
             }
             get position() { return this.base.position; }
+            // A direction as the nearest turn from the front of the gun
+            toward(dx, dz) { let a = Math.atan2(dx, dz) - this.face; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return this.face + a; }
+            inArc(yaw, more = 0) { return Math.abs(yaw - this.face) <= MG.arc + more; }
             // Where each of the crew works, turning with the gun
             station(role) { const [x, z] = { gunner: [0, -0.86], loader: [-0.86, -0.3], carrier: [1.05, -0.62] }[role], c = Math.cos(this.yaw), s = Math.sin(this.yaw); return { x: this.position.x + x * c + z * s, z: this.position.z - x * s + z * c }; }
             man(role) { return this.crew.find((u) => u.role === role && u.alive && !u.surrendered && !u.panic && u.atGun); }
             firing(within = 3) { return this.ready && state.time - this.lastShot < within; }
-            say(list, who = null, must = true) { const u = who || this.man('gunner') || this.crew.find((c) => c.alive && !c.panic); if (u) shoutFrom(u, list, 'enemy', must); }
+            say(list, who = null, must = true) { const u = who || this.man('gunner') || this.crew.find((c) => c.alive && !c.panic); if (u) shoutFrom(u, list, this.team, must); }
 
             // Called by a crew member every frame instead of his rifleman's routine. False: he has to look after himself.
             work(u, dt) {
                 if (!this.ready) { u.role = null; u.atGun = false; return false; }
-                if (units.some((o) => o.team === 'friendly' && o.type === 'infantry' && o.alive && !o.surrendered && o.root.position.distanceTo(u.root.position) < 2.4)) { u.atGun = false; return false; }
+                if (units.some((o) => o.team !== this.team && o.type === 'infantry' && o.alive && !o.surrendered && o.root.position.distanceTo(u.root.position) < 2.4)) { u.atGun = false; return false; }
                 const at = this.station(u.role), d = Math.hypot(at.x - u.root.position.x, at.z - u.root.position.z);
                 if (d > 1.4) { u.atGun = false; u.stateLabel = 'Makineliye koşuyor'; u.navTo(new THREE.Vector3(at.x, 0, at.z), null, 4.8, 0.3, dt); u.applyPose(dt, 'run', true, 0.7); return true; }
                 u.atGun = true;
@@ -3380,17 +3393,19 @@
             }
 
             behindSteel(u) { // is the tank in the way?
-                if (!tankUnit) return false; const q = u.root.position, t = tankUnit.root.position, dx = q.x - this.position.x, dz = q.z - this.position.z, n = Math.hypot(dx, dz) || 1, tx = t.x - this.position.x, tz = t.z - this.position.z, along = (tx * dx + tz * dz) / n;
+                if (!tankUnit || this.ours) return false; const q = u.root.position, t = tankUnit.root.position, dx = q.x - this.position.x, dz = q.z - this.position.z, n = Math.hypot(dx, dz) || 1, tx = t.x - this.position.x, tz = t.z - this.position.z, along = (tx * dx + tz * dz) / n;
                 return along > 0 && along < n && Math.abs(tx * dz - tz * dx) / n < 1.6;
             }
+            // Ours fires from anywhere, so a house may stand in between. A man at a window can be hit if the window looks this way.
+            clearTo(u) { const { x, z } = this.position, q = u.root.position, s = u.indoors && u.atPost; if (s && (x - s.x) * s.nx + (z - s.z) * s.nz < 2) return false; return clearLine(x, z, q.x, q.z, 0, s ? buildings[buildings.length - 1] : null); }
             pickTarget() {
                 const { x, z } = this.position; let best = null, score = Infinity;
                 for (const u of units) {
-                    if (u.team !== 'friendly' || !u.alive || u.surrendered || u.type !== 'infantry' || u.indoors) continue;
-                    const dx = u.root.position.x - x, dz = u.root.position.z - z, d = Math.hypot(dx, dz);
-                    if (d > MG.range || d < 1.5 || Math.abs(Math.atan2(dx, dz)) > MG.arc) continue;
-                    let s = d + (u.drill && u.drill.kind === 'prone' ? 7 : 0) + (u.cover ? 5 : 0) + (this.behindSteel(u) ? 14 : 0) + (u.panic === 'flee' ? 6 : 0) + Math.abs(Math.atan2(dx, dz) - this.yaw) * 5;
-                    for (const o of units) if (o !== u && o.team === 'friendly' && o.alive && o.type === 'infantry' && Math.abs(o.root.position.x - u.root.position.x) + Math.abs(o.root.position.z - u.root.position.z) < 4) s -= 0.9;
+                    if (u.team === this.team || !u.alive || u.surrendered || u.type !== 'infantry' || u.indoors && !(this.ours && u.atPost)) continue;
+                    const dx = u.root.position.x - x, dz = u.root.position.z - z, d = Math.hypot(dx, dz), yaw = this.toward(dx, dz);
+                    if (d > MG.range || d < 1.5 || !this.inArc(yaw) || this.ours && !this.clearTo(u)) continue;
+                    let s = d + (u.drill && u.drill.kind === 'prone' ? 7 : 0) + (u.cover ? 5 : 0) + (this.behindSteel(u) ? 14 : 0) + (u.panic === 'flee' ? 6 : 0) + Math.abs(yaw - this.yaw) * 5 + (u.indoors ? 9 : 0);
+                    for (const o of units) if (o !== u && o.team === u.team && o.alive && o.type === 'infantry' && Math.abs(o.root.position.x - u.root.position.x) + Math.abs(o.root.position.z - u.root.position.z) < 4) s -= 0.9;
                     if (s < score) { score = s; best = u; }
                 }
                 return best;
@@ -3410,7 +3425,7 @@
                     const next = calm.find((u) => u.role === 'loader') || calm[0];
                     if (next && this.swapIn > 1.9) { for (const u of this.crew) if (u.role === 'gunner' && u !== next) u.role = 'loader'; next.role = 'gunner'; this.swapIn = 0; this.say(SHOUTS.mgTakeOver, next); }
                     else if (!next && this.swapIn > 3.2 && this.joined < 2) { // the whole crew is gone: a rifleman nearby may run to the gun
-                        const u = units.filter((o) => o.team === 'enemy' && o.type === 'infantry' && o.alive && !o.panic && !o.surrendered && !o.role && !o.indoors && o.experience > 0 && Math.hypot(o.root.position.x - this.position.x, o.root.position.z - this.position.z) < 11)[0];
+                        const u = units.filter((o) => o.team === this.team && o.type === 'infantry' && o.alive && !o.panic && !o.surrendered && !o.role && !o.indoors && !o.rankLevel && o.experience > 0 && Math.hypot(o.root.position.x - this.position.x, o.root.position.z - this.position.z) < 11)[0];
                         this.swapIn = 0; if (u) { this.joined++; u.role = 'gunner'; u.release(); u.targetPos = null; this.crew.push(u); this.say(SHOUTS.mgTakeOver, u); }
                     }
                     if (!someone && !calm.length && !this.silentSaid) this.fellSilent();
@@ -3418,7 +3433,7 @@
                 if (!gunner) return;
 
                 // The first sight of the tank stops them in mid burst. Then they try it, and watch their bullets fly off.
-                const tankSeen = tankUnit && tankUnit.alive && Math.hypot(tankUnit.root.position.x - this.position.x, tankUnit.root.position.z - this.position.z);
+                const tankSeen = !this.ours && tankUnit && tankUnit.alive && Math.hypot(tankUnit.root.position.x - this.position.x, tankUnit.root.position.z - this.position.z);
                 const tankYaw = tankUnit ? Math.atan2(tankUnit.root.position.x - this.position.x, tankUnit.root.position.z - this.position.z) : 0;
                 if (tankSeen && !this.sawTank && tankSeen < 25 && Math.abs(tankYaw) < MG.arc) {
                     this.sawTank = true; this.startled = 1.3; this.burst = 0; this.tankBursts = 2; this.tankRetry = 15; this.bounces = 0;
@@ -3436,10 +3451,10 @@
                 this.scanIn -= dt;
                 if (atTank) this.target = tankUnit;
                 else if (this.scanIn <= 0 && this.burst <= 0 || !this.target || !this.target.alive || this.target === tankUnit || this.target.indoors) { this.scanIn = 0.5; this.target = this.pickTarget(); }
-                if (!this.target) { this.burst = 0; this.yaw += -this.yaw * Math.min(1, dt * 0.5); return; }
+                if (!this.target) { this.burst = 0; this.yaw += (this.face - this.yaw) * Math.min(1, dt * 0.5); return; }
 
-                const p = this.target.root.position, dx = p.x - this.position.x, dz = p.z - this.position.z, d = Math.hypot(dx, dz), want = Math.atan2(dx, dz);
-                if (Math.abs(want) > MG.arc + 0.1) { this.target = null; this.burst = 0; return; }
+                const p = this.target.root.position, dx = p.x - this.position.x, dz = p.z - this.position.z, d = Math.hypot(dx, dz), want = this.toward(dx, dz);
+                if (!this.inArc(want, 0.1)) { this.target = null; this.burst = 0; return; }
                 const sweep = this.burst > 0 ? Math.sin(state.time * 3.1) * (atTank ? 0.03 : 0.085) : 0, off = want + sweep - this.yaw;
                 this.yaw += THREE.MathUtils.clamp(off, -MG.turn * dt, MG.turn * dt); this.pitch += (Math.atan2(p.y + (atTank ? 1.2 : 0.7) - (this.position.y + 0.88), d) - this.pitch) * Math.min(1, dt * 8);
                 if (this.burst <= 0) {
@@ -3447,7 +3462,7 @@
                     this.burst = Math.min(this.rounds, 9 + Math.floor(Math.random() * 9)); this.shotIn = 0;
                     if (!this.opened) { // everyone in the open sees it start and reacts at once, hit or not
                         this.opened = true; this.say(SHOUTS.mgOpen, gunner);
-                        for (const u of squadOf('friendly')) if (u.alive && Math.random() < 0.8) setTimeout(() => { if (u.alive) u.react(); }, 150 + Math.random() * 700);
+                        for (const u of squadOf(this.ours ? 'enemy' : 'friendly')) if (u.alive && Math.random() < 0.8) setTimeout(() => { if (u.alive) u.react(); }, 150 + Math.random() * 700);
                     }
                 }
                 this.shotIn -= dt;
@@ -3466,15 +3481,15 @@
                 sfx.playMachineGun(this.muzzleAt); spawnMuzzleFlash(this.muzzleAt, 1.15); if (Math.random() < 0.3) flashLight(this.muzzleAt, 0xffb84d, 13, 11, 0.07);
                 if (Math.random() < 0.6) glow.add(this.position.x + sx * 0.5, this.position.y + 0.95, this.position.z + cz * 0.5, { vx: cz * 2 + around(0.5), vy: 1.5, vz: -sx * 2 + around(0.5), gravity: -9, size: 0.09, life: 0.5, alpha: 0.8, color: FLAME[0], ground: true }); // spent case
                 let stop = MG.range + 6, steel = false;
-                if (tankUnit) { const dx = tankUnit.root.position.x - x, dz = tankUnit.root.position.z - z, along = dx * sx + dz * cz; if (along > 0 && Math.abs(dx * cz - dz * sx) < 1.75) { stop = Math.max(1, along - 1.9); steel = true; } }
+                if (tankUnit && !this.ours) { const dx = tankUnit.root.position.x - x, dz = tankUnit.root.position.z - z, along = dx * sx + dz * cz; if (along > 0 && Math.abs(dx * cz - dz * sx) < 1.75) { stop = Math.max(1, along - 1.9); steel = true; } }
                 const near = [];
                 for (const u of units) {
-                    if (u.team !== 'friendly' || u.type !== 'infantry' || !u.alive || u.surrendered || u.indoors) continue;
+                    if (u.team === this.team || u.type !== 'infantry' || !u.alive || u.surrendered || u.indoors && !(this.ours && u.atPost)) continue;
                     const dx = u.root.position.x - x, dz = u.root.position.z - z, along = dx * sx + dz * cz; if (along < 1 || along > stop) continue;
                     const across = Math.abs(dx * cz - dz * sx); if (across < 1.9) u.underFire((1 - across / 2.4) * 0.16); if (across < 0.55) near.push([along, u]);
                 }
                 near.sort((a, b) => a[0] - b[0]);
-                for (const [along, u] of near) if (Math.random() < MG.hit * (1 - along / 70) * u.exposure()) { u.takeDamage(MG.damage + Math.random() * 16, this.man('gunner') || this.crew[0]); spawnTracer(this.muzzleAt, u.root.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xffb066, 0.07); return; }
+                for (const [along, u] of near) if ((!this.ours || this.clearTo(u)) && Math.random() < MG.hit * (1 - along / 70) * u.exposure()) { u.takeDamage(MG.damage + Math.random() * 16, this.man('gunner') || this.crew[0]); spawnTracer(this.muzzleAt, u.root.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xffb066, 0.07); return; }
                 if (steel) {
                     const at = new THREE.Vector3(x + sx * stop, tankUnit.root.position.y + 0.7 + Math.random() * 1.1, z + cz * stop); spawnTracer(this.muzzleAt, at, 0xffb066, 0.07);
                     if (tankUnit.alive) tankUnit.bounce(at, sx, cz); else spawnRicochetSparks(at); this.bounces++; return;
@@ -3485,7 +3500,7 @@
             // Blast near the gun: two close hand grenades or two close shells finish it
             blast(pos, power) {
                 if (!this.ready) return; const d = Math.hypot(pos.x - this.position.x, pos.z - this.position.z);
-                if (d < 2.3) { this.hp -= power * (1 - d / 3.4); if (this.hp <= 0) this.wreck('Ağır makineli parçalandı!'); }
+                if (d < 2.3) { this.hp -= power * (1 - d / 3.4); if (this.hp <= 0) this.wreck(this.ours ? 'Makinelimiz parçalandı!' : 'Ağır makineli parçalandı!'); }
             }
             wreck(text) {
                 if (!this.ready) return; this.ready = false; this.burst = 0; this.beltIn.visible = false;
@@ -3493,11 +3508,13 @@
                 this.fellSilent();
             }
             fellSilent() {
-                if (this.silentSaid) return; this.silentSaid = true; const men = squadOf('friendly').filter((u) => u.alive && !u.surrendered); for (const u of men) u.cheer(7);
+                if (this.silentSaid) return; this.silentSaid = true;
+                if (this.ours) { const mates = squadOf('friendly').filter((u) => u.alive && !u.surrendered); for (const u of mates) u.scare(4); if (mates.length) shoutFrom(pick(mates), SHOUTS.ownGunLost, 'panic', true); if (this.ready) showToast('Makinelimiz sustu! Bir mangayla üstüne tıkla, başına geçsinler.', 4200); return; }
+                const men = squadOf('friendly').filter((u) => u.alive && !u.surrendered); for (const u of men) u.cheer(7);
                 const caller = men.filter((u) => !u.panic).sort((a, b) => b.experience - a.experience)[0]; if (caller) shoutFrom(caller, SHOUTS.mgSilent, 'gold', true);
             }
         }
-        let heavyGun = null;
+        let heavyGun = null, ownGun = null; // the garrison's MG 08, and the Vickers the player may put up
 
         // =========================================================================
         // 9. SPAWN SKIRMISH, PROMOTION LIMITS & BAYONET CHARGE
@@ -3589,7 +3606,7 @@
         function triggerBayonetCharge() {
             sfx.init(); if (state.phase === 'prep') return;
             if (state.bayonetCooldown > 0) return;
-            const selInf = Array.from(state.selectedUnits).filter(u => u.team === 'friendly' && u.type === 'infantry' && u.alive);
+            const selInf = Array.from(state.selectedUnits).filter(u => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.role);
             if (selInf.length === 0) {
                 showToast('Süngü hücumu için önce bir manga seç!', 2400);
                 return;
@@ -3611,12 +3628,13 @@
         const ZONE = { prep: { x0: -30, x1: 30, z0: 2, z1: 18.5 } };
         // half and deep: half the length (along x) and half the width; order and letter as on the buttons
         const WORKS = {
+            gun: { name: 'Makineli yeri', label: 'MAKİNELİ', key: 'N', cost: 40, half: 2.0, deep: 2.0 },
             trench: { name: 'Siper', label: 'SİPER', key: 'Z', cost: 25, half: 2.7, deep: 1.7 },
             bags: { name: 'Kum torbası', label: 'KUM TORBASI', key: 'X', cost: 10, half: 1.9, deep: 1.0 },
             wire: { name: 'Dikenli tel', label: 'TEL', key: 'V', cost: 10, half: 2.9, deep: 0.5 }
         };
         // The layout for those who would rather fight: placed in this order for as long as the points last
-        const LAYOUTS = { prep: [['trench', -10, 7.5], ['trench', 10, 9], ['bags', -2.5, 7], ['trench', 1.5, 12], ['bags', 18, 8], ['wire', -18, 6]] };
+        const LAYOUTS = { prep: [['gun', -3.2, 8], ['trench', -11, 7.5], ['trench', 10, 9], ['bags', -18, 8], ['bags', 18, 8]] };
         const works = []; // { kind, x, z, done, cost, at, bags, planks, posts, wire, spots, ditch }
 
         // Everything the player builds is drawn with four objects, filled again when something changes
@@ -3634,6 +3652,8 @@
                 for (const row of [0, 1, 2]) for (let s = -half + 0.5; s < half - 0.2; s += 0.96) { const px = x + s + (row ? 0.1 : 0), y = groundWithoutWorks(px, z - 1.2); if (row < 2) bag(px, y + 0.16, z - 1.2 - row * 0.42, 0); else if (s < half - 1) bag(px + 0.35, y + 0.45, z - 1.3, 0, 0.05); }
             } else if (w.kind === 'bags') {
                 for (const row of [0, 1, 2]) for (let i = 0; i < 4 - (row > 1 ? 1 : 0); i++) { const px = x - half + 0.5 + i * 0.97 + (row % 2) * 0.45, y = getTerrainHeight(px, z); if (row === 1 && i === 3) continue; if (row === 0) { bag(px, y + 0.16, z - 0.22, 0); bag(px, y + 0.16, z + 0.22, 0); } else bag(px + (row > 1 ? 0.1 : 0), y + 0.16 + row * 0.3, z, 0, 0.03); }
+            } else if (w.kind === 'gun') { // a ring of bags, open towards the south, the top row leaves a gap to shoot through
+                const y = getTerrainHeight(x, z); for (let row = 0; row < 3; row++) for (let a = -2.0; a <= 2.0; a += 0.5) { const b = a + (row % 2) * 0.24; if (row === 2 && Math.abs(b) < 0.75 || b > 2.05) continue; bag(x + Math.sin(b) * 1.75, y + 0.15 + row * 0.29, z - Math.cos(b) * 1.75, -b); }
             } else if (w.kind === 'wire') {
                 for (let o = -half + 0.2; o <= half; o += 1.35) { const y = getTerrainHeight(x + o, z); w.posts.push([x + o, y + 0.42, z, 0.7, 0, 1.2], [x + o, y + 0.42, z, -0.7, 0, 1.2]); }
                 for (let i = 0; i < 150; i++) for (const j of [i, i + 1]) { const o = -half + 0.2 + j * (half * 2 - 0.3) / 150, a = j * 0.66; w.wire.push(x + o, getTerrainHeight(x + o, z) + 0.46 + Math.sin(a) * 0.36, z + Math.cos(a) * 0.38); }
@@ -3658,7 +3678,7 @@
         function setDone(w, done) {
             w.done = done;
             if (w.ditch && Math.abs(w.ditch.deep - done) > 0.2 || w.ditch && done === 1) { w.ditch.deep = done; refreshGround(w.x, w.z); }
-            if (done >= 1 && !w.spots) makeSpots(w);
+            if (done >= 1 && !w.spots) { makeSpots(w); if (w.kind === 'gun') setUpGun(w); }
             drawWorks();
         }
         function addWork(kind, x, z, done = 1) {
@@ -3668,9 +3688,10 @@
         }
         function removeWork(w) {
             works.splice(works.indexOf(w), 1); if (w.spots) for (const s of w.spots) { const i = coverSpots.indexOf(s); if (i >= 0) coverSpots.splice(i, 1); }
+            if (w.kind === 'gun' && ownGun && ownGun.pit === w) packGun();
             if (w.ditch) { DUG.splice(DUG.indexOf(w.ditch), 1); refreshGround(w.x, w.z); } drawWorks();
         }
-        function clearWorks() { while (works.length) removeWork(works[0]); restoreScenery(); setTool(null); }
+        function clearWorks() { packGun(); while (works.length) removeWork(works[0]); restoreScenery(); setTool(null); }
 
         // Why something cannot be built here, or null
         const overlaps = (x, z, hw, hd, x2, z2, hw2, hd2) => Math.abs(x - x2) < hw + hw2 && Math.abs(z - z2) < hd + hd2;
@@ -3681,6 +3702,7 @@
             for (const w of works) if (overlaps(x, z, half, deep, w.x, w.z, WORKS[w.kind].half + 0.2, WORKS[w.kind].deep + 0.2)) return 'Burada başka bir şey var.';
             for (const t of FIRE_TRENCHES) if (overlaps(x, z, half, deep, t.x, t.z, t.half + 0.4, 1.8)) return 'Burada zaten siper var.';
             if (overlaps(x, z, half, deep, GUN_NEST.x, GUN_NEST.z, 3.2, 3.2) || overlaps(x, z, half, deep, BARRICADE.x, BARRICADE.z, 3.6, 1.4)) return 'Burada zaten mevzi var.';
+            if (kind === 'gun' && ownGun && ownGun.ready) return 'Makinelimiz zaten kurulu.';
             for (const c of CRATERS) if (Math.hypot(Math.max(0, Math.abs(x - c.x) - half), z - c.z) < (c.burning ? c.r * 0.7 + 1 : kind === 'trench' ? c.r * 0.8 : 0)) return c.burning ? 'Burası yanıyor.' : 'Burası zaten çukur.';
             if (tankUnit && overlaps(x, z, half, deep, tankUnit.root.position.x, tankUnit.root.position.z, 1.8, 3)) return 'Burada tank duruyor.';
             return null;
@@ -3701,6 +3723,20 @@
         }
         function undoWork() { const w = works.findLast((o) => o.at === state.phase); if (!w) return; state.supply += w.cost; removeWork(w); updateBuildRow(); }
         function readyMade() { sfx.init(); const before = works.length; for (const [kind, x, z] of LAYOUTS[state.phase] || []) if (state.supply >= WORKS[kind].cost) build(kind, x, z, true); showToast(works.length > before ? 'Hazır düzen kuruldu. Beğenmediğini geri alabilirsin.' : 'Yeni bir şey koyacak ikmal ya da yer kalmadı.', 2600); }
+
+        // ---- Our machine gun: two men of the nearest squad leave it and work the Vickers ---
+        function setUpGun(w) {
+            const at = { x: w.x, z: w.z }; if (!ownGun) ownGun = new HeavyGun('friendly', at, Math.PI); ownGun.at = at; ownGun.reset(); ownGun.pit = w; manGun();
+        }
+        function packGun() { if (!ownGun) return; for (const u of ownGun.crew) { u.role = null; u.atGun = false; } ownGun.crew = []; ownGun.ready = false; ownGun.silentSaid = true; ownGun.base.visible = false; ownGun.pit = null; }
+        // from: take them from this squad if it has anyone to give
+        function manGun(from = null) {
+            const g = ownGun; if (!g || !g.ready) return; g.crew = g.crew.filter((u) => u.alive && u.role); const need = ['gunner', 'loader'].filter((r) => !g.crew.some((u) => u.role === r)); if (!need.length) return;
+            const fit = (u) => u.type === 'infantry' && u.team === 'friendly' && u.alive && !u.panic && !u.role && !u.rankLevel && !u.surrendered, far = (u) => Math.hypot(u.root.position.x - g.at.x, u.root.position.z - g.at.z) + (u.experience ? 0 : 8) + (from && u.squad !== from ? 40 : 0);
+            const men = units.filter(fit).sort((a, b) => far(a) - far(b)); need.forEach((role, i) => { const u = men[i]; if (!u) return; u.takeOrder(); u.targetPos = u.focusTarget = u.post = null; u.hunt = false; u.role = role; g.crew.push(u); });
+            g.silentSaid = false; if (g.crew[0]) shoutFrom(g.crew[0], SHOUTS.manGun, 'gold');
+        }
+        const leaveGun = (u) => { if (!u.role) return; u.role = null; u.atGun = false; if (ownGun) ownGun.crew = ownGun.crew.filter((o) => o !== u); };
 
         // ---- The ghost under the pointer, and the lines around the zone ---
         const ghost = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false })); ghost.visible = false; ghost.renderOrder = 7; scene.add(ghost);
@@ -3757,9 +3793,8 @@
                 barEl.style.width = `${Math.round(m)}%`; barEl.style.background = moraleColor(m, false);
                 txtEl.textContent = panicking ? `${panicking} panikte` : '';
             }
-            const g = heavyGun; if (!g) return; const manned = g.man('gunner');
-            hudGun.textContent = !g.ready ? 'MG 08: parçalandı' : !manned ? 'MG 08: susturuldu' : g.reloading > 0 ? 'MG 08: şerit değiştiriyor' : `MG 08: ${g.rounds}/${MG.belt}`;
-            hudGun.style.color = !g.ready || !manned ? '#94a3b8' : g.reloading > 0 ? '#fde68a' : '#fb7185';
+            const line = (g, el, name, silent, color) => { const manned = g.man('gunner'); el.textContent = !g.ready ? `${name}: parçalandı` : !manned ? `${name}: ${silent}` : g.reloading > 0 ? `${name}: şerit değiştiriyor` : `${name}: ${g.rounds}/${MG.belt}`; el.style.color = !g.ready || !manned ? '#94a3b8' : g.reloading > 0 ? '#fde68a' : color; };
+            if (heavyGun) line(heavyGun, hudGun, 'MG 08', 'susturuldu', '#fb7185'); const own = document.getElementById('hud-own-mg'); if (ownGun && ownGun.base.visible) line(ownGun, own, 'Vickers', 'boşta', '#6ee7b7'); else own.textContent = '';
         }
 
         let cardShown = '';
@@ -3967,7 +4002,7 @@
             wpRing.position.set(point.x, getTerrainHeight(point.x, point.z) + 0.14, point.z);
             wpRing.visible = true;
 
-            const men = sel.filter((u) => u.type === 'infantry'), goals = focusEnemy ? null : formation(men, point, true);
+            const men = sel.filter((u) => u.type === 'infantry' && !u.role), goals = focusEnemy ? null : formation(men, point, true);
             let refused = 0;
             for (const u of men) {
                 u.post = goals ? goals.get(u) : null; // his place in the squad: a man who was too afraid to come follows once he is himself again
@@ -3988,7 +4023,7 @@
 
         // [C]: everyone in the picked squads goes to the nearest hiding place. Whoever finds none lies down where he is and shoots from there, until the next order.
         function orderCover() {
-            sfx.init(); if (state.phase === 'prep') return; const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive); if (!men.length) { showToast('Önce bir manga seç.', 2000); return; }
+            sfx.init(); if (state.phase === 'prep') return; const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.role); if (!men.length) { showToast('Önce bir manga seç.', 2000); return; }
             for (const u of men) { u.post = null; if (!u.panic && !u.indoors) { u.takeOrder(); u.targetPos = u.focusTarget = null; } }
             for (const u of men) {
                 if (u.panic || u.indoors) continue; hearOrder(u); if (u.cover && u.cover !== COVER_KIND.indoors && !(tankUnit && tankUnit.alive && tankUnit.speed > 0.2 && u.cover.label === 'Tankın arkasında')) continue; // already in a good place
@@ -4008,7 +4043,7 @@
                 const p = u.root.position; let spot = null, best = Infinity; for (const s of home) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < best && !taken.has(s)) { best = d; spot = s; } } if (!spot) continue;
                 taken.add(spot); u.post = new THREE.Vector3(spot.x, 0, spot.z);
                 if (u.panic) { if (u.panic !== 'freeze') { u.panic = 'flee'; u.panicTime = 0; u.panicGoal = u.post.clone(); u.release(); u.cheer(6); } continue; }
-                u.stopBayonetCharge(); u.takeOrder(); hearOrder(u); u.focusTarget = null; u.targetPos = u.post.clone(); u.fallingBack = true;
+                leaveGun(u); u.stopBayonetCharge(); u.takeOrder(); hearOrder(u); u.focusTarget = null; u.targetPos = u.post.clone(); u.fallingBack = true;
                 if (u.vengeance > 0 || u.mood && u.mood[0] === 'blood') { u.orderLag += 2 + Math.random() * 1.5; if (stubborn++ < 2) shoutFrom(u, u.vengeance > 0 ? SHOUTS.unfinished : SHOUTS.stubborn, 'gold'); } // he does not want to go
             }
             if (withTank) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(getRoadCenterX(19), 0, 19); }
@@ -4019,7 +4054,7 @@
         function triggerGeneralAssault() {
             if (state.phase === 'prep') { startAssault(); return; }
             sfx.init(); selectByFilter('all');
-            const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && !u.panic), close = men.filter((u) => u.root.position.z < 1).length, left = squadOf('enemy').filter((u) => u.alive && !u.surrendered).length;
+            const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && !u.panic && !u.role), close = men.filter((u) => u.root.position.z < 1).length, left = squadOf('enemy').filter((u) => u.alive && !u.surrendered).length;
             if (men.length && (close > men.length * 0.55 || left <= 4 && close)) {
                 for (const u of men) { u.takeOrder(); u.targetPos = u.focusTarget = u.post = null; u.hunt = true; }
                 if (tankUnit.alive) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -8); }
@@ -4032,7 +4067,7 @@
 
         // Right click on the house: men go in and take the windows, the rest wait at the front
         function issueHouseOrder() {
-            const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.panic); if (!men.length) return;
+            const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.panic && !u.role); if (!men.length) return;
             for (const u of men) { u.takeOrder(); u.focusTarget = u.post = null; }
             const free = HOUSE.windows.filter((s) => !s.user || s.user.team === 'enemy'); let n = 0; // windows still held by the enemy are taken with the rifle butt
             const rest = []; for (const u of men) { const s = free[n]; if (s) { n++; if (s.user) { u.targetPos = Object.assign(new THREE.Vector3(s.x, 0, s.z), { spot: s }); } else u.goTo(s); } else rest.push(u); }
@@ -4051,7 +4086,7 @@
             if (on) { state.hoveredUnit = null; dossierTooltip.style.display = 'none'; showToast('Hedefi göster: yeşil menzilde, sarı koşup atarlar, kırmızı uzak.', 3200); } updateBombButton();
         }
         function bombMen() {
-            const able = (u) => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.panic && !u.surrendered && u.bombs > 0 && !u.indoors && !u.bombOrder, chosen = [...state.selectedUnits].filter(able);
+            const able = (u) => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.panic && !u.surrendered && !u.role && u.bombs > 0 && !u.indoors && !u.bombOrder, chosen = [...state.selectedUnits].filter(able);
             return chosen.length ? chosen : [...state.selectedUnits].some((u) => u.type === 'infantry') ? [] : units.filter(able);
         }
         // What lies under the pointer, and who could throw at it. Near the nest or a window the mark snaps to it, which helps a finger most.
@@ -4123,6 +4158,7 @@
             const foe = unitNear(x, y, onTouch() ? 20 : 8, (u) => u.team === 'enemy' && !u.surrendered), { groundHits } = raycastAt(x, y);
             if (foe && state.phase !== 'prep') issueGroupOrder(foe.root.position, foe);
             else if (state.phase !== 'prep' && raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
+            else if (groundHits.length && ownGun && ownGun.ready && Math.hypot(groundHits[0].point.x - ownGun.at.x, groundHits[0].point.z - ownGun.at.z) < 2.4 && !(ownGun.man('gunner') && ownGun.man('loader'))) manGun(squads.find(isPicked));
             else if (groundHits.length) issueGroupOrder(groundHits[0].point, null);
         }
 
@@ -4254,7 +4290,7 @@
             if (e.code === 'KeyR') orderRetreat();
             if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
             if (e.code === 'Escape') { setBombAim(false); setTool(null); }
-            const buildKey = ['KeyZ', 'KeyX', 'KeyV', 'KeyN'].indexOf(e.code); if (buildKey >= 0 && state.building) { const kind = Object.keys(WORKS)[buildKey]; if (kind) setTool(state.tool === kind ? null : kind); }
+            const buildKey = ['KeyN', 'KeyZ', 'KeyX', 'KeyV'].indexOf(e.code); if (buildKey >= 0 && state.building) { const kind = Object.keys(WORKS)[buildKey]; if (kind) setTool(state.tool === kind ? null : kind); }
             if (e.code === 'Space') { e.preventDefault(); triggerGeneralAssault(); }
         });
         window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
@@ -4352,7 +4388,7 @@
 
             barField.begin(); ringField.begin(); camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camBack.setFromMatrixColumn(camera.matrixWorld, 2);
             sfx.listen(camera.position, state.camTarget, camRight);
-            heavyGun.update(dt); state.houseGap -= dt;
+            heavyGun.update(dt); if (ownGun) ownGun.update(dt); state.houseGap -= dt;
             updateSquads(dt); updatePhase(dt);
             for (const u of units) { u.update(dt); if (u.drawBody) u.drawBody(); }
             barField.end(); ringField.end();

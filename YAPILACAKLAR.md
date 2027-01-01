@@ -15,7 +15,7 @@ Bir savaş şöyle akar: hazırlık (1 dakika) → hücum → mevziyi çevirme (
 |---|---|---|
 | 1 | **Savaşın aşamaları:** hazırlık, hücum, mevziyi çevirme, karşı taarruz. Üstte hangi aşamada olduğun ve varsa geri sayım yazar. Hazırlıkta kimse ateş etmez, `SAVAŞA BAŞLA` düğmesi hücumu açar. | ✅ **DONE** |
 | 2 | **İnşa etme:** sınırlı ikmal puanıyla siper, kum torbası ve dikenli tel koyarsın. Fareyle tıkla, telefonda dokun. Geri alma ve hazır düzen düğmesi var. | ✅ **DONE** |
-| 3 | **Bizim makineli yeri:** bir Vickers ve iki kişilik ekibi. En yakın mangadan iki asker başına geçer. | ⏳ |
+| 3 | **Bizim makineli yeri:** bir Vickers ve iki kişilik ekibi. En yakın mangadan iki asker başına geçer. | ✅ **DONE** |
 | 4 | **Savaşırken kazma:** kalan puanla savaşın ortasında da kazılır. İki asker kürek sallar, yavaş ilerler, o sırada açıktadır ve ateş edemez. | ⏳ |
 | 5 | **Mevziyi çevirme:** çiftlik alınınca savaş bitmez. Geriden takviye ve yeni ikmal gelir, Almanlar dönmeden mevziyi kuzeye çevirirsin. | ⏳ |
 | 6 | **Alman karşı taarruzu:** kuzeyden dalga dalga gelirler, sıçraya sıçraya ilerler, el bombası atar, süngüyle girerler. Hepsini kırarsan kazanırsın, çiftliği kaptırırsan ya da birlik dağılırsa kaybedersin. | ⏳ |
