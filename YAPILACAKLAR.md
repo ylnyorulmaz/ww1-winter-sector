@@ -19,7 +19,7 @@ Branch: `feat/mangalar` · Oyun tek dosya: `index.html`
 | 8 | **Asker kartı, kimlik:** adı soyadı, rütbesi, birliği ve mangası, yaşı, nereli olduğu, sivildeki işi, en yakın arkadaşı. | ✅ **DONE** |
 | 9 | **Asker kartı, ruh hali:** başına gerçekten ne geldiyse o. Örnek: cenge hazır, kana susamış, arkadaşının öcünü istiyor, korkmuş, "kaybediyoruz" diyor, acemi ve eli ayağı titriyor. Kendi ağzından bir cümle ve nedeni yazar. | ✅ **DONE** |
 | 10 | **Ruh hali savaşa yansır:** öç isteyen ve kana susayan daha zor korkar ama geri çekilmeye ayak sürür. | ✅ **DONE** |
-| 11 | **Denge:** savaşlar otomatik oynatılıp ölçülür. Önceki ölçüm: yalnız taarruz tuşu %47, bombayla oynayan %93 kazanıyor, 30 askerin 18'i gidiyor. | bekliyor |
+| 11 | **Denge:** savaşlar otomatik oynatılıp ölçülür. Önceki ölçüm: yalnız taarruz tuşu %47, bombayla oynayan %93 kazanıyor, 30 askerin 18'i gidiyor. | ✅ **DONE** |
 | 12 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | bekliyor |
 
 ## Sonraki adımlar (şimdi yapılmıyor)
@@ -30,4 +30,20 @@ Branch: `feat/mangalar` · Oyun tek dosya: `index.html`
 
 ## Notlar
 
-(Çalışırken verilen kararlar buraya yazılır.)
+- Ortadaki 2. manganın çavuşu, 1. ve 3. manganın onbaşısı var. `P` artık serbest terfi değil, komutansız kalan mangaya komutan seçme tuşu.
+- Komutan seçilmezse 15 saniye sonra en kıdemli asker kendiliğinden alır. Geriye yalnız çömez kaldıysa kimse almaz, sen seçmelisin.
+- Tek asker seçmek kalktı: askere tıklamak mangasını seçer.
+- Ruh hali zarla belirlenmez, kartta nedeni de yazar. Arkadaşı ölen kıdemli genelde öç ister, çömez genelde yıkılır.
+- Başta üç komutan olması hücumu çok güçlendirdi. Dengelemek için bizim tüfeğin isabeti %34'ten %32'ye indi, Almanlarınki %60'tan %66'ya çıktı, rütbenin verdiği ek can azaldı.
+
+### Denge ölçümü (bilgisayarın kendi kendine oynadığı savaşlar)
+
+| Oynayış | Önce kazanma | Şimdi kazanma | Şimdi ortalama kayıp |
+|---|---|---|---|
+| Yalnız taarruz tuşu | %45 (40 savaş) | %63 (60 savaş) | 26 / 30 |
+| Taarruz, arada bomba | %98 (40 savaş) | %90 (20 savaş) | 20 / 30 |
+| Mangaları ayrı yürüt, siper aldır, bomba at | yoktu | %95 (40 savaş) | 14 / 30 |
+
+### Denenmeyenler
+
+- Gerçek telefon ve gerçek ekran kartı. Telefon boyutu ve parmak hareketleri taklit edilerek denendi.

@@ -113,11 +113,11 @@
             #tools button { padding: 6px 8px; font-size: 10px; } #tools { flex-wrap: nowrap; }
             #deck { left: 6px; right: 6px; bottom: 6px; width: auto !important; padding: 6px; border-radius: 10px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
             .squad-card { padding: 4px 7px; } .squad-card .pips { gap: 2px; margin: 3px 0; } .squad-card .pips i { width: 6px; height: 6px; }
-            #orders { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px; font-size: 10px; } #orders button { padding: 3px 2px; min-height: 38px; white-space: nowrap; }
-            #toast { top: 76px !important; left: 6px; right: 6px; }
+            #orders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 6px; font-size: 10px; } #orders button { padding: 3px 2px; min-height: 38px; white-space: nowrap; }
+            #toast { top: 76px !important; left: 6px; max-width: calc(100vw - 12px); }
         }
         @media (max-height: 480px) {
-            #deck { display: flex; gap: 6px; align-items: stretch; } #squad-cards { flex: 1 1 46%; } #orders { flex: 1 1 54%; margin-top: 0; } #orders button { min-height: 32px; }
+            #deck { display: flex; gap: 6px; align-items: stretch; } #squad-cards { flex: 1 1 0; min-width: 0; } #orders { flex: 1 1 0; min-width: 0; margin-top: 0; } #orders button { min-height: 32px; }
         }
         @media (max-width: 400px) { #forces .narrow { display: none; } }
         #drop-overlay { pointer-events: none; opacity: 0; transition: opacity 0.2s ease; }
@@ -555,7 +555,7 @@
         // Three squads of ten, numbered from the left. The middle one has the sergeant, the other two a corporal (rank 2 and 1).
         const SQUADS = [{ no: 1, place: 'Sol kanat', rank: 1, color: 0x60a5fa, css: '#93c5fd' }, { no: 2, place: 'Merkez', rank: 2, color: 0x34d399, css: '#6ee7b7' }, { no: 3, place: 'Sağ kanat', rank: 1, color: 0xfbbf24, css: '#fcd34d' }];
         const RANK_BONUS = [0, 15, 25]; // extra strength of a corporal and a sergeant
-        const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.34, enemy: 0.6 };
+        const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.32, enemy: 0.66 };
         const SHELL = { radius: 4.6, damage: 105, spread: 3.2, reload: 6.2 }, TANK_MG = { hit: 0.2, damage: 14 };
         const GRENADE_RANGE = 13;
         // The attackers' hand grenades (No. 5 Mills). One unit is about a metre: an average soldier of 1916 threw it 15 to 20 m, and each man went over the top with two.
@@ -3728,7 +3728,7 @@
                 el('-count').textContent = `${alive}/${s.men.length}`;
                 el('-pips').innerHTML = s.men.map((u) => `<i style="background:${u.alive ? moraleColor(u.morale, u.panic) : '#334155'}"></i>`).join(''); // one dot for each man, in the colour of his morale
                 el('-leader').textContent = s.leader ? `${s.leader.rankLevel === 2 ? 'Çvş.' : 'Onb.'} ${s.leader.name}` : s.lost ? `† ${s.lost.name}` : '—';
-                const mood = alarm ? null : squadMood(s); el('-doing').innerHTML = mood ? `${doing} · <span style="color:${MOOD_TONE[mood.tone]}">${mood.short}</span>` : doing; el('-doing').className = `text-[10px] ${alarm ? 'alarm' : 'text-slate-400'}`;
+                const mood = alarm ? null : squadMood(s); el('-doing').innerHTML = mood ? `<span class="roomy">${doing} · </span><span style="color:${MOOD_TONE[mood.tone]}">${mood.short}</span>` : doing; el('-doing').className = `text-[10px] ${alarm ? 'alarm' : 'text-slate-400'}`;
             }
         }
 
@@ -4055,6 +4055,7 @@
             const squadKey = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (squadKey >= 0 && squads[squadKey]) selectSquads([squads[squadKey]], e.shiftKey || e.ctrlKey);
             if (e.code === 'Digit4') selectByFilter('tank');
             if (e.code === 'Digit5') selectByFilter('all');
+            if (e.ctrlKey || e.metaKey) return; // the browser's own shortcuts
             if (e.code === 'KeyP') appointLeader();
             if (e.code === 'KeyB') triggerBayonetCharge();
             if (e.code === 'KeyC') orderCover();
@@ -4134,7 +4135,7 @@
                 if (state.bayonetCooldown === 0) updateHUD();
             }
 
-            tickBombs(dt);
+            tickBombs(dt); fogObj.density = 0.0076 / Math.max(1, state.camZoom); // from higher up the haze would hide the men
 
             // Camera Pan/Rotate
             const panSpd = 26 * state.camZoom * dt;
