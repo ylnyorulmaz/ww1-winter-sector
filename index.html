@@ -1235,6 +1235,7 @@
             barricade: { label: 'Barikatın arkasında', bonus: 15, hit: 0.45 }, window: { label: 'Evin penceresinde', bonus: 20, hit: 0.17 }, indoors: { label: 'Evin içinde', bonus: 16, hit: 0.6 }, nest: { label: 'Makineli yuvasında', bonus: 20, hit: 0.07, flank: 0.5 }
         };
         const coverSpots = [], buildings = []; // buildings: footprints nobody can walk or see through
+        for (const c of SHELL_HOLES) for (let i = 0; i < 3; i++) coverSpots.push({ x: c.x + Math.cos(i * 2.094 + 0.5) * c.r * 0.45, z: c.z + Math.sin(i * 2.094 + 0.5) * c.r * 0.45, side: 'friendly', kind: COVER_KIND.crater });
         for (const c of CRATERS) if (!c.burning) for (let i = 0; i < 5; i++) coverSpots.push({ x: c.x + Math.cos(i * 1.257) * c.r * 0.5, z: c.z + Math.sin(i * 1.257) * c.r * 0.5, kind: COVER_KIND.crater });
         const plain = (color, roughness = 0.95) => new THREE.MeshStandardMaterial({ color, roughness });
         const woodMat = withSnow(plain(0x54412f), 0.85), darkWoodMat = withSnow(plain(0x352a21), 0.7), bareWoodMat = plain(0x3b2e23);
@@ -1544,6 +1545,8 @@
             g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: 0x8795a8, transparent: true, opacity: 0.5 })));
             scene.add(g);
         })();
+        // The trench runs past the cottages: no hiding place inside a wall
+        for (let i = coverSpots.length - 1; i >= 0; i--) if (buildings.some((b) => insideBuilding(b, coverSpots[i].x, coverSpots[i].z, 0.55))) coverSpots.splice(i, 1);
 
         // Watchtower with Sweeping Volumetric Searchlight
         let searchlightPivot = null;
@@ -2303,6 +2306,7 @@
             blaze: ['Gelin lan, gelin!', 'Hepinizi gömeceğim!', 'Ateş! Ateş! Ateş!'],
             alone: ['Kimse yok mu?!', 'Tek kaldım lan!', 'Beni bırakmayın!'],
             loss: [['Yarımız gitti lan!', 'Yarımız yok!'], ['Birer birer gidiyoruz!', 'Böyle giderse biteriz!'], ['Bittik biz, bittik!', 'Kimse kalmadı!']],
+            orderMove: ['Manga, beni takip et!', 'İleri, aralıklı gidin!', 'Haydi, yürüyün!'], orderFire: ['Şuna ateş edin!', 'Hedef karşıda, ateş!'],
             takeCommand: ['Komuta bende, beni dinleyin!', 'Artık ben varım, toplanın!'],
             leaderLost: ['Çavuş vuruldu!', 'Komutan gitti!'],
             tankLost: ['Asiktir, tankımız devre dışı kaldı!', 'Şimdi bok yedik!'],
@@ -2534,6 +2538,7 @@
                 scene.add(this.root);
                 this.buildBody();
 
+                this.post = null; this.orderLag = 0; // his place in the last order, and how long before he moves
                 this.squad = null;  // one of the three squads, for the attackers
                 this.auraColor = 0; // ring of a squad leader
 
@@ -2668,7 +2673,7 @@
                 this.cheer(16); // the whistle carries everyone a little
                 if (this.panic) { if (Math.random() < 0.5) shoutFrom(this, SHOUTS.refuse, 'panic'); return false; }
                 this.bayonetActive = true; this.drill = this.bombOrder = null; this.hunt = false; this.release();
-                this.bayonetTimer = 9.0;
+                this.bayonetTimer = 9.0; this.post = null;
                 this.bayonetBlade.visible = true;
                 this.targetPos = null;
                 this.focusTarget = null;
@@ -2776,6 +2781,7 @@
 
             endPanic() {
                 this.panic = null; this.tremble = 0; this.panicGoal = null; this.fireCD = 0.4 + Math.random() * 0.5;
+                if (this.post && this.root.position.distanceTo(this.post) > 2.5) { this.targetPos = this.post.clone(); this.path = null; } // after his squad
                 if (state.time - this.ralliedAt < 8) setTimeout(() => { if (this.alive && !this.panic) shoutFrom(this, SHOUTS.rallied); }, 900);
                 updateHUD();
             }
@@ -2889,7 +2895,7 @@
                 if (this.targetPos && Math.random() < 0.18) shoutFrom(this, SHOUTS.mgUp);
             }
             updateDrill(dt) {
-                this.suppression = Math.max(0, this.suppression - dt * 0.4); this.drillGrace -= dt;
+                this.suppression = Math.max(0, this.suppression - dt * 0.4); this.drillGrace -= dt; this.orderLag -= dt;
                 const d = this.drill; if (!d) return;
                 d.t += dt; const quiet = !heavyGun.firing(4);
                 if (d.kind === 'prone') { if (d.t > d.hold && (this.suppression < 0.6 || d.t > d.hold + 3) || quiet && d.t > Math.min(1.8, d.hold)) this.endDrill(); }
@@ -3074,7 +3080,7 @@
                 let target = this.bayonetActive ? focus || this.nearestEnemy : seesFocus ? focus : nearestDist <= RIFLE_RANGE + (this.level === 1 ? 4 : 0) ? nearestEnemy : null;
 
                 // Where to, and how fast
-                const drill = this.drill, order = this.targetPos; let goal = null, level = null, speed = 3.9, stop = 0.45, walk = 'run', stride = 0.65;
+                const drill = this.drill, order = this.orderLag > 0 ? null : this.targetPos; let goal = null, level = null, speed = 3.9, stop = 0.45, walk = 'run', stride = 0.65;
                 const towards = (u, dist) => { goal = u.root.position; level = this.floorOf(u); stop = dist; };
                 if (this.bayonetActive) { if (target) { towards(target, 1.35); speed = this.root.position.distanceTo(target.root.position) > 13 ? 5.2 : 7.1; walk = 'charge'; stride = 0.95; } // nobody sprints the whole way in boots and snow
                     if (this.team === 'friendly' && heavyGun.firing(1.3) && !heavyGun.behindSteel(this) && this.root.position.z > GUN_NEST.z) this.underFire(dt * 0.85); }
@@ -3592,31 +3598,45 @@
             }
         }
 
-        // Where each man of a group goes: a few men make a loose half circle, a bigger group advances in open ranks facing the way it walks
-        function formation(men, point) {
-            const keep = (x, z) => {
-                for (const c of CRATERS) if (c.burning) { const d = Math.hypot(x - c.x, z - c.z); if (d < 2.2) { x = c.x + (x - c.x || 0.1) / (d || 0.1) * 2.4; z = c.z + (z - c.z) / (d || 0.1) * 2.4; } }
-                x = THREE.MathUtils.clamp(x, -HALF_MAP + 4, HALF_MAP - 4); z = THREE.MathUtils.clamp(z, -HALF_MAP + 4, HALF_MAP - 4);
-                for (const b of buildings) if (insideBuilding(b, x, z, 0.5)) { // not into a wall: to the nearer long side
-                    const dx = x - b.x, dz = z - b.z, lx = dx * b.c - dz * b.s, lz = (dx * b.s + dz * b.c >= 0 ? 1 : -1) * (b.hd + 0.9); x = b.x + lx * b.c + lz * b.s; z = b.z - lx * b.s + lz * b.c;
+        // No man is sent into a fire, off the map or into a wall
+        function standable(x, z) {
+            for (const c of CRATERS) if (c.burning) { const d = Math.hypot(x - c.x, z - c.z); if (d < 2.2) { x = c.x + (x - c.x || 0.1) / (d || 0.1) * 2.4; z = c.z + (z - c.z) / (d || 0.1) * 2.4; } }
+            x = THREE.MathUtils.clamp(x, -HALF_MAP + 4, HALF_MAP - 4); z = THREE.MathUtils.clamp(z, -HALF_MAP + 4, HALF_MAP - 4);
+            for (const b of buildings) if (insideBuilding(b, x, z, 0.5)) { // to the nearer long side
+                const dx = x - b.x, dz = z - b.z, lx = dx * b.c - dz * b.s, lz = (dx * b.s + dz * b.c >= 0 ? 1 : -1) * (b.hd + 0.9); x = b.x + lx * b.c + lz * b.s; z = b.z - lx * b.s + lz * b.c;
+            }
+            return new THREE.Vector3(x, getTerrainHeight(x, z), z);
+        }
+        // Where each man goes. Squads keep side by side, in the order they stand now; each fans out in two open ranks facing the way it walks.
+        // With seekCover, men whose place is near a hole, a wall or a trench take that instead.
+        function formation(men, point, seekCover = false) {
+            const goals = new Map(); if (!men.length) return goals;
+            const mean = (list, axis) => list.reduce((s, u) => s + u.root.position[axis], 0) / list.length;
+            let fx = point.x - mean(men, 'x'), fz = point.z - mean(men, 'z'); const len = Math.hypot(fx, fz); if (len < 5) { fx = 0; fz = -1; } else { fx /= len; fz /= len; }
+            const along = (x, z) => x * fx + z * fz, across = (x, z) => -x * fz + z * fx;
+            const groups = [...new Set(men.map((u) => u.squad))].map((s) => men.filter((u) => u.squad === s)).sort((a, b) => across(mean(a, 'x'), mean(a, 'z')) - across(mean(b, 'x'), mean(b, 'z')));
+            const taken = seekCover ? units.filter((u) => u.alive && u.type === 'infantry' && !men.includes(u)).map((u) => u.targetPos || u.root.position) : [];
+            groups.forEach((group, g) => {
+                const off = (g - (groups.length - 1) / 2) * 11, cx = point.x - fz * off, cz = point.z + fx * off; let left = [...group];
+                if (seekCover) {
+                    const near = coverSpots.filter((s) => (!s.side || s.side === 'friendly') && Math.hypot(s.x - cx, s.z - cz) < 6.5 && along(s.x - cx, s.z - cz) < 4).sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
+                    for (const s of near) {
+                        if (!left.length) break; if (taken.some((t) => Math.hypot(t.x - s.x, t.z - s.z) < 0.9)) continue;
+                        const u = left.reduce((a, b) => (Math.hypot(a.root.position.x - s.x, a.root.position.z - s.z) <= Math.hypot(b.root.position.x - s.x, b.root.position.z - s.z) ? a : b));
+                        const spot = new THREE.Vector3(s.x, getTerrainHeight(s.x, s.z), s.z); goals.set(u, spot); taken.push(spot); left = left.filter((o) => o !== u);
+                    }
                 }
-                return new THREE.Vector3(x, getTerrainHeight(x, z), z);
-            };
-            const goals = new Map();
-            if (men.length <= 10) {
-                men.forEach((u, i) => { const angle = (i / Math.max(1, men.length - 1)) * Math.PI * 1.4 - Math.PI * 0.7, rad = 2.8 + (i % 2) * 1.8; goals.set(u, keep(point.x + Math.sin(angle) * rad, point.z + Math.cos(angle) * rad)); });
-                return goals;
-            }
-            const cx = men.reduce((s, u) => s + u.root.position.x, 0) / men.length, cz = men.reduce((s, u) => s + u.root.position.z, 0) / men.length;
-            let fx = point.x - cx, fz = point.z - cz; const len = Math.hypot(fx, fz); if (len < 5) { fx = 0; fz = -1; } else { fx /= len; fz /= len; }
-            const along = (u) => u.root.position.x * fx + u.root.position.z * fz, across = (u) => -u.root.position.x * fz + u.root.position.z * fx;
-            const width = Math.min(13, Math.ceil(men.length / 2)), order = [...men].sort((a, b) => along(b) - along(a));
-            for (let row = 0; row * width < order.length; row++) {
-                const rank = order.slice(row * width, (row + 1) * width).sort((a, b) => across(a) - across(b));
-                rank.forEach((u, i) => { const side = (i - (rank.length - 1) / 2) * 2.3 + (row % 2) * 1.1 + around(0.4), back = row * 3 + around(0.6); goals.set(u, keep(point.x - fz * side - fx * back, point.z + fx * side - fz * back)); });
-            }
+                const width = Math.max(1, Math.ceil(left.length / 2)); left.sort((a, b) => along(b.root.position.x, b.root.position.z) - along(a.root.position.x, a.root.position.z));
+                for (let row = 0; row * width < left.length; row++) left.slice(row * width, (row + 1) * width).sort((a, b) => across(a.root.position.x, a.root.position.z) - across(b.root.position.x, b.root.position.z)).forEach((u, i, rank) => {
+                    const side = (i - (rank.length - 1) / 2) * 2.1 + (row % 2) * 1.0 + around(0.35), back = row * 2.8 + around(0.5); goals.set(u, standable(cx - fz * side - fx * back, cz + fx * side - fz * back));
+                });
+            });
             return goals;
         }
+
+        // An order runs through a squad from its leader. Without one it takes its time, and each man starts when he makes up his mind.
+        function hearOrder(u) { u.orderLag = u.squad && u.squad.leader && !u.squad.leader.panic ? 0.05 + Math.random() * 0.35 : 0.8 + Math.random() * 1.8; }
+        const lead = (squad, list) => { if (squad.leader && !squad.leader.panic) { squad.leader.gestureTimer = Math.max(squad.leader.gestureTimer, 0.6); shoutFrom(squad.leader, list, 'gold'); } };
 
         function issueGroupOrder(point, focusEnemy = null) {
             const sel = Array.from(state.selectedUnits).filter(u => u.alive);
@@ -3625,18 +3645,15 @@
             wpRing.position.set(point.x, getTerrainHeight(point.x, point.z) + 0.14, point.z);
             wpRing.visible = true;
 
-            const goals = focusEnemy ? null : formation(sel.filter(u => u.type === 'infantry' && !u.panic), point);
+            const men = sel.filter((u) => u.type === 'infantry'), goals = focusEnemy ? null : formation(men, point, true);
             let refused = 0;
-            for (const u of sel) {
+            for (const u of men) {
+                u.post = goals ? goals.get(u) : null; // his place in the squad: a man who was too afraid to come follows once he is himself again
                 if (u.panic) { if (refused++ === 0) shoutFrom(u, SHOUTS.refuse, 'panic'); continue; } // a man in panic does not hear orders
-                u.focusTarget = focusEnemy; if (u.type === 'infantry') u.takeOrder();
-                if (u.type === 'tank') {
-                    u.targetPos = focusEnemy ? null : point.clone();
-                    spawnBark(u.root.position, 'Tank ilerliyor!', 'friendly');
-                } else {
-                    u.targetPos = focusEnemy ? null : goals.get(u);
-                }
+                u.takeOrder(); u.focusTarget = focusEnemy; u.targetPos = goals ? u.post.clone() : null; hearOrder(u);
             }
+            for (const s of new Set(men.map((u) => u.squad))) if (s) lead(s, focusEnemy ? SHOUTS.orderFire : SHOUTS.orderMove);
+            if (tankUnit && tankUnit.selected && tankUnit.alive) { tankUnit.focusTarget = focusEnemy; tankUnit.targetPos = focusEnemy ? null : point.clone(); if (!men.length) spawnBark(tankUnit.root.position, 'Tank ilerliyor!', 'friendly'); }
             if (tankUnit && tankUnit.selected && !focusEnemy) {
                 const pts = [];
                 for (let i = 0; i <= 12; i++) {
@@ -3652,7 +3669,7 @@
             sfx.init(); selectByFilter('all');
             const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && !u.panic), close = men.filter((u) => u.root.position.z < 1).length, left = squadOf('enemy').filter((u) => u.alive && !u.surrendered).length;
             if (men.length && (close > men.length * 0.55 || left <= 4 && close)) {
-                for (const u of men) { u.takeOrder(); u.targetPos = u.focusTarget = null; u.hunt = true; }
+                for (const u of men) { u.takeOrder(); u.targetPos = u.focusTarget = u.post = null; u.hunt = true; }
                 if (tankUnit.alive) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -8); }
                 sfx.playTrenchWhistle(men[0].root.position); sfx.playCharge(men[men.length >> 1].root.position); showToast('SON HAMLE! Siperlere ve eve giriliyor!', 3000); return;
             }
@@ -3664,7 +3681,7 @@
         // Right click on the house: men go in and take the windows, the rest wait at the front
         function issueHouseOrder() {
             const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.panic); if (!men.length) return;
-            for (const u of men) { u.takeOrder(); u.focusTarget = null; }
+            for (const u of men) { u.takeOrder(); u.focusTarget = u.post = null; }
             const free = HOUSE.windows.filter((s) => !s.user || s.user.team === 'enemy'); let n = 0; // windows still held by the enemy are taken with the rifle butt
             const rest = []; for (const u of men) { const s = free[n]; if (s) { n++; if (s.user) { u.targetPos = Object.assign(new THREE.Vector3(s.x, 0, s.z), { spot: s }); } else u.goTo(s); } else rest.push(u); }
             const goals = formation(rest, new THREE.Vector3(0, 0, -22)); for (const u of rest) u.targetPos = goals.get(u);
