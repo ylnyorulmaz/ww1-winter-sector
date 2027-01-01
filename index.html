@@ -128,7 +128,7 @@
         #phase-title { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; color: #fde68a; } #phase-note { font-size: 10px; color: #94a3b8; margin-top: 1px; }
         #phase-grip { height: 5px; border-radius: 3px; background: #1e293b; margin-top: 4px; overflow: hidden; display: none; } #phase-grip > div { height: 100%; background: #f87171; }
         @media (max-width: 1180px) { #phase-bar { top: 84px; left: 50%; } }
-        #build { display: none; } body.building #build { display: flex; } body.building #orders { display: none !important; } body.prep .battle { display: none !important; } body:not(.prep) .before { display: none !important; }
+        #build { display: none; } body.building #build { display: flex; } body.building #orders { display: none !important; } body.prep .battle { display: none !important; } body:not(.prep) .before { display: none !important; } body:not(.prep):not(.turn) .plan { display: none !important; }
         .btn-build { background: linear-gradient(180deg, rgba(87, 70, 42, 0.92) 0%, rgba(54, 43, 26, 0.96) 100%); border: 1px solid rgba(214, 180, 120, 0.45); } .btn-build.on { border-color: #fde68a; box-shadow: 0 0 0 1px #fde68a inset; color: #fef3c7; } .btn-build:disabled { opacity: 0.38; }
         .btn-build small { color: #fbbf24; font-size: inherit; margin-left: 3px; }
         #drop-overlay { pointer-events: none; opacity: 0; transition: opacity 0.2s ease; }
@@ -239,6 +239,7 @@
             <button id="btn-retreat" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold"><span class="key">[R] </span>GERİ ÇEKİL</button>
             <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-rose-50 font-bold"><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
             <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[G] </span><span id="bomb-count">BOMBA</span></button>
+            <button id="btn-dig" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-bold"><span class="key">[F] </span>KAZ</button>
             <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled><span class="key">[P] </span>KOMUTAN SEÇ</button>
         </div>
         <div id="build" class="mt-2 flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
@@ -248,7 +249,8 @@
             <button id="build-bags" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
             <button id="build-wire" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
             <button id="btn-undo" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-200">GERİ AL</button>
-            <button id="btn-ready-made" class="btn-mil rounded-lg px-2.5 py-1.5 text-sky-200">HAZIR DÜZEN</button>
+            <button id="btn-ready-made" class="plan btn-mil rounded-lg px-2.5 py-1.5 text-sky-200">HAZIR DÜZEN</button>
+            <button id="btn-orders" class="battle btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold"><span class="key">[F] </span>EMİRLER</button>
             <button id="btn-begin" class="before wide btn-charge rounded-lg px-3 py-1.5 text-amber-50 font-bold"><span class="key">[SPACE] </span>SAVAŞA BAŞLA</button>
         </div>
         <div id="sel-summary" class="roomy mt-2 text-[11px] font-mono-tech text-emerald-300"></div>
@@ -2417,6 +2419,7 @@
             mgReload: ['Şerit bitti, şerit ver!', 'Yeni şerit, çabuk!'],
             mgTakeOver: ['Makineliye ben geçiyorum!', 'Çekil, ben basarım!'],
             ownGunLost: ['Bizim makineli sustu!', 'Vickers\'ın başında kimse kalmadı!'], manGun: ['Makineli bizde!', 'Vickers hazır, gelsinler!'],
+            dig: ['Kürekleri alın!', 'Kaz lan, kaz!', 'Çabuk olun, torbaları verin!'],
             mgSilent: ['Makineli sustu, koşun!', 'Sustu lan, yürüyün!'],
             mgProne: ['Makineli! Yat yere!', 'Yat yat yat!', 'Kafanı kaldırma!'], mgCover: ['Siper al, siper!', 'Çukura atla!'], mgTankWalk: ['Tankın arkasına geç!', 'Tankla beraber yürü, yavaş!'], mgUp: ['Kalk, sıçra!', 'Şimdi, koş koş!'],
             tankAlone: ['Tank yalnız kaldı, bombayla gidin!', 'Piyadesi yok bunun, yürüyün!'], intoHouse: ['Eve girin, eve!', 'Pencerelere geçin!'], outOfHouse: ['Ev başımıza yıkılıyor, çıkın!'],
@@ -2616,7 +2619,8 @@
                 rifle: mergeGeometries([
                     boxPart(0.045, 0.075, 0.62, wood, 0, 0, 0.16), boxPart(0.045, 0.13, 0.20, wood, 0, -0.045, -0.22),
                     paintedPart(new THREE.CylinderGeometry(0.016, 0.018, 0.50, 6), steel, 0, 0.03, 0.60, Math.PI / 2), boxPart(0.10, 0.02, 0.02, steel, -0.04, 0.03, -0.02)
-                ])
+                ]),
+                shovel: mergeGeometries([paintedPart(new THREE.CylinderGeometry(0.02, 0.02, 0.85, 6), wood, 0, 0, 0.18, Math.PI / 2), boxPart(0.13, 0.025, 0.03, wood, 0, 0, -0.25), boxPart(0.21, 0.025, 0.27, 0x8d979e, 0, -0.01, 0.72)])
             };
         }
         const SOLDIER_PARTS = { friendly: buildSoldierParts('friendly'), enemy: buildSoldierParts('enemy') };
@@ -2628,7 +2632,7 @@
         class SoldierCrowd {
             constructor(team) {
                 const p = SOLDIER_PARTS[team]; this.size = SQUAD_MAX[team]; this.used = 0; this.meshes = {};
-                for (const [key, geometry, copies, material] of [['torso', p.torso, 1], ['head', p.head, 1], ['upperArm', p.upperArm, 2], ['foreArm', p.foreArm, 2], ['thigh', p.thigh, 2], ['shin', p.shin, 2], ['rifle', p.rifle, 1], ['bayonet', bayonetGeo, 1, bayonetSteelMat]]) {
+                for (const [key, geometry, copies, material] of [['torso', p.torso, 1], ['head', p.head, 1], ['upperArm', p.upperArm, 2], ['foreArm', p.foreArm, 2], ['thigh', p.thigh, 2], ['shin', p.shin, 2], ['rifle', p.rifle, 1], ['shovel', p.shovel, 1], ['bayonet', bayonetGeo, 1, bayonetSteelMat]]) {
                     const m = new THREE.InstancedMesh(geometry, material || soldierMat, this.size * copies);
                     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = true; m.frustumCulled = false; m.count = 0; m.userData.copies = copies; scene.add(m); this.meshes[key] = m;
                 }
@@ -2658,6 +2662,8 @@
             rally: pose({ torso: 0.02, head: -0.05, thL: -0.25, shL: 0.1, thR: 0.2, rx: -0.34, ry: 0.72, rz: 0.14, rPitch: -0.9, rYaw: 0, gripL: 0, hLx: 0.34, hLy: 0.98, hLz: 0.12 }),
             throwing: pose({ torso: -0.18, thL: -0.5, shL: 0.3, thR: 0.35, rx: 0.16, ry: 0.72, rz: 0.2, rPitch: 0.3, gripR: 0, hRx: -0.36, hRy: 0.90, hRz: -0.22 }),
             prone: pose({ hip: 0.15, torso: 1.36, head: -1.12, thL: 1.50, thR: 1.66, shL: 0.06, shR: 0.10, rx: -0.10, ry: 0.30, rz: 0.70, rPitch: 0, rYaw: 0 }),
+            digDown: pose({ hip: 0.52, torso: 0.72, head: -0.1, thL: -0.75, shL: 0.7, thR: 0.15, shR: 0.35, rx: 0.02, ry: 0.52, rz: 0.42, rPitch: 0.75, rYaw: 0.1 }),
+            digUp: pose({ hip: 0.58, torso: 0.30, head: 0.0, thL: -0.55, shL: 0.45, thR: 0.2, shR: 0.3, rx: -0.14, ry: 0.86, rz: 0.36, rPitch: -0.35, rYaw: -0.55 }),
             sneak: pose({ hip: 0.47, torso: 0.55, head: -0.30, rx: -0.04, ry: 0.66, rz: 0.36, rPitch: -0.1, rYaw: 0.55 }),
             gunner: pose({ hip: 0.33, torso: 0.20, head: 0.02, thL: -1.30, shL: 1.30, thR: -0.5, shR: 1.75, rx: 0.18, ry: 0.55, rz: -0.25, rPitch: -1.3, rYaw: 0, gripL: 0, gripR: 0, hLx: 0.09, hLy: 0.42, hLz: 0.40, hRx: -0.09, hRy: 0.42, hRz: 0.40 }),
             loader: pose({ hip: 0.33, torso: 0.34, head: 0.12, thL: -1.45, shL: 1.42, thR: 0.1, shR: 1.45, rx: 0.1, ry: 0.6, rz: -0.24, rPitch: -1.35, rYaw: 0, gripL: 0, gripR: 0, hLx: 0.16, hLy: 0.30, hLz: 0.44, hRx: -0.02, hRy: 0.22, hRz: 0.42 }),
@@ -2718,6 +2724,7 @@
                 this.indoors = false; this.level = null; this.claim = this.atPost = null; this.path = null; // the floor of the house he is on, and the window that is his
                 this.nearestEnemy = this.target = null; this.scanIn = Math.random() * 0.25; this.lastSeen = 0; this.postIn = 2 + Math.random() * 2;
                 this.suppression = 0; this.drill = null; this.drillGrace = 0; this.crawl = 0; this.hunt = false;
+                this.dig = null; this.digRest = 0; // the work he was told to dig, and how long he is left alone after another order
                 this.bombs = team === 'friendly' ? MILLS.carried : 0; this.bombOrder = null;
                 this.targetPos = null; this.focusTarget = null;
                 this.fireCD = 0.5 + Math.random() * 1.2;
@@ -2742,7 +2749,7 @@
 
                 // Articulated Rifle + Gleaming Steel Bayonet
                 this.rifleGroup = new THREE.Group(); this.rifleBone = bone('rifle', 0, this.rifleGroup);
-                this.bayonetBlade = bone('bayonet', 0, this.rifleGroup, 0, 0.01, 1.06); this.bayonetBlade.visible = false;
+                this.bayonetBlade = bone('bayonet', 0, this.rifleGroup, 0, 0.01, 1.06); this.bayonetBlade.visible = false; this.shovelBone = bone('shovel', 0, this.rifleGroup); this.shovelBone.visible = false;
                 this.bodyRig.add(this.rifleGroup);
 
                 this.poseName = 'stand'; this.poseNow = POSES.stand.slice(); this.gait = 0; this.tremble = 0;
@@ -2830,7 +2837,7 @@
                 if (!this.alive) return false;
                 this.cheer(16); // the whistle carries everyone a little
                 if (this.panic) { if (Math.random() < 0.5) shoutFrom(this, SHOUTS.refuse, 'panic'); return false; }
-                this.bayonetActive = true; this.drill = this.bombOrder = null; this.hunt = this.fallingBack = false; this.release();
+                this.bayonetActive = true; this.drill = this.bombOrder = this.dig = null; this.hunt = this.fallingBack = false; this.release();
                 this.bayonetTimer = 9.0; this.post = null;
                 this.bayonetBlade.visible = true;
                 this.targetPos = null;
@@ -2854,7 +2861,7 @@
 
             // Dead or gone: out of the selection and the count, then the others react
             leaveFight() {
-                this.alive = false; this.selected = false; this.panic = null; this.tremble = 0; this.atGun = false; this.drill = this.bombOrder = null; this.release();
+                this.alive = false; this.selected = false; this.panic = null; this.tremble = 0; this.atGun = false; this.drill = this.bombOrder = this.dig = null; this.release();
                 this.stopBayonetCharge();
                 state.selectedUnits.delete(this);
                 this.moraleSprite.visible = this.rankSprite.visible = false;
@@ -2935,7 +2942,7 @@
                 let roll = Math.random() * weights.reduce((a, b) => a + b, 0), kind = 'cower';
                 for (let i = 0; i < kinds.length; i++) { roll -= weights[i]; if (roll <= 0) { kind = kinds[i]; break; } }
                 if (this.team === 'friendly' && kind === 'flee') leaveGun(this);
-                this.panic = kind; this.panicTime = 0; this.panicGoal = null; this.fallingBack = false; this.stopBayonetCharge(); this.targetPos = null; this.focusTarget = null; this.drill = this.bombOrder = null; this.atGun = false; if (kind === 'flee') this.release();
+                this.panic = kind; this.panicTime = 0; this.panicGoal = null; this.fallingBack = false; this.stopBayonetCharge(); this.targetPos = null; this.focusTarget = null; this.drill = this.bombOrder = this.dig = null; this.atGun = false; if (kind === 'flee') this.release();
                 if (kind === 'cower' && !this.cover) this.panicGoal = findCoverSpot(this, 9);
                 if (kind === 'flee') this.panicGoal = this.fleeGoal();
                 shoutFrom(this, SHOUTS[kind], 'panic');
@@ -3022,8 +3029,8 @@
             release() { if (this.claim) this.claim.user = null; this.claim = this.atPost = null; }
             goTo(spot) { this.release(); if (spot.level !== undefined) { this.claim = spot; spot.user = this; } this.targetPos = Object.assign(new THREE.Vector3(spot.x, 0, spot.z), { spot }); }
             moveIn(spot) { this.release(); this.claim = this.atPost = spot; spot.user = this; this.indoors = true; this.level = spot.level; this.root.position.set(spot.x, this.groundY(), spot.z); this.root.rotation.y = spot.yaw; }
-            takeOrderForBomb(order) { this.release(); this.drill = null; this.bombOrder = order; this.path = null; }
-            takeOrder() { this.release(); this.hunt = this.fallingBack = false; this.bombOrder = null; this.drill = null; this.drillGrace = Math.max(this.drillGrace, 1.4); this.path = null; }
+            takeOrderForBomb(order) { this.release(); this.dig = null; this.drill = null; this.bombOrder = order; this.path = null; }
+            takeOrder() { this.release(); if (this.dig) { this.dig = null; this.digRest = state.time + 12; } this.hunt = this.fallingBack = false; this.bombOrder = null; this.drill = null; this.drillGrace = Math.max(this.drillGrace, 1.4); this.path = null; }
 
             floorOf(u) { return u.indoors ? (u.level ? 1 : 0) : null; }
             reaches(u, dist) { return !!this.indoors === !!u.indoors && Math.abs(this.root.position.y - u.root.position.y) < 1.4 && this.root.position.distanceTo(u.root.position) <= dist; }
@@ -3085,6 +3092,18 @@
                 this.applyPose(dt, o.gone ? 'charge' : 'throwing');
                 if (o.wind <= 0) { this.bombOrder = null; if (!this.cover && !this.indoors) this.startDrill('prone', null, 1.5); }
                 return true;
+            }
+
+            // ---- Digging: both hands on the shovel, no rifle, no cover until it is finished ---
+            updateDig(dt) {
+                const w = this.dig; if (!works.includes(w) || w.done >= 1) { this.dig = null; return false; } if (this.drill) return false; // under fire he lies down first
+                const n = w.diggers.indexOf(this), at = { x: w.x + (n - 1) * 1.5 + 0.75, z: w.z + (w.kind === 'trench' ? 0.1 : w.kind === 'gun' ? 0.5 : 0.95) };
+                this.keepClearOfTank(dt);
+                if (this.navTo(at, null, 4.6, 0.35, dt)) { this.stateLabel = 'Kazmaya gidiyor'; this.applyPose(dt, 'run', true, 0.7); return true; }
+                this.stateLabel = w.kind === 'trench' ? 'Siper kazıyor' : w.kind === 'wire' ? 'Tel geriyor' : 'Kum torbası diziyor'; this.rifleBone.visible = false; this.shovelBone.visible = w.kind !== 'wire';
+                let turn = Math.PI + (n - 0.5) * 0.5 - this.root.rotation.y; while (turn > Math.PI) turn -= Math.PI * 2; while (turn < -Math.PI) turn += Math.PI * 2; this.root.rotation.y += turn * Math.min(1, dt * 8);
+                this.digBeat = (this.digBeat || 0) + dt * 1.15; const up = this.digBeat % 1 > 0.5; if (up && !this.dugUp && w.kind !== 'wire') { const p = this.root.position; for (let i = 0; i < 3; i++) smoke.add(p.x + around(0.4), p.y + 0.6, p.z - 0.8, { vx: around(0.8), vy: 2.2 + Math.random(), vz: -1.6, gravity: -8, size: 0.2, grow: 0.5, life: 0.6, alpha: 0.8, color: DIRT }); sfx.playSnowHit(p); } this.dugUp = up;
+                this.applyPose(dt, this.gestureTimer > 0 ? 'rally' : up ? 'digUp' : 'digDown'); digOn(w, dt * DIG_PACE[state.phase]); return true;
             }
 
             // ---- The garrison's own judgement: into the house when it gets hot outside, out of it when it comes down, somewhere else when there is nothing to shoot at
@@ -3202,7 +3221,7 @@
                     }
                     return;
                 }
-                this.rifleBone.visible = !(this.atGun && this.role !== 'carrier');
+                this.rifleBone.visible = !(this.atGun && this.role !== 'carrier'); this.shovelBone.visible = false;
                 if (this.surrendered) { this.updateBars(); this.applyPose(dt, 'surrender'); return; }
 
                 this.updateBars();
@@ -3242,6 +3261,7 @@
                 if (this.role && (this.team === 'friendly' ? ownGun : heavyGun).work(this, dt)) return;
                 if (this.team === 'friendly') this.updateDrill(dt); else this.updatePost(dt);
                 if (this.bombOrder && this.updateBomb(dt)) return;
+                if (this.dig && this.updateDig(dt)) return;
 
                 const focus = this.focusTarget && this.focusTarget.alive && !this.focusTarget.surrendered ? this.focusTarget : null, seesFocus = focus && sees(this, focus);
                 let target = this.bayonetActive ? focus || this.nearestEnemy : seesFocus ? focus : nearestDist <= RIFLE_RANGE + (this.level === 1 ? 4 : 0) ? nearestEnemy : null;
@@ -3628,11 +3648,12 @@
         const ZONE = { prep: { x0: -30, x1: 30, z0: 2, z1: 18.5 } };
         // half and deep: half the length (along x) and half the width; order and letter as on the buttons
         const WORKS = {
-            gun: { name: 'Makineli yeri', label: 'MAKİNELİ', key: 'N', cost: 40, half: 2.0, deep: 2.0 },
-            trench: { name: 'Siper', label: 'SİPER', key: 'Z', cost: 25, half: 2.7, deep: 1.7 },
-            bags: { name: 'Kum torbası', label: 'KUM TORBASI', key: 'X', cost: 10, half: 1.9, deep: 1.0 },
-            wire: { name: 'Dikenli tel', label: 'TEL', key: 'V', cost: 10, half: 2.9, deep: 0.5 }
-        };
+            gun: { name: 'Makineli yeri', label: 'MAKİNELİ', key: 'N', cost: 40, half: 2.0, deep: 2.0, labour: 26 },
+            trench: { name: 'Siper', label: 'SİPER', key: 'Z', cost: 25, half: 2.7, deep: 1.7, labour: 36 },
+            bags: { name: 'Kum torbası', label: 'KUM TORBASI', key: 'X', cost: 10, half: 1.9, deep: 1.0, labour: 16 },
+            wire: { name: 'Dikenli tel', label: 'TEL', key: 'V', cost: 10, half: 2.9, deep: 0.5, labour: 16 }
+        }; // labour: seconds of work for one man
+        const DIG_PACE = { assault: 1, turn: 3, counter: 1 }, DIGGERS = { assault: 2, turn: 3, counter: 2 };
         // The layout for those who would rather fight: placed in this order for as long as the points last
         const LAYOUTS = { prep: [['gun', -3.2, 8], ['trench', -11, 7.5], ['trench', 10, 9], ['bags', -18, 8], ['bags', 18, 8]] };
         const works = []; // { kind, x, z, done, cost, at, bags, planks, posts, wire, spots, ditch }
@@ -3682,9 +3703,23 @@
             drawWorks();
         }
         function addWork(kind, x, z, done = 1) {
-            const { half, deep, cost } = WORKS[kind], w = { kind, x, z, done: 0, cost, at: state.phase, spots: null, ditch: null };
+            const { half, deep, cost } = WORKS[kind], w = { kind, x, z, done: 0, cost, at: state.phase, spots: null, ditch: null, labour: 0, diggers: [], assignIn: 0 };
             clearScenery(x, z, half, deep); if (kind === 'trench') { w.ditch = { x, z, half: half - 0.2, deep: 0 }; DUG.push(w.ditch); }
             makePieces(w); works.push(w); setDone(w, done); return w;
+        }
+        function digOn(w, seconds) {
+            w.labour += seconds; const done = Math.min(1, w.labour / WORKS[w.kind].labour); if (done < 1 && done - w.done < 0.07) return; setDone(w, done); if (done < 1) return;
+            for (const u of w.diggers) if (u.alive && u.dig === w) { u.dig = null; if (!u.targetPos && w.kind !== 'gun') { const s = w.spots.find((o) => (!o.side || o.side === 'friendly') && !units.some((k) => k !== u && k.alive && (Math.hypot(k.root.position.x - o.x, k.root.position.z - o.z) < 0.8 || k.targetPos && Math.hypot(k.targetPos.x - o.x, k.targetPos.z - o.z) < 0.8))); if (s) u.targetPos = new THREE.Vector3(s.x, 0, s.z); } }
+            w.diggers = []; updateBuildRow();
+        }
+        // Who digs: the nearest free men. Once it has begun only men close by are put on it, so that a squad that marched on is not called back.
+        function updateSites(dt) {
+            for (const w of works) {
+                if (w.done >= 1 || (w.assignIn -= dt) > 0) continue; w.assignIn = 0.5; w.diggers = w.diggers.filter((u) => u.alive && !u.panic && u.dig === w);
+                const want = DIGGERS[state.phase] - w.diggers.length; if (want <= 0) continue; const reach = w.begun ? 16 : 45, far = (u) => Math.hypot(u.root.position.x - w.x, u.root.position.z - w.z);
+                const men = units.filter((u) => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.panic && !u.role && !u.dig && !u.bombOrder && !u.bayonetActive && !u.fallingBack && !u.indoors && !(u.digRest > state.time) && far(u) < reach).sort((a, b) => far(a) + a.rankLevel * 9 - far(b) - b.rankLevel * 9).slice(0, want);
+                for (const u of men) { u.release(); u.post = null; u.targetPos = u.focusTarget = null; u.hunt = false; u.dig = w; w.diggers.push(u); } if (men.length && !w.begun) { w.begun = true; shoutFrom(men[0], SHOUTS.dig); }
+            }
         }
         function removeWork(w) {
             works.splice(works.indexOf(w), 1); if (w.spots) for (const s of w.spots) { const i = coverSpots.indexOf(s); if (i >= 0) coverSpots.splice(i, 1); }
@@ -3698,6 +3733,10 @@
         function buildProblem(kind, x, z) {
             const { half, deep } = WORKS[kind], zone = ZONE[state.phase];
             if (zone && (x < zone.x0 || x > zone.x1 || z < zone.z0 || z > zone.z1)) return 'Çizilen alanın dışında.';
+            if (!zone) {
+                if (Math.abs(x) > 34 || z > 20 || z < -46) return 'Çok uzak.'; const men = units.filter((u) => u.type === 'infantry' && u.alive && !u.surrendered), near = (team, r) => men.some((u) => u.team === team && Math.hypot(u.root.position.x - x, u.root.position.z - z) < r);
+                if (near('enemy', 9)) return 'Düşmanın burnunun dibinde kazılmaz.'; if (!near('friendly', 20)) return 'Yakında kazacak asker yok.';
+            }
             for (const b of buildings) for (const o of [-half, 0, half]) if (insideBuilding(b, x + o, z, deep + 0.35)) return 'Binaya çok yakın.';
             for (const w of works) if (overlaps(x, z, half, deep, w.x, w.z, WORKS[w.kind].half + 0.2, WORKS[w.kind].deep + 0.2)) return 'Burada başka bir şey var.';
             for (const t of FIRE_TRENCHES) if (overlaps(x, z, half, deep, t.x, t.z, t.half + 0.4, 1.8)) return 'Burada zaten siper var.';
@@ -3717,11 +3756,12 @@
             const { cost, name } = WORKS[kind];
             if (state.supply < cost) { if (!quiet) showToast(`${name} için ${cost} ikmal gerekir, ${state.supply} kaldı.`, 2200); return null; }
             const at = freePlace(kind, x, z); if (at.why) { if (!quiet) showToast(at.why, 1800); return null; }
-            state.supply -= cost; const w = addWork(kind, at.x, at.z); if (!quiet) sfx.playSnowHit({ x: at.x, y: 0, z: at.z });
+            state.supply -= cost; const w = addWork(kind, at.x, at.z, state.phase === 'prep' ? 1 : 0); if (!quiet) sfx.playSnowHit({ x: at.x, y: 0, z: at.z });
             if (state.tool && state.supply < WORKS[state.tool].cost) setTool(null);
             updateBuildRow(); return w;
         }
-        function undoWork() { const w = works.findLast((o) => o.at === state.phase); if (!w) return; state.supply += w.cost; removeWork(w); updateBuildRow(); }
+        const canUndo = (w) => w.at === state.phase && (state.phase === 'prep' || w.done < 1);
+        function undoWork() { const w = works.findLast(canUndo); if (!w) return; state.supply += w.cost; removeWork(w); updateBuildRow(); }
         function readyMade() { sfx.init(); const before = works.length; for (const [kind, x, z] of LAYOUTS[state.phase] || []) if (state.supply >= WORKS[kind].cost) build(kind, x, z, true); showToast(works.length > before ? 'Hazır düzen kuruldu. Beğenmediğini geri alabilirsin.' : 'Yeni bir şey koyacak ikmal ya da yer kalmadı.', 2600); }
 
         // ---- Our machine gun: two men of the nearest squad leave it and work the Vickers ---
@@ -3759,12 +3799,12 @@
         function updateBuildRow() {
             document.getElementById('supply').textContent = `İKMAL ${state.supply}`;
             for (const [kind, w] of Object.entries(WORKS)) { const b = document.getElementById(`build-${kind}`); b.innerHTML = `<span class="key">[${w.key}] </span>${w.label}<small>${w.cost}</small>`; b.disabled = state.supply < w.cost; b.classList.toggle('on', state.tool === kind); }
-            document.getElementById('btn-undo').disabled = !works.some((w) => w.at === state.phase);
+            document.getElementById('btn-undo').disabled = !works.some(canUndo);
         }
         function openBuilding(on) { state.building = on; if (!on) setTool(null); document.body.classList.toggle('building', on); drawZone(); updateBuildRow(); }
 
         // ---- The phases ---
-        function enterPhase(phase, seconds = 0) { state.phase = phase; state.phaseLeft = seconds; document.body.classList.toggle('prep', phase === 'prep'); showPhase(); }
+        function enterPhase(phase, seconds = 0) { state.phase = phase; state.phaseLeft = seconds; for (const p of ['prep', 'turn']) document.body.classList.toggle(p, phase === p); showPhase(); }
         function showPhase() {
             const title = { prep: 'HAZIRLIK', assault: 'HÜCUM' }[state.phase], note = { prep: 'Mevzini kur, mangaları yerleştir', assault: 'Kuzeydeki çiftlik evini al' }[state.phase];
             if (phaseTitle.textContent !== title) phaseTitle.textContent = title; if (phaseNote.textContent !== note) phaseNote.textContent = note;
@@ -3778,7 +3818,7 @@
             const leaders = squads.map((s) => s.leader).filter(Boolean); if (leaders[0]) sfx.playTrenchWhistle(leaders[0].root.position); for (const u of leaders) { u.gestureTimer = 1.2; shoutFrom(u, SHOUTS.orderMove, 'gold'); }
             showToast(onTouch() ? 'Mangaya dokun, sonra gideceği yere dokun. Askere basılı tutarsan kartı açılır.' : 'Bir manga seç ([1] [2] [3]), sağ tıkla yürüt. Ateş altında [C] ile siper aldır, makineli yuvasına [G] ile bomba attır.', 8000);
         }
-        function updatePhase(dt) { showPhase(); }
+        function updatePhase(dt) { showPhase(); updateSites(dt); }
 
         // =========================================================================
         // 10. HOVER DOSSIER, HUD & ORDERS
@@ -4290,6 +4330,7 @@
             if (e.code === 'KeyR') orderRetreat();
             if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
             if (e.code === 'Escape') { setBombAim(false); setTool(null); }
+            if (e.code === 'KeyF' && state.phase !== 'prep') openBuilding(!state.building);
             const buildKey = ['KeyN', 'KeyZ', 'KeyX', 'KeyV'].indexOf(e.code); if (buildKey >= 0 && state.building) { const kind = Object.keys(WORKS)[buildKey]; if (kind) setTool(state.tool === kind ? null : kind); }
             if (e.code === 'Space') { e.preventDefault(); triggerGeneralAssault(); }
         });
@@ -4306,6 +4347,7 @@
         document.getElementById('btn-restart').addEventListener('click', spawnSkirmish);
         for (const kind of Object.keys(WORKS)) document.getElementById(`build-${kind}`).addEventListener('click', () => setTool(state.tool === kind ? null : kind));
         document.getElementById('btn-undo').addEventListener('click', undoWork); document.getElementById('btn-ready-made').addEventListener('click', readyMade);
+        document.getElementById('btn-dig').addEventListener('click', () => openBuilding(true)); document.getElementById('btn-orders').addEventListener('click', () => openBuilding(false));
         document.getElementById('btn-begin').addEventListener('click', () => startAssault());
 
         document.getElementById('btn-audio').addEventListener('click', (e) => {
