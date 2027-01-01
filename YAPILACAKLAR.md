@@ -20,7 +20,7 @@ Bir savaş şöyle akar: hazırlık (1 dakika) → hücum → mevziyi çevirme (
 | 5 | **Mevziyi çevirme:** çiftlik alınınca savaş bitmez. Geriden takviye ve yeni ikmal gelir, Almanlar dönmeden mevziyi kuzeye çevirirsin. | ✅ **DONE** |
 | 6 | **Alman karşı taarruzu:** kuzeyden dalga dalga gelirler, sıçraya sıçraya ilerler, el bombası atar, süngüyle girerler. Hepsini kırarsan kazanırsın, çiftliği kaptırırsan ya da birlik dağılırsa kaybedersin. | ✅ **DONE** |
 | 7 | **Emirler yeni duruma uyar:** `SPACE` savunmaya geçirir, geri çekil ikinci hatta alır, eve girenler kuzey pencerelerine geçer. | ✅ **DONE** |
-| 8 | **Ruh hali:** mektup yazan, son sigarasını içen, kazan, çiftliği aldığına inanamayan, karşı taarruzu gören asker. Kartında kendi cümlesi ve nedeni yazar. | ⏳ |
+| 8 | **Ruh hali:** mektup yazan, son sigarasını içen, kazan, çiftliği aldığına inanamayan, karşı taarruzu gören asker. Kartında kendi cümlesi ve nedeni yazar. | ✅ **DONE** |
 | 9 | **Tankın duvara sıkıştırdığı asker:** eski hata, düzelt. | ⏳ |
 | 10 | **Denge ve süre:** savaşlar otomatik oynatılıp ölçülür. | ⏳ |
 | 11 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | ⏳ |
