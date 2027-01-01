@@ -203,6 +203,7 @@
             <button id="btn-sel-tank" class="btn-mil rounded-lg px-2.5 py-1.5 text-amber-200 font-semibold"><span class="key">[4] </span>TANK</button>
             <button id="btn-sel-all" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-semibold"><span class="key">[5] </span>HEPSİ</button>
             <button id="btn-charge" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[SPACE] </span>TAARRUZ</button>
+            <button id="btn-cover" class="btn-mil rounded-lg px-2.5 py-1.5 text-sky-200 font-bold"><span class="key">[C] </span>SİPER AL</button>
             <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-rose-50 font-bold"><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
             <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[G] </span><span id="bomb-count">BOMBA</span></button>
             <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled><span class="key">[P] </span>KOMUTAN SEÇ</button>
@@ -2306,6 +2307,7 @@
             blaze: ['Gelin lan, gelin!', 'Hepinizi gömeceğim!', 'Ateş! Ateş! Ateş!'],
             alone: ['Kimse yok mu?!', 'Tek kaldım lan!', 'Beni bırakmayın!'],
             loss: [['Yarımız gitti lan!', 'Yarımız yok!'], ['Birer birer gidiyoruz!', 'Böyle giderse biteriz!'], ['Bittik biz, bittik!', 'Kimse kalmadı!']],
+            orderCover: ['Siper al!', 'Herkes siper alsın!', 'Yatın, siper!'],
             orderMove: ['Manga, beni takip et!', 'İleri, aralıklı gidin!', 'Haydi, yürüyün!'], orderFire: ['Şuna ateş edin!', 'Hedef karşıda, ateş!'],
             takeCommand: ['Komuta bende, beni dinleyin!', 'Artık ben varım, toplanın!'],
             leaderLost: ['Çavuş vuruldu!', 'Komutan gitti!'],
@@ -2897,6 +2899,7 @@
             updateDrill(dt) {
                 this.suppression = Math.max(0, this.suppression - dt * 0.4); this.drillGrace -= dt; this.orderLag -= dt;
                 const d = this.drill; if (!d) return;
+                if (d.ordered) return; // told to stay down
                 d.t += dt; const quiet = !heavyGun.firing(4);
                 if (d.kind === 'prone') { if (d.t > d.hold && (this.suppression < 0.6 || d.t > d.hold + 3) || quiet && d.t > Math.min(1.8, d.hold)) this.endDrill(); }
                 else if (d.kind === 'cover') { if (d.there) d.still += dt; if (d.still > d.hold || d.t > 12 || quiet && d.still > 1) this.endDrill(); }
@@ -3099,7 +3102,7 @@
 
                 // State Label for Dossier
                 if (this.bayonetActive) this.stateLabel = (target && nearestDist < 2.2) ? 'Göğüs göğüse!' : 'Süngü hücumu!';
-                else if (drill) this.stateLabel = drill.kind === 'prone' ? (moving ? 'Sürünerek ilerliyor' : 'Yere yattı, ateş ediyor') : drill.kind === 'cover' ? (drill.there ? 'Siper aldı, ateş ediyor' : 'Sipere koşuyor') : 'Tankın arkasında ilerliyor';
+                else if (drill) this.stateLabel = drill.kind === 'prone' ? (moving ? 'Sürünerek ilerliyor' : target ? 'Yere yattı, ateş ediyor' : 'Yerde yatıyor') : drill.kind === 'cover' ? (drill.there ? 'Siper aldı, ateş ediyor' : 'Sipere koşuyor') : 'Tankın arkasında ilerliyor';
                 else if (moving) this.stateLabel = order && order.spot && order.spot.level !== undefined ? 'Eve giriyor' : 'İlerliyor';
                 else if (target) this.stateLabel = this.morale < MORALE_SHAKEN ? 'Sarsıldı, zor ateş ediyor' : this.atPost ? 'Pencereden ateş ediyor' : 'Ateş ediyor';
                 else this.stateLabel = this.cover ? this.cover.label : 'Bekliyor';
@@ -3582,10 +3585,10 @@
             if (!squad.leader) return ['Komutansız!', true];
             if (afraid > men.length * 0.3) return [`${afraid} asker panikte`, true];
             if (n((u) => u.bayonetActive) >= half) return ['Süngü hücumunda', false];
-            if (n((u) => u.drill) >= half) return ['Ateş altında', true];
+            if (n((u) => u.drill && !u.drill.ordered) >= half) return ['Ateş altında', true];
             if (n((u) => u.targetPos) >= half) return ['İlerliyor', false];
             if (n((u) => state.time - u.firedAt < 4) >= half) return ['Ateş ediyor', false];
-            return [n((u) => u.cover) >= half ? 'Siperde' : 'Emir bekliyor', false];
+            return [n((u) => u.cover || u.isProne()) >= half ? 'Siperde' : 'Emir bekliyor', false];
         }
         function updateSquadCards() {
             for (const s of squads) {
@@ -3662,6 +3665,18 @@
                 }
                 pathLine.geometry.setFromPoints(pts); pathLine.computeLineDistances(); pathLine.visible = true;
             }
+        }
+
+        // [C]: everyone in the picked squads goes to the nearest hiding place. Whoever finds none lies down where he is and shoots from there, until the next order.
+        function orderCover() {
+            sfx.init(); const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive); if (!men.length) { showToast('Önce bir manga seç.', 2000); return; }
+            for (const u of men) { u.post = null; if (!u.panic && !u.indoors) { u.takeOrder(); u.targetPos = u.focusTarget = null; } }
+            for (const u of men) {
+                if (u.panic || u.indoors) continue; hearOrder(u); if (u.cover && u.cover !== COVER_KIND.indoors && !(tankUnit && tankUnit.alive && tankUnit.speed > 0.2 && u.cover.label === 'Tankın arkasında')) continue; // already in a good place
+                const spot = findCoverSpot(u, 12); if (spot) u.targetPos = spot; else { u.startDrill('prone', null, Infinity); u.drill.ordered = true; }
+            }
+            for (const s of new Set(men.map((u) => u.squad))) lead(s, SHOUTS.orderCover);
+            wpRing.visible = false; showToast('Siper al! Siper bulamayan yere yatıyor.', 2200);
         }
 
         // First press: everyone advances on the strongpoint. Once the line is close, the next press sends them in: trenches, nest and house, room by room.
@@ -3845,6 +3860,7 @@
             if (e.code === 'Digit5') selectByFilter('all');
             if (e.code === 'KeyP') appointLeader();
             if (e.code === 'KeyB') triggerBayonetCharge();
+            if (e.code === 'KeyC') orderCover();
             if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
             if (e.code === 'Escape') setBombAim(false);
             if (e.code === 'Space') { e.preventDefault(); triggerGeneralAssault(); }
@@ -3856,6 +3872,7 @@
         document.getElementById('btn-sel-all').addEventListener('click', () => selectByFilter('all'));
         document.getElementById('btn-charge').addEventListener('click', triggerGeneralAssault);
         btnBayonet.addEventListener('click', triggerBayonetCharge);
+        document.getElementById('btn-cover').addEventListener('click', orderCover);
         btnBomb.addEventListener('click', () => setBombAim(!state.aimingBomb));
         btnPromote.addEventListener('click', appointLeader);
         document.getElementById('btn-restart').addEventListener('click', spawnSkirmish);
