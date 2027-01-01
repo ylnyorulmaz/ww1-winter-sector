@@ -18,7 +18,7 @@ Bir savaş şöyle akar: hazırlık (1 dakika) → hücum → mevziyi çevirme (
 | 3 | **Bizim makineli yeri:** bir Vickers ve iki kişilik ekibi. En yakın mangadan iki asker başına geçer. | ✅ **DONE** |
 | 4 | **Savaşırken kazma:** kalan puanla savaşın ortasında da kazılır. İki asker kürek sallar, yavaş ilerler, o sırada açıktadır ve ateş edemez. | ✅ **DONE** |
 | 5 | **Mevziyi çevirme:** çiftlik alınınca savaş bitmez. Geriden takviye ve yeni ikmal gelir, Almanlar dönmeden mevziyi kuzeye çevirirsin. | ✅ **DONE** |
-| 6 | **Alman karşı taarruzu:** kuzeyden dalga dalga gelirler, sıçraya sıçraya ilerler, el bombası atar, süngüyle girerler. Hepsini kırarsan kazanırsın, çiftliği kaptırırsan ya da birlik dağılırsa kaybedersin. | ⏳ |
+| 6 | **Alman karşı taarruzu:** kuzeyden dalga dalga gelirler, sıçraya sıçraya ilerler, el bombası atar, süngüyle girerler. Hepsini kırarsan kazanırsın, çiftliği kaptırırsan ya da birlik dağılırsa kaybedersin. | ✅ **DONE** |
 | 7 | **Emirler yeni duruma uyar:** `SPACE` savunmaya geçirir, geri çekil ikinci hatta alır, eve girenler kuzey pencerelerine geçer. | ⏳ |
 | 8 | **Ruh hali:** mektup yazan, son sigarasını içen, kazan, çiftliği aldığına inanamayan, karşı taarruzu gören asker. Kartında kendi cümlesi ve nedeni yazar. | ⏳ |
 | 9 | **Tankın duvara sıkıştırdığı asker:** eski hata, düzelt. | ⏳ |
