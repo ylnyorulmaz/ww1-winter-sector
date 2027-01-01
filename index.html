@@ -103,6 +103,23 @@
         .squad-card .pips { display: flex; gap: 3px; margin: 4px 0; overflow: visible; }
         .squad-card .pips i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
         .squad-card .alarm { color: #fca5a5; }
+        #dossier-tooltip.pinned { left: 50% !important; transform: translateX(-50%); top: 74px !important; bottom: auto; width: min(330px, calc(100vw - 16px)); max-width: none; }
+        #help-touch { display: none !important; }
+        @media (pointer: coarse) { .key, #help-mouse { display: none !important; } #help-touch { display: flex !important; } #orders button { min-height: 38px; } }
+        /* Phones: everything the thumb needs at the bottom, a thin line of numbers at the top */
+        @media (max-width: 640px), (max-height: 480px) {
+            .key, .roomy, #help-touch { display: none !important; }
+            #top-bar { top: 6px; left: 6px; right: 6px; flex-wrap: nowrap; } #forces { padding: 5px 9px; gap: 10px; flex-wrap: nowrap; }
+            #tools button { padding: 6px 8px; font-size: 10px; } #tools { flex-wrap: nowrap; }
+            #deck { left: 6px; right: 6px; bottom: 6px; width: auto !important; padding: 6px; border-radius: 10px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+            .squad-card { padding: 4px 7px; } .squad-card .pips { gap: 2px; margin: 3px 0; } .squad-card .pips i { width: 6px; height: 6px; }
+            #orders { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px; font-size: 10px; } #orders button { padding: 3px 2px; min-height: 38px; white-space: nowrap; }
+            #toast { top: 76px !important; left: 6px; right: 6px; }
+        }
+        @media (max-height: 480px) {
+            #deck { display: flex; gap: 6px; align-items: stretch; } #squad-cards { flex: 1 1 46%; } #orders { flex: 1 1 54%; margin-top: 0; } #orders button { min-height: 32px; }
+        }
+        @media (max-width: 400px) { #forces .narrow { display: none; } }
         #drop-overlay { pointer-events: none; opacity: 0; transition: opacity 0.2s ease; }
         #drop-overlay.active { opacity: 1; }
     </style>
@@ -136,9 +153,9 @@
     </div>
 
     <!-- Top Tactical Bar: Forces Status + Promotion Slots + Utility Controls -->
-    <div class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
-        <div class="hud-panel rounded-xl px-4 py-2.5 pointer-events-auto flex flex-wrap items-center gap-4">
-            <div>
+    <div id="top-bar" class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+        <div id="forces" class="hud-panel rounded-xl px-4 py-2.5 pointer-events-auto flex flex-wrap items-center gap-4">
+            <div class="roomy">
                 <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
                     <span class="font-mono-tech text-xs sm:text-sm font-bold tracking-wider text-slate-100">1916 // WINTER SECTOR</span>
@@ -146,7 +163,7 @@
                 <div class="text-[10px] font-mono-tech text-slate-400 mt-0.5">ASSAULT ON THE NORTHERN FARMHOUSE</div>
             </div>
 
-            <div class="h-7 w-px bg-slate-700/80 hidden sm:block"></div>
+            <div class="roomy h-7 w-px bg-slate-700/80"></div>
 
             <!-- Friendly Forces -->
             <div class="flex items-center gap-3 font-mono-tech text-xs">
@@ -166,7 +183,7 @@
                 </div>
             </div>
 
-            <div class="h-7 w-px bg-slate-700/80 hidden sm:block"></div>
+            <div class="roomy h-7 w-px bg-slate-700/80"></div>
 
             <!-- Enemy Forces -->
             <div class="font-mono-tech text-xs">
@@ -180,19 +197,19 @@
         </div>
 
         <!-- Right: Utility Buttons -->
-        <div class="flex flex-wrap justify-end gap-1.5 pointer-events-auto">
-            <label for="glb-input" class="btn-mil cursor-pointer rounded-lg px-2.5 py-2 text-[11px] font-mono-tech font-semibold text-amber-300 flex items-center gap-1.5">
+        <div id="tools" class="flex flex-wrap justify-end gap-1.5 pointer-events-auto">
+            <label for="glb-input" class="roomy btn-mil cursor-pointer rounded-lg px-2.5 py-2 text-[11px] font-mono-tech font-semibold text-amber-300 flex items-center gap-1.5">
                 <span>Load Mark 1.glb</span>
             </label>
             <input id="glb-input" type="file" accept=".glb,.gltf" class="hidden" />
             <button id="btn-audio" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-emerald-300">Audio: ON</button>
-            <button id="btn-weather" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-sky-200">Snow: ON</button>
-            <button id="btn-reset-cam" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-slate-200">Reset Cam</button>
+            <button id="btn-weather" class="roomy btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-sky-200">Snow: ON</button>
+            <button id="btn-reset-cam" class="roomy btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-slate-200">Reset Cam</button>
         </div>
     </div>
 
     <!-- Toast Notification -->
-    <div id="toast" class="fixed top-24 left-4 z-20 hud-panel rounded-lg px-3.5 py-2 text-xs font-mono-tech text-amber-200 border-amber-500/40 opacity-0 transition-opacity duration-300 pointer-events-none">
+    <div id="toast" style="top:110px" class="fixed left-4 z-20 hud-panel rounded-lg px-3.5 py-2 text-xs font-mono-tech text-amber-200 border-amber-500/40 opacity-0 transition-opacity duration-300 pointer-events-none">
         Ready.
     </div>
 
@@ -209,13 +226,16 @@
             <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[G] </span><span id="bomb-count">BOMBA</span></button>
             <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled><span class="key">[P] </span>KOMUTAN SEÇ</button>
         </div>
-        <div id="sel-summary" class="mt-2 text-[11px] font-mono-tech text-emerald-300"></div>
-        <div id="help-line" class="mt-1.5 pt-1.5 border-t border-slate-700/60 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
+        <div id="sel-summary" class="roomy mt-2 text-[11px] font-mono-tech text-emerald-300"></div>
+        <div id="help-mouse" class="roomy mt-1.5 pt-1.5 border-t border-slate-700/60 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
             <span><strong class="text-slate-200">1 2 3 / tıkla:</strong> manga seç</span>
             <span><strong class="text-slate-200">Shift+1 2 3:</strong> ekle</span>
             <span><strong class="text-slate-200">Sağ tık:</strong> yürü, ateş et, eve gir</span>
             <span><strong class="text-slate-200">Üstüne gel:</strong> asker kartı</span>
             <span><strong class="text-slate-200">WASD Q E:</strong> kamera</span>
+        </div>
+        <div id="help-touch" class="roomy mt-1.5 pt-1.5 border-t border-slate-700/60 flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
+            <span><strong class="text-slate-200">Mangaya dokun:</strong> seç</span><span><strong class="text-slate-200">Yere dokun:</strong> yürüsünler</span><span><strong class="text-slate-200">Düşmana dokun:</strong> ateş</span><span><strong class="text-slate-200">Basılı tut:</strong> asker kartı</span><span><strong class="text-slate-200">Kaydır, iki parmak:</strong> kamera</span>
         </div>
     </div>
 
@@ -526,20 +546,23 @@
         // The attackers' hand grenades (No. 5 Mills). One unit is about a metre: an average soldier of 1916 threw it 15 to 20 m, and each man went over the top with two.
         const MILLS = { range: [15, 17, 20], radius: 4.4, damage: 125, carried: 2, throwers: 3, wait: 9, runUp: 11 };
 
+        // An upright phone sees a narrow strip of the field, so it starts from higher up
+        const viewStart = () => (window.innerWidth / window.innerHeight < 0.8 ? { x: -3, z: 13, zoom: 1.55 } : { x: 0, z: 12.5, zoom: 1.12 }), onTouch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        const ZOOM_NEAR = 0.42, ZOOM_FAR = 1.85;
         const state = {
             time: 0,
             weatherEnabled: true,
             keys: {},
-            camTarget: new THREE.Vector3(0, 0, 4),
+            camTarget: new THREE.Vector3(viewStart().x, 0, viewStart().z),
             camYaw: Math.PI * 0.22,
-            camZoom: 1.0,
+            camZoom: viewStart().zoom,
             isCamDrag: false,
             camDragMode: 'pan',
             dragStart: { x: 0, y: 0 },
             isMarquee: false,
             marqueeStart: { x: 0, y: 0 },
             selectedUnits: new Set(),
-            hoveredUnit: null,
+            hoveredUnit: null, pinned: false,      // pinned: a finger opened the card, it stays until the next tap
             mouseScreen: { x: 0, y: 0 },
             bayonetCooldown: 0,
             bombCooldown: 0, aimingBomb: false, aimDown: false,
@@ -2705,7 +2728,7 @@
                 this.stopBayonetCharge();
                 state.selectedUnits.delete(this);
                 this.moraleSprite.visible = this.rankSprite.visible = false;
-                if (this.squad && this.squad.leader === this) this.squad.leader = null;
+                if (this.squad && this.squad.leader === this) this.squad.loseLeader(this);
                 onSquadLoss(this, this.fled ? 6 : 9);
                 updateHUD();
                 checkBattleOutcome();
@@ -2739,6 +2762,7 @@
                 }
                 this.alone = nearest > 11; this.cover = coverAt(this);
                 if (this.rankLevel || this.isLeader) add('Rütbesinin sorumluluğu', 8);
+                if (this.squad && !this.squad.leader) add('Mangası komutansız', -12);
                 if (this.alone) add('Tek başına', -26); else add('Birliğiyle birlikte', Math.min(4, friends) * 4);
                 if (this.cover) add(this.cover.label, this.cover.bonus);
                 if (this.nearLeader) add('Komutanı yanında', 10);
@@ -3355,7 +3379,7 @@
                 scene.remove(u.root); if (u.type === 'tank') u.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
                 if (u.type === 'tank') { u.leftTreadTex.dispose(); u.rightTreadTex.dispose(); u.root.traverse((o) => { if (o.isMesh && o.material.map && o.material.userData.snowAmount) o.material.map.dispose(); }); }
             }
-            units.length = 0; unitHitboxes.length = 0; squads.length = 0; state.selectedUnits.clear(); for (const crowd of Object.values(crowds)) crowd.reset();
+            pinCard(null); units.length = 0; unitHitboxes.length = 0; squads.length = 0; state.selectedUnits.clear(); for (const crowd of Object.values(crowds)) crowd.reset();
             for (const marks of [scorches, stains, footprints, tracks]) marks.clear();
             smoke.items.length = glow.items.length = 0; wreckLight.intensity = 0; for (let i = fires.length - 1; i >= 0; i--) if (tankUnit && fires[i] === tankUnit.fire) fires.splice(i, 1);
             for (const b of barks) b.el.remove(); barks.length = 0;
@@ -3380,7 +3404,7 @@
                 [-10.4, 20.4], [-12.2, 19.6], [-14, 20.6], [-11.2, 22.6], [-13, 23.4], [-15, 22.6], [-10, 24.6], [-12, 25.2], [-14.2, 25], [-16, 20],
                 [9.6, 20.2], [11.4, 19.6], [13.2, 20.4], [10.4, 22.4], [12.2, 22.8], [14.2, 22.4], [9, 24.6], [11, 25], [13.2, 24.8], [15.4, 20.4]
             ];
-            for (const s of SQUADS) squads.push({ ...s, men: [], leader: null, leaderless: 0 });
+            for (const s of SQUADS) squads.push({ ...s, men: [], leader: null, leaderless: 0, lost: null, loseLeader });
             friendlyOffsets.forEach(([ox, oz], idx) => {
                 const u = new InfantrySoldier(`allied_${idx}`, 'friendly', ALLIED_NAMES[idx], ox, oz, SQUAD_EXPERIENCE[idx % 10]); units.push(u);
                 u.squad = squads[[1, 0, 2][Math.floor(idx / 10)]]; u.squad.men.push(u); if (idx % 10 === 0) u.takeCommand(u.squad.rank, false);
@@ -3401,10 +3425,24 @@
             });
 
             selectByFilter('all'); updateBombButton();
-            showToast('Makineli yuvasına dikkat: yaklaş, [G] ile el bombası attır. Tankın arkasına saklanan vurulmaz.', 7000);
+            showToast(onTouch() ? 'Mangaya dokun, sonra gideceği yere dokun. Askere basılı tutarsan kartı açılır.' : 'Bir manga seç ([1] [2] [3]), sağ tıkla yürüt. Ateş altında [C] ile siper aldır, makineli yuvasına [G] ile bomba attır.', 8000);
         }
 
         // Whoever is fittest to lead: veterans first, then the steadiest. A man in panic leads nobody.
+        // The man everyone looked to is gone: his ten feel it wherever they stand
+        function loseLeader(man) {
+            this.leader = null; this.leaderless = 0; this.lost = man;
+            for (const u of this.men) if (u !== man && u.alive) u.scare(7);
+            if (this.men.some((u) => u.alive && u !== man)) showToast(`${this.no}. manga komutansız kaldı! ${onTouch() ? 'KOMUTAN SEÇ düğmesi' : '[P]'} ile yerine birini seç.`, 4200);
+        }
+        // Nobody named a new leader: after a while the steadiest man who has seen the front takes over on his own. Recruits do not, they have to be told.
+        const TAKE_OVER = 15;
+        function updateSquads(dt) {
+            for (const s of squads) {
+                if (s.leader || state.battleEnded) continue; s.leaderless += dt;
+                if (s.leaderless > TAKE_OVER) { const man = bestLeader(s); if (man && man.experience > 0) { man.takeCommand(1); showToast(`${s.no}. manganın komutasını ${man.name} aldı.`, 3200); } else s.leaderless = TAKE_OVER - 2; }
+            }
+        }
         function bestLeader(squad) { return squad.men.filter((u) => u.alive && !u.panic && !u.surrendered).sort((a, b) => b.experience - a.experience || b.morale - a.morale)[0]; }
         // [P]: a squad that lost its leader gets a new one. The man under the pointer if he belongs to it, otherwise the fittest.
         function appointLeader() {
@@ -3413,8 +3451,8 @@
             if (!headless.length) { showToast('Üç manganın da komutanı başında.', 2200); return; }
             const at = state.hoveredUnit, squad = at && headless.includes(at.squad) ? at.squad : headless.find((s) => s.men.some((u) => u.selected)) || headless[0];
             const man = at && at.squad === squad && at.alive && !at.panic ? at : bestLeader(squad);
-            if (!man) { showToast(`${squad.no}. Manga panikte, komutayı alacak kimse yok!`, 2600); return; }
-            if (man.takeCommand(1)) showToast(`${man.name} artık ${squad.no}. Manga'nın onbaşısı.`);
+            if (!man) { showToast(`${squad.no}. manga panikte, komutayı alacak kimse yok!`, 2600); return; }
+            if (man.takeCommand(1)) showToast(`${man.name} artık ${squad.no}. manganın onbaşısı.`);
         }
 
         function triggerBayonetCharge() {
@@ -3454,7 +3492,7 @@
 
         function updateDossierTooltip() {
             const u = state.hoveredUnit;
-            if (!u || !u.alive) { dossierTooltip.style.display = 'none'; return; }
+            if (!u || !u.alive) { dossierTooltip.style.display = 'none'; dossierTooltip.classList.remove('pinned'); state.pinned = false; state.hoveredUnit = null; return; }
 
             let html = '';
             if (u.type === 'tank') {
@@ -3587,7 +3625,7 @@
         function squadDoing(squad) {
             const men = squad.men.filter((u) => u.alive), n = (test) => men.filter(test).length, half = men.length / 2, afraid = n((u) => u.panic && u.panic !== 'blaze');
             if (!men.length) return ['Kimse kalmadı', true];
-            if (!squad.leader) return ['Komutansız!', true];
+            if (!squad.leader) return [men.some((u) => u.experience && !u.panic) ? `Komutansız! ${Math.ceil(TAKE_OVER - squad.leaderless)}s` : 'Komutansız!', true];
             if (afraid > men.length * 0.3) return [`${afraid} asker panikte`, true];
             if (n((u) => u.fallingBack || u.panic === 'flee') >= half) return ['Geri çekiliyor', false];
             if (n((u) => u.bayonetActive) >= half) return ['Süngü hücumunda', false];
@@ -3602,7 +3640,7 @@
                 el('').className = `squad-card${isPicked(s) ? ' on' : ''}${alive ? '' : ' gone'}`;
                 el('-count').textContent = `${alive}/${s.men.length}`;
                 el('-pips').innerHTML = s.men.map((u) => `<i style="background:${u.alive ? moraleColor(u.morale, u.panic) : '#334155'}"></i>`).join(''); // one dot for each man, in the colour of his morale
-                el('-leader').textContent = s.leader ? `${s.leader.rankLevel === 2 ? 'Çvş.' : 'Onb.'} ${s.leader.name}` : '—';
+                el('-leader').textContent = s.leader ? `${s.leader.rankLevel === 2 ? 'Çvş.' : 'Onb.'} ${s.leader.name}` : s.lost ? `† ${s.lost.name}` : '—';
                 el('-doing').textContent = doing; el('-doing').className = `text-[10px] ${alarm ? 'alarm' : 'text-slate-400'}`;
             }
         }
@@ -3803,8 +3841,56 @@
 
         renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
+        // What a click or a tap on the map tells the picked squads to do
+        function orderAt(x, y) {
+            const foe = unitNear(x, y, onTouch() ? 20 : 8, (u) => u.team === 'enemy' && !u.surrendered), { groundHits } = raycastAt(x, y);
+            if (foe) issueGroupOrder(foe.root.position, foe);
+            else if (raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
+            else if (groundHits.length) issueGroupOrder(groundHits[0].point, null);
+        }
+
+        // ---- Fingers: a tap picks or orders, a held finger opens a soldier's card, one finger drags the map, two fingers zoom and turn it -----
+        const fingers = new Map(), HOLD = 420; let tap = null, pinch = null;
+        const pinchNow = () => { const [a, b] = [...fingers.values()]; return { far: Math.hypot(a.x - b.x, a.y - b.y) || 1, turn: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+        function dragMap(dx, dy) { // the ground stays under the finger
+            const s = 2 * 76 * state.camZoom * 1.1 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / window.innerHeight, sin = Math.sin(state.camYaw), cos = Math.cos(state.camYaw), up = s * 1.5;
+            state.camTarget.x = THREE.MathUtils.clamp(state.camTarget.x - cos * dx * s - sin * dy * up, -42, 42); state.camTarget.z = THREE.MathUtils.clamp(state.camTarget.z + sin * dx * s - cos * dy * up, -42, 42);
+        }
+        function pinCard(u) { state.pinned = !!u; state.hoveredUnit = u; dossierTooltip.classList.toggle('pinned', !!u); updateDossierTooltip(); }
+        function touchDown(e) {
+            fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (fingers.size === 1) {
+                const own = tap = { x: e.clientX, y: e.clientY, moved: false, held: false };
+                setTimeout(() => { if (tap !== own || own.moved) return; const u = unitNear(own.x, own.y, 30); if (u) { own.held = true; pinCard(u); } }, HOLD);
+            } else { tap = null; pinch = fingers.size === 2 ? pinchNow() : null; }
+        }
+        function touchMove(e) {
+            const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y;
+            if (tap && !tap.moved) { if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 9) return; tap.moved = true; }
+            f.x = e.clientX; f.y = e.clientY;
+            if (fingers.size === 1) dragMap(dx, dy);
+            else if (pinch) {
+                const now = pinchNow(); let turn = now.turn - pinch.turn; if (turn > Math.PI) turn -= 2 * Math.PI; if (turn < -Math.PI) turn += 2 * Math.PI;
+                state.camZoom = THREE.MathUtils.clamp(state.camZoom * pinch.far / now.far, ZOOM_NEAR, ZOOM_FAR); state.camYaw += turn; dragMap(now.x - pinch.x, now.y - pinch.y); pinch = now;
+            }
+            updateCamera();
+        }
+        function touchUp(e) {
+            if (!fingers.delete(e.pointerId)) return; pinch = fingers.size === 2 ? pinchNow() : null;
+            const t = tap; if (!fingers.size) tap = null; if (!t || t.moved || t.held || e.type === 'pointercancel') return;
+            const u = unitNear(t.x, t.y, 22, (o) => o.team === 'friendly');
+            if (u) {
+                const only = u.squad && isPicked(u.squad) && squads.filter(isPicked).length === 1; // the second tap on a picked squad opens the card of the man under the finger
+                if (only) pinCard(u); else { pinCard(null); if (u.squad) selectSquads([u.squad]); else select([u]); }
+                return;
+            }
+            if (state.pinned) { pinCard(null); return; } // the first tap beside an open card only closes it
+            if (state.selectedUnits.size) orderAt(t.x, t.y); else showToast('Önce bir mangaya dokun.', 1800);
+        }
+
         renderer.domElement.addEventListener('pointerdown', (e) => {
             sfx.init();
+            if (e.pointerType === 'touch' && !state.aimingBomb) { e.preventDefault(); touchDown(e); return; }
             if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
                 state.isCamDrag = true; state.camDragMode = e.shiftKey ? 'orbit' : 'pan';
                 state.dragStart = { x: e.clientX, y: e.clientY }; container.style.cursor = 'grabbing'; return;
@@ -3812,16 +3898,13 @@
             if (e.button === 0 && state.aimingBomb) { state.aimDown = true; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; updateBombAim(); return; }
             if (e.button === 0) { state.isMarquee = true; state.marqueeStart = { x: e.clientX, y: e.clientY }; }
             else if (e.button === 2) {
-                const { unitHits, groundHits } = raycastAt(e.clientX, e.clientY);
                 if (state.aimingBomb) { setBombAim(false); return; }
-                const enemyHit = unitHits.find(h => h.object.userData.unit?.team === 'enemy' && h.object.userData.unit.alive);
-                if (enemyHit) issueGroupOrder(enemyHit.object.userData.unit.root.position, enemyHit.object.userData.unit);
-                else if (raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
-                else if (groundHits.length > 0) issueGroupOrder(groundHits[0].point, null);
+                orderAt(e.clientX, e.clientY);
             }
         });
 
         window.addEventListener('pointermove', (e) => {
+            if (fingers.has(e.pointerId)) { touchMove(e); return; }
             state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY;
             if (state.isCamDrag) {
                 const dx = e.clientX - state.dragStart.x, dy = e.clientY - state.dragStart.y;
@@ -3846,12 +3929,16 @@
                 return;
             }
             if (state.aimingBomb) { updateBombAim(); return; }
+            if (e.pointerType === 'touch') return;
+            if (state.pinned) pinCard(null);
             // Hover Dossier Raycast
             state.hoveredUnit = e.target === renderer.domElement ? unitNear(e.clientX, e.clientY, 10) : null;
             updateDossierTooltip();
         });
 
+        window.addEventListener('pointercancel', (e) => { touchUp(e); state.aimDown = state.isMarquee = state.isCamDrag = false; marqueeBox.style.display = 'none'; });
         window.addEventListener('pointerup', (e) => {
+            if (fingers.has(e.pointerId)) { touchUp(e); return; }
             if (state.isCamDrag) { state.isCamDrag = false; container.style.cursor = 'crosshair'; return; }
             if (state.aimDown) { state.aimDown = false; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; throwAtAim(); return; }
             if (state.isMarquee) {
@@ -3871,7 +3958,7 @@
         });
 
         renderer.domElement.addEventListener('wheel', (e) => {
-            e.preventDefault(); state.camZoom = THREE.MathUtils.clamp(state.camZoom + e.deltaY * 0.0008, 0.42, 1.85); updateCamera();
+            e.preventDefault(); state.camZoom = THREE.MathUtils.clamp(state.camZoom + e.deltaY * 0.0008, ZOOM_NEAR, ZOOM_FAR); updateCamera();
         }, { passive: false });
 
         window.addEventListener('keydown', (e) => {
@@ -3910,7 +3997,7 @@
             scene.fog = state.weatherEnabled ? fogObj : null; e.target.textContent = `Snow: ${state.weatherEnabled ? 'ON' : 'OFF'}`;
         });
         document.getElementById('btn-reset-cam').addEventListener('click', () => {
-            state.camTarget.set(0, 0, 4); state.camYaw = Math.PI * 0.22; state.camZoom = 1.0; updateCamera();
+            const v = viewStart(); state.camTarget.set(v.x, 0, v.z); state.camYaw = Math.PI * 0.22; state.camZoom = v.zoom; updateCamera();
         });
 
         // Optional GLB Loader
@@ -3981,6 +4068,7 @@
             barField.begin(); ringField.begin(); camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camBack.setFromMatrixColumn(camera.matrixWorld, 2);
             sfx.listen(camera.position, state.camTarget, camRight);
             heavyGun.update(dt); state.houseGap -= dt;
+            updateSquads(dt);
             for (const u of units) { u.update(dt); if (u.drawBody) u.drawBody(); }
             barField.end(); ringField.end();
             state.grenadeGap -= dt; updateGrenades(dt); checkRout(dt);

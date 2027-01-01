@@ -14,8 +14,8 @@ Branch: `feat/mangalar` · Oyun tek dosya: `index.html`
 | 3 | **Yürü:** emir mangaya verilir. Mangalar yan yana gider, askerler vardıkları yerde siperi kendi bulur. Panikten çıkan asker mangasının peşinden koşar. | ✅ **DONE** |
 | 4 | **Siper al (`C`):** herkes en yakın sipere girer, siper bulamayan yere yatar ve oradan ateş eder. | ✅ **DONE** |
 | 5 | **Geri çekil (`R`):** manga kendi siperine koşar, orada toparlanır. Korkanlar da bu emri dinler. | ✅ **DONE** |
-| 6 | **Komutan vurulursa:** manga sarsılır, emirleri geç uygular. `P` ile yerine birini seçersin, seçmezsen bir süre sonra en kıdemli asker komutayı alır. | bekliyor |
-| 7 | **Telefon:** dokun = seç ya da yürü, parmakla kaydır = harita, iki parmak = yakınlaştır ve döndür, askere basılı tut = kartı. Küçük ekrana sığan düğmeler. | bekliyor |
+| 6 | **Komutan vurulursa:** manga sarsılır, emirleri geç uygular. `P` ile yerine birini seçersin, seçmezsen bir süre sonra en kıdemli asker komutayı alır. | ✅ **DONE** |
+| 7 | **Telefon:** dokun = seç ya da yürü, parmakla kaydır = harita, iki parmak = yakınlaştır ve döndür, askere basılı tut = kartı. Küçük ekrana sığan düğmeler. | ✅ **DONE** |
 | 8 | **Asker kartı, kimlik:** adı soyadı, rütbesi, birliği ve mangası, yaşı, nereli olduğu, sivildeki işi, en yakın arkadaşı. | bekliyor |
 | 9 | **Asker kartı, ruh hali:** başına gerçekten ne geldiyse o. Örnek: cenge hazır, kana susamış, arkadaşının öcünü istiyor, korkmuş, "kaybediyoruz" diyor, acemi ve eli ayağı titriyor. Kendi ağzından bir cümle ve nedeni yazar. | bekliyor |
 | 10 | **Ruh hali savaşa yansır:** öç isteyen ve kana susayan daha zor korkar ama geri çekilmeye ayak sürür. | bekliyor |
