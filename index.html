@@ -247,6 +247,7 @@
     <script type="module">
         import * as THREE from 'three';
         import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
         // =========================================================================
         // 1. RICH PROCEDURAL WEB AUDIO API SOUNDSCAPE
@@ -946,7 +947,7 @@
         const tetherLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([balloonAnchor, balloonGroup.position.clone()]), new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.5 }));
         scene.add(tetherLine);
 
-        // Overhead WW1 Biplane
+        // Overhead WW1 Biplane (box version is the placeholder until albatrosd1.glb loads)
         const biplane = new THREE.Group();
         const plMat = new THREE.MeshStandardMaterial({ color: 0x4d5949, roughness: 0.72 });
         biplane.add(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 3.3), plMat));
@@ -955,6 +956,31 @@
         const prop = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 0.05), darkWoodMat); prop.position.set(0, 0, 1.68); biplane.add(prop);
         biplane.position.set(-72, 27, -10); biplane.rotation.y = Math.PI * 0.42;
         scene.add(biplane);
+        let spinProp = (a) => { prop.rotation.z += a; };
+
+        // Albatros D.I: 47 small meshes merged into one per material, nose turned from +X to the flight direction (+Z)
+        const ALBATROS_SPAN = 5.4, ALBATROS_AXIS_Y = 1.78; // span in world units, height of the propeller axis in the file
+        new GLTFLoader().load('albatrosd1.glb', ({ scene: src }) => {
+            const model = new THREE.Group(), propeller = new THREE.Group(), batches = new Map();
+            src.updateMatrixWorld(true);
+            src.traverse((c) => {
+                if (!c.isMesh) return;
+                const parent = c.name.startsWith('Prop_') ? propeller : model, key = parent.uuid + c.material.uuid;
+                if (!batches.has(key)) batches.set(key, { parent, mat: c.material, geos: [] });
+                const geo = c.geometry.clone().applyMatrix4(c.matrixWorld).translate(0, -ALBATROS_AXIS_Y, 0);
+                geo.deleteAttribute('uv'); batches.get(key).geos.push(geo);
+            });
+            // The Blender paint of these two materials is not in the file (they arrive plain white), so tint them here
+            const paint = { Wood_Doped: 0x9c6b3c, Wing_Camo: 0x66704f };
+            for (const { parent, mat, geos } of batches.values()) {
+                if (paint[mat.name] && !mat.map && mat.color.getHex() === 0xffffff) mat.color.setHex(paint[mat.name]);
+                const mesh = new THREE.Mesh(mergeGeometries(geos), mat); mesh.castShadow = true; parent.add(mesh);
+            }
+            model.add(propeller); model.rotation.y = -Math.PI / 2;
+            model.scale.setScalar(ALBATROS_SPAN / new THREE.Box3().setFromObject(src).getSize(new THREE.Vector3()).z);
+            biplane.clear(); biplane.add(model);
+            spinProp = (a) => { propeller.rotation.x += a; };
+        }, undefined, () => console.warn('albatrosd1.glb could not be loaded, keeping the box biplane.'));
 
         // Snow
         const SNOW_COUNT = 1600, snowPos = new Float32Array(SNOW_COUNT * 3), snowSpd = new Float32Array(SNOW_COUNT);
@@ -1981,7 +2007,7 @@
             balloonGroup.position.y = balloonAnchor.y + 21 + Math.cos(state.time * 0.9) * 0.6;
             tetherLine.geometry.setFromPoints([balloonAnchor, balloonGroup.position.clone().add(new THREE.Vector3(0, -4, 0))]);
 
-            biplane.position.x += 11 * dt; biplane.position.z += 3 * dt; prop.rotation.z += 30 * dt;
+            biplane.position.x += 11 * dt; biplane.position.z += 3 * dt; spinProp(30 * dt);
             if (biplane.position.x > 85) biplane.position.set(-85, 26 + Math.random() * 5, -24 + Math.random() * 24);
             const planeProx = Math.max(0, 1 - biplane.position.distanceTo(state.camTarget) / 75);
             sfx.updateContinuous(tankUnit ? tankUnit.speed / 4.4 : 0, planeProx);
