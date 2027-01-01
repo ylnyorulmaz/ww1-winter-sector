@@ -108,6 +108,7 @@
     <div class="vignette"></div>
     <div id="barks-layer"></div>
     <div id="marquee-box"></div>
+    <div id="bomb-label" class="font-mono-tech" style="position:fixed;display:none;pointer-events:none;z-index:31;transform:translate(-50%,18px);font-size:11px;font-weight:700;padding:3px 8px;border-radius:5px;background:rgba(9,14,24,0.92);white-space:nowrap"></div>
 
     <!-- Hover Inspection Dossier Tooltip -->
     <div id="dossier-tooltip" class="rounded-xl p-3 font-mono-tech text-xs"></div>
@@ -173,6 +174,7 @@
                 <div class="flex flex-col">
                     <span class="text-[9px] text-rose-400/90 uppercase">Enemy Garrison</span>
                     <span class="font-bold text-rose-300 whitespace-nowrap"><span id="hud-enemy-inf">10 / 10</span> <span id="hud-enemy-morale-txt" class="text-[10px] text-red-300"></span></span>
+                    <span id="hud-mg" class="text-[10px] whitespace-nowrap"></span>
                     <div class="flex items-center gap-1 mt-0.5" title="Ortalama moral"><span class="text-[8px] text-slate-400 uppercase">Moral</span><div class="w-12 h-1.5 rounded-full bg-slate-800 overflow-hidden border border-slate-600/60"><div id="hud-enemy-morale-bar" class="h-full transition-all duration-300" style="width: 80%"></div></div></div>
                 </div>
             </div>
@@ -204,6 +206,7 @@
             <div class="h-5 w-px bg-slate-700 mx-0.5"></div>
             <button id="btn-charge" class="btn-charge rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-amber-50 font-bold tracking-wide">[SPACE] ASSAULT</button>
             <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-rose-50 font-bold tracking-wide">[B] BAYONET</button>
+            <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-amber-50 font-bold tracking-wide">[G] EL BOMBASI</button>
             <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-emerald-50 font-bold tracking-wide" disabled>[P] PROMOTE</button>
         </div>
         <div id="sel-summary" class="mt-2 text-[11px] font-mono-tech text-emerald-300">
@@ -318,6 +321,8 @@
                 const data = this.noiseBuffer.getChannelData(0);
                 for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
 
+                this.mgShot = this.createMachineGunShot();
+
                 // 1) Cold Winter Wind Ambience
                 const windSrc = this.ctx.createBufferSource();
                 windSrc.buffer = this.noiseBuffer;
@@ -367,6 +372,65 @@
                     // Doppler at 175 km/h (0.14 of the speed of sound): higher while coming, lower while leaving
                     this.planeSrc.playbackRate.setTargetAtTime(1 / (1 - 0.14 * planeClosing), now, 0.12);
                 }
+            }
+            // One shot of the MG 08, drawn once and played for every round: the crack of the bullet, the thump of the barrel, the rattle of the lock
+            createMachineGunShot() {
+                const sr = this.ctx.sampleRate, len = Math.floor(sr * 0.2), buf = this.ctx.createBuffer(1, len, sr), out = buf.getChannelData(0), noise = this.noiseBuffer.getChannelData(0);
+                let low = 0, mid = 0, peak = 0;
+                for (let i = 0; i < len; i++) {
+                    const t = i / sr, n = noise[i]; low += (n - low) * 0.06; mid += (n - mid) * 0.32;
+                    out[i] = 0.9 * n * Math.exp(-t * 260) + 1.5 * mid * Math.exp(-t * 62) + 3.0 * low * Math.exp(-t * 24)
+                        + 1.15 * Math.sin(2 * Math.PI * (62 * t + 9 * (1 - Math.exp(-t * 38)))) * Math.exp(-t * 30)
+                        + (t > 0.045 ? 0.20 * (Math.sin(2 * Math.PI * 1870 * t) + 0.7 * Math.sin(2 * Math.PI * 2930 * t)) * Math.exp(-(t - 0.045) * 210) : 0);
+                    peak = Math.max(peak, Math.abs(out[i]));
+                }
+                for (let i = 0; i < len; i++) out[i] *= Math.min(1, (len - i) / 400) / peak;
+                return buf;
+            }
+            playBuffer(buffer, gain, rate = 1) {
+                const src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = buffer; src.playbackRate.value = rate; g.gain.value = gain;
+                src.connect(g); g.connect(this.out); src.start();
+            }
+            playMachineGun() { if (!this.ctx || this.muted) return; this.playBuffer(this.mgShot, 0.3, 0.97 + Math.random() * 0.06); }
+            // Lid, belt pulled through, lock drawn back twice
+            playGunClack() {
+                if (!this.ctx || this.muted) return;
+                [[0, 950], [0.28, 1500], [0.42, 1180], [0.62, 1500], [0.74, 1180]].forEach(([at, f]) => this.tone('square', f, f * 0.7, 0.045, 0.05, at, f * 1.6));
+            }
+            // A short tone with its own filter; the small mechanical and metal noises are made of these
+            tone(type, from, to, gain, length, delay = 0, band = 0) {
+                const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = type;
+                o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + length);
+                g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0008, t + length);
+                if (band) { const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = band; f.Q.value = 2.2; o.connect(f); f.connect(g); } else o.connect(g);
+                g.connect(this.out); o.start(t); o.stop(t + length + 0.02);
+            }
+            burstOfNoise(filter, from, to, gain, length, delay = 0, q = 0.8) {
+                const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain(); s.buffer = this.noiseBuffer;
+                f.type = filter; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + length);
+                g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0008, t + length); s.connect(f); f.connect(g); g.connect(this.out); s.start(t, Math.random()); s.stop(t + length + 0.02);
+            }
+            // Bullet on armour plate: a dry clank, and now and then the long falling whine of a tumbling bullet
+            playArmourHit() {
+                if (!this.ctx || this.muted) return; const now = this.ctx.currentTime; if (now - (this.lastClank || 0) < 0.05) return; this.lastClank = now;
+                const f = 620 + Math.random() * 260; this.burstOfNoise('bandpass', 3800, 2600, 0.16, 0.03);
+                for (const [k, a] of [[1, 0.10], [2.76, 0.075], [5.4, 0.05], [8.9, 0.025]]) this.tone('sine', f * k, f * k * 0.985, a, 0.16 + Math.random() * 0.12);
+                if (Math.random() < 0.4) { const w = 2600 + Math.random() * 1500; this.tone('triangle', w, w * 0.32, 0.07, 0.45 + Math.random() * 0.3, 0.015); this.burstOfNoise('bandpass', w * 0.9, w * 0.3, 0.05, 0.5, 0.015, 9); }
+            }
+            // A startled shout, no words: a voice buzz through two mouth resonances that open and close again
+            playShout(pitch = 1, strength = 0.8) {
+                if (!this.ctx || this.muted) return; const t = this.ctx.currentTime, o = this.ctx.createOscillator(), mix = this.ctx.createGain(), L = 0.42 + Math.random() * 0.12; o.type = 'sawtooth';
+                o.frequency.setValueAtTime(165 * pitch, t); o.frequency.linearRampToValueAtTime(285 * pitch, t + 0.09); o.frequency.linearRampToValueAtTime(150 * pitch, t + L);
+                mix.gain.setValueAtTime(0.0001, t); mix.gain.linearRampToValueAtTime(0.5 * strength, t + 0.035); mix.gain.setValueAtTime(0.45 * strength, t + L * 0.5); mix.gain.exponentialRampToValueAtTime(0.0008, t + L);
+                for (const [a, b, q, g] of [[480, 760, 6, 0.5], [1050, 1350, 9, 0.28], [2500, 2600, 10, 0.1]]) { const f = this.ctx.createBiquadFilter(), v = this.ctx.createGain(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(a, t); f.frequency.linearRampToValueAtTime(b, t + 0.12); f.frequency.linearRampToValueAtTime(a, t + L); v.gain.value = g; o.connect(f); f.connect(v); v.connect(mix); }
+                mix.connect(this.out); o.start(t); o.stop(t + L + 0.02); this.burstOfNoise('bandpass', 1400, 900, 0.03 * strength, L * 0.8, 0, 1);
+            }
+            playPin() { if (!this.ctx || this.muted) return; this.tone('triangle', 4200, 3900, 0.05, 0.09); this.tone('triangle', 2900, 2500, 0.045, 0.14, 0.1); }
+            // Hand grenade: a hard crack, a short heavy body, then earth and stones coming down
+            playGrenadeBlast() {
+                if (!this.ctx || this.muted) return;
+                this.burstOfNoise('highpass', 1800, 600, 0.5, 0.06); this.burstOfNoise('lowpass', 2600, 120, 0.62, 0.55); this.tone('triangle', 130, 28, 0.6, 0.42); this.burstOfNoise('lowpass', 420, 90, 0.3, 1.3, 0.05);
+                for (let i = 0; i < 11; i++) this.burstOfNoise('bandpass', 900 + Math.random() * 2400, 700, 0.03 + Math.random() * 0.04, 0.04, 0.35 + Math.random() * 0.85, 3);
             }
             playDistantArtillery() {
                 if (!this.ctx || this.muted) return;
@@ -500,7 +564,8 @@
         ];
         const ENEMY_NAMES = [
             'Hans Weber', 'Otto Meyer', 'Fritz Wagner', 'Karl Becker', 'Heinrich Schulz',
-            'Wilhelm Hoffmann', 'Ernst Koch', 'Paul Richter', 'Max Klein', 'Lukas Wolf'
+            'Wilhelm Hoffmann', 'Ernst Koch', 'Paul Richter', 'Max Klein', 'Lukas Wolf',
+            'Josef Brandt', 'Anton Krüger', 'Emil Vogt' // the machine gun team
         ];
         const TANK_CREW = [
             { role: 'Commander', rank: 'Lt.', name: 'Reginald Vance' },
@@ -514,9 +579,11 @@
         const HALF_MAP = MAP_SIZE / 2;
         const MAX_CORPORALS = 2;
         const MAX_SERGEANTS = 1;
-        const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.34, enemy: 0.37 };
+        const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.34, enemy: 0.46 };
         const SHELL = { radius: 4.6, damage: 105, spread: 3.2, reload: 6.2 }, TANK_MG = { hit: 0.2, damage: 14 };
         const GRENADE_RANGE = 13;
+        // The attackers' hand grenades (No. 5 Mills). One unit is about a metre: an average soldier of 1916 threw it 15 to 20 m, and each man went over the top with two.
+        const MILLS = { range: [15, 17, 20], radius: 4.4, damage: 125, carried: 2, throwers: 3, wait: 7, runUp: 11 };
 
         const state = {
             time: 0,
@@ -534,6 +601,8 @@
             hoveredUnit: null,
             mouseScreen: { x: 0, y: 0 },
             bayonetCooldown: 0,
+            bombCooldown: 0, aimingBomb: false, aimDown: false,
+            houseGap: 0,                            // the garrison falls back into the house one man at a time
             battleEnded: false,
             stats: { shellsFired: 0, rallies: 0 },
             lossStage: { friendly: 0, enemy: 0 },   // how many of the 50/60/70 percent steps each side has passed
@@ -560,6 +629,7 @@
         const hudCplSlots = document.getElementById('hud-cpl-slots');
         const selSummaryEl = document.getElementById('sel-summary');
         const btnBayonet = document.getElementById('btn-bayonet');
+        const btnBomb = document.getElementById('btn-bomb'), bombLabel = document.getElementById('bomb-label'), hudGun = document.getElementById('hud-mg');
         const btnPromote = document.getElementById('btn-promote');
         const outcomeModal = document.getElementById('outcome-modal');
         const dropOverlay = document.getElementById('drop-overlay');
@@ -594,6 +664,10 @@
             { x: -18, z: 0.5, r: 1.7, d: 0.4 }, { x: 24, z: -2, r: 2.2, d: 0.5 }, { x: -27, z: -6, r: 2.4, d: 0.55 }, { x: 14, z: -15.5, r: 1.9, d: 0.45 }, { x: -26, z: 14, r: 2.0, d: 0.45 }, { x: 31, z: 7, r: 2.1, d: 0.5 }
         ];
 
+        // The garrison's digging: two fire trenches, and a mound with a flat top for the machine gun
+        const GUN_NEST = { x: 8.2, z: -18.2, r: 1.95, h: 1.05 }, BARRICADE = { x: -5.4, z: -20.1, rot: 0.1 };
+        const FIRE_TRENCHES = [{ x: 1.5, z: -18.9, half: 3.0 }, { x: -12.4, z: -20.4, half: 2.9 }];
+
         const PUDDLES = [
             { x: -1.0, z: 10.0, rx: 2.5, rz: 1.7 },
             { x: 3.5,  z: -5.0, rx: 2.9, rz: 1.8 },
@@ -601,6 +675,13 @@
         ];
 
         function getTerrainHeight(x, z) {
+            let h = groundWithoutWorks(x, z);
+            const d = Math.hypot(x - GUN_NEST.x, z - GUN_NEST.z);
+            if (d < GUN_NEST.r + 2.3) { const t = Math.min(1, Math.max(0, (GUN_NEST.r + 2.3 - d) / 1.9)); h += GUN_NEST.h * t * t * (3 - 2 * t); }
+            for (const t of FIRE_TRENCHES) { const a = Math.abs(z - t.z), b = Math.abs(x - t.x) - t.half; if (a < 1.1 && b < 0.5) h -= 0.5 * Math.min(1, (1.1 - a) / 0.35) * Math.min(1, (0.5 - b) / 0.5); }
+            return h;
+        }
+        function groundWithoutWorks(x, z) {
             let h = Math.sin(x * 0.055) * Math.cos(z * 0.055) * 0.5
                   + Math.sin(x * 0.11 + z * 0.09) * 0.2;
 
@@ -848,6 +929,8 @@
                 // bare earth where the wind has blown the snow away, and where men have trampled it around the strongpoint and the trench
                 const trench = Math.abs(z - (28 + ((Math.floor((x + 60) / 8) % 2 === 0) ? -1.6 : 1.6)));
                 const trampled = Math.max(smooth(0.60, 0.74, mid * 0.6 + broad * 0.5) * 0.45, smooth(9, 3, Math.abs(z + 23.2) * 1.6 + Math.max(0, Math.abs(x + 0.5) - 9) * 1.2) * smooth(0.28, 0.62, mid) * 0.85, smooth(2.9, 1.0, trench + (mid - 0.5) * 1.6) * 0.95);
+                const dug = Math.max(smooth(GUN_NEST.r + 3, GUN_NEST.r + 0.4, Math.hypot(x - GUN_NEST.x, z - GUN_NEST.z) + (mid - 0.5) * 2.4), ...FIRE_TRENCHES.map((t) => smooth(2.9, 1.2, Math.hypot(z - t.z, Math.max(0, Math.abs(x - t.x) - t.half)) + (mid - 0.5) * 1.8)));
+                mix(dug * 0.9, 64 + fine * 30, 54 + fine * 25, 45 + fine * 20); h += dug * (fine - 0.4) * 60;
                 mix(trampled, 62 + fine * 26, 54 + fine * 22, 48 + fine * 18); h -= trampled * 46 * fine; rough -= trampled * 0.12;
 
                 // the road: mud with two wet ruts, snow left between them and ragged edges
@@ -885,7 +968,7 @@
         }
 
         const terrainMaps = createTerrainMaps();
-        const terrainGeo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE, 150, 150);
+        const terrainGeo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE, 176, 176);
         terrainGeo.rotateX(-Math.PI / 2);
         const tPos = terrainGeo.attributes.position;
         for (let i = 0; i < tPos.count; i++) tPos.setY(i, getTerrainHeight(tPos.getX(i), tPos.getZ(i)));
@@ -1220,9 +1303,10 @@
         // Places to hide. side: only useful to that team (the garrison stands north of its walls), hit: share of aimed shots that still get through.
         const COVER_KIND = {
             bags: { label: 'Kum torbası arkasında', bonus: 15, hit: 0.5 }, wall: { label: 'Duvar arkasında', bonus: 15, hit: 0.45 },
-            trench: { label: 'Siperde', bonus: 20, hit: 0.35 }, crater: { label: 'Mermi çukurunda', bonus: 10, hit: 0.65 }
+            trench: { label: 'Siperde', bonus: 20, hit: 0.35 }, crater: { label: 'Mermi çukurunda', bonus: 10, hit: 0.65 },
+            barricade: { label: 'Barikatın arkasında', bonus: 15, hit: 0.45 }, window: { label: 'Evin penceresinde', bonus: 20, hit: 0.24 }, indoors: { label: 'Evin içinde', bonus: 16, hit: 0.6 }, nest: { label: 'Makineli yuvasında', bonus: 20, hit: 0.07, flank: 0.5 }
         };
-        const coverSpots = [];
+        const coverSpots = [], buildings = []; // buildings: footprints nobody can walk or see through
         for (const c of CRATERS) if (!c.burning) for (let i = 0; i < 5; i++) coverSpots.push({ x: c.x + Math.cos(i * 1.257) * c.r * 0.5, z: c.z + Math.sin(i * 1.257) * c.r * 0.5, kind: COVER_KIND.crater });
         const plain = (color, roughness = 0.95) => new THREE.MeshStandardMaterial({ color, roughness });
         const woodMat = withSnow(plain(0x54412f), 0.85), darkWoodMat = withSnow(plain(0x352a21), 0.7), bareWoodMat = plain(0x3b2e23);
@@ -1239,7 +1323,7 @@
 
         function createHouse(x, z, rotY, w, d, h, usePlaster = false, lit = true) {
             const g = new THREE.Group();
-            g.position.set(x, getTerrainHeight(x, z), z); g.rotation.y = rotY;
+            g.position.set(x, getTerrainHeight(x, z), z); g.rotation.y = rotY; buildings.push({ x, z, c: Math.cos(rotY), s: Math.sin(rotY), hw: w / 2, hd: d / 2 });
             const add = (geometry, material, px, py, pz, ry = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(px, py, pz); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
             const wallMat = usePlaster ? plasterMat : brickMat, roofH = h * 0.62, over = 0.42;
             add(new THREE.BoxGeometry(w, h, d), wallMat, 0, h / 2, 0);
@@ -1288,11 +1372,147 @@
             new THREE.BoxGeometry(0.98, 0.09, 0.12).translate(0, -0.54, 0.02), new THREE.BoxGeometry(0.98, 0.09, 0.08).translate(0, 0.54, 0), new THREE.BoxGeometry(0.09, 1.1, 0.08).translate(-0.45, 0, 0), new THREE.BoxGeometry(0.09, 1.1, 0.08).translate(0.45, 0, 0)
         ]);
 
-        createHouse(0, -28, 0.06, 8.2, 5.6, 4.4, false);
         createHouse(-7.8, -30.5, -0.18, 5.2, 4.6, 3.6, true);
         createHouse(-24, 24, 0.25, 5.2, 4.0, 3.4, false);
         createHouse(-17, 30, -0.1, 4.8, 3.8, 3.2, true, false);
         createHouse(22, 26, -0.3, 5.4, 4.2, 3.5, false, false); // the far ones glow without a light of their own
+
+        // =========================================================================
+        // 6B. THE DEFENDED HOUSE, AND FINDING THE WAY AROUND AND THROUGH BUILDINGS
+        // =========================================================================
+        // Hollow, with two floors: men walk in through the doors, climb the stairs and shoot out of the windows.
+        // House coordinates: x along the front, z towards the attackers, both from the middle of the floor.
+        function buildStrongHouse() {
+            const { w, d, h, upper } = HOUSE, T = 0.24, g = new THREE.Group(), base = getTerrainHeight(HOUSE.x, HOUSE.z) + 0.06;
+            g.position.set(HOUSE.x, base, HOUSE.z); g.rotation.y = HOUSE.rot; HOUSE.floorY = base;
+            const add = (geometry, material, px, py, pz, ry = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(px, py, pz); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+            const roofH = 2.9, over = 0.42, W = 1.15, low = [0.72, 2.12], high = [upper + 0.66, upper + 1.98];
+            const opening = (shape, x, [y0, y1]) => { const p = new THREE.Path(); p.moveTo(x - W / 2, y0); p.lineTo(x + W / 2, y0); p.lineTo(x + W / 2, y1); p.lineTo(x - W / 2, y1); p.closePath(); shape.holes.push(p); };
+            const wall = (shape, px, pz, ry) => {
+                const geo = new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: false }), uv = geo.attributes.uv;
+                for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2.6, uv.getY(i) / 2.2);
+                add(geo, brickMat, px, 0, pz, ry);
+            };
+            const long = (doorX) => { // a front or back wall with a doorway cut out of its lower edge
+                const s = new THREE.Shape(), e = w / 2 - T; s.moveTo(-e, 0); s.lineTo(doorX - 0.6, 0); s.lineTo(doorX - 0.6, 2.1); s.lineTo(doorX + 0.6, 2.1); s.lineTo(doorX + 0.6, 0); s.lineTo(e, 0); s.lineTo(e, h); s.lineTo(-e, h); s.closePath(); return s;
+            };
+            const spots = HOUSE.windows, window = (x, z, level, yaw) => spots.push({ lx: x, lz: z, level, yaw: yaw + HOUSE.rot, user: null });
+            const front = long(0); for (const x of [-2.7, 2.7]) { opening(front, x, low); window(x, d / 2, 0, 0); } for (const x of [-2.7, 0, 2.7]) { opening(front, x, high); window(x, d / 2, 1, 0); }
+            wall(front, 0, d / 2 - T, 0);
+            const back = long(HOUSE.backDoor); opening(back, -2.7, low); window(-2.7, -d / 2, 0, Math.PI); for (const x of [-2.7, 2.7]) { opening(back, x, high); window(x, -d / 2, 1, Math.PI); }
+            wall(back, 0, -d / 2, 0);
+            for (const side of [-1, 1]) { // gable walls; seen from outside the shape runs along z
+                const s = new THREE.Shape(); s.moveTo(-d / 2, 0); s.lineTo(d / 2, 0); s.lineTo(d / 2, h); s.lineTo(0, h + roofH); s.lineTo(-d / 2, h); s.closePath();
+                opening(s, 0, low); opening(s, 0, high); window(side * w / 2, 0, 0, side * Math.PI / 2); window(side * w / 2, 0, 1, side * Math.PI / 2);
+                wall(s, side > 0 ? w / 2 - T : -w / 2 + T, 0, side * Math.PI / 2);
+            }
+            add(new THREE.BoxGeometry(w - 2 * T, 0.08, d - 2 * T), bareWoodMat, 0, 0, 0);
+            add(new THREE.BoxGeometry(w - 2 * T, 0.12, d - 2 * T), bareWoodMat, 0, upper - 0.07, 0);
+            for (let i = 0; i < 9; i++) add(new THREE.BoxGeometry(0.34, 0.07, 0.8), woodMat, THREE.MathUtils.lerp(HOUSE.stairFoot[0], HOUSE.stairTop[0], i / 8), upper * (i + 1) / 9 - 0.05, HOUSE.stairFoot[1]);
+
+            const slope = Math.atan2(roofH, d / 2), slabLen = Math.hypot(roofH, d / 2) + over;
+            for (const side of [-1, 1]) {
+                const slab = add(new THREE.BoxGeometry(w + 0.7, 0.16, slabLen, 14, 1, 8), roofMat, 0, h + roofH / 2 - Math.sin(slope) * over / 2 + 0.06, side * (d / 4 + Math.cos(slope) * over / 2));
+                slab.rotation.x = side * slope;
+            }
+            add(new THREE.BoxGeometry(w + 0.74, 0.14, 0.34), roofMat, 0, h + roofH + 0.08, 0);
+            add(new THREE.BoxGeometry(0.65, 1.7, 0.65), withSnowBrick, w * 0.3, h + roofH * 0.82, -d * 0.15);
+            g.updateMatrixWorld(true);
+            chimneySources.push(new THREE.Vector3(w * 0.3, h + roofH * 0.82 + 0.95, -d * 0.15).applyMatrix4(g.matrixWorld));
+
+            // Shutters thrown open, a sandbag on every sill, lamp light behind
+            const shutter = new THREE.BoxGeometry(0.5, 1.36, 0.05), at = new THREE.Vector3();
+            for (const s of spots) {
+                const a = s.yaw - HOUSE.rot, nx = Math.sin(a), nz = Math.cos(a), y0 = s.level ? high[0] : low[0], y1 = s.level ? high[1] : low[1];
+                for (const e of [-1, 1]) add(shutter, woodMat, s.lx + nz * e * (W / 2 + 0.27) + nx * 0.05, (y0 + y1) / 2, s.lz - nx * e * (W / 2 + 0.27) + nz * 0.05, a + e * 0.16);
+                add(new THREE.BoxGeometry(W + 0.2, 0.09, 0.34), bareWoodMat, s.lx, y0 - 0.02, s.lz, a);
+                at.set(s.lx - nx * 0.06, y0 + 0.17, s.lz - nz * 0.06).applyMatrix4(g.matrixWorld); sandbags.push([at.x, at.y, at.z, s.yaw + (Math.random() - 0.5) * 0.1, 0, 1.02]);
+                at.set(s.lx + nx * 0.3, (y0 + y1) / 2 + 0.25, s.lz + nz * 0.3).applyMatrix4(g.matrixWorld); halo(at.x, at.y, at.z, 2.3, HALO_WARM, 0.2, 0.08);
+                // where the man stands: just inside, so that his head and rifle show in the opening
+                at.set(s.lx - nx * 0.42, 0, s.lz - nz * 0.42).applyMatrix4(g.matrixWorld); s.x = at.x; s.z = at.z; s.nx = Math.sin(s.yaw); s.nz = Math.cos(s.yaw); s.kind = COVER_KIND.window;
+                s.midY = base + (y0 + y1) / 2;
+            }
+            add(new THREE.BoxGeometry(1.0, 2.0, 0.07), bareWoodMat, 0.98, 1.0, d / 2 + 0.3, -1.25); add(new THREE.BoxGeometry(1.0, 2.0, 0.07), bareWoodMat, HOUSE.backDoor + 0.98, 1.0, -d / 2 - 0.3, 1.25); // both doors stand open
+            add(new THREE.BoxGeometry(1.7, 0.16, 0.8), roofMat, 0, 2.32, d / 2 + 0.34);
+            const lamp = new THREE.PointLight(0xff9233, 8.5, 16, 1.4); lamp.position.set(0, 1.9, 1.2); g.add(lamp); flickerLights.push({ light: lamp, base: 8.5, phase: Math.random() * 10 });
+            scene.add(g);
+            HOUSE.box = new THREE.Mesh(new THREE.BoxGeometry(w, h + roofH * 0.7, d), new THREE.MeshBasicMaterial({ visible: false })); HOUSE.box.position.y = (h + roofH * 0.7) / 2; g.add(HOUSE.box); // for the mouse
+            buildings.push({ x: HOUSE.x, z: HOUSE.z, c: Math.cos(HOUSE.rot), s: Math.sin(HOUSE.rot), hw: w / 2, hd: d / 2 });
+        }
+        const HOUSE = { x: 0, z: -28, rot: 0.06, w: 9, d: 6, h: 4.95, upper: 2.4, floorY: 0, windows: [], backDoor: 3.0, stairFoot: [1.3, -2.1], stairTop: [-1.7, -2.1], hits: 0 };
+        buildStrongHouse();
+        const fromHouse = (lx, lz) => { const c = Math.cos(HOUSE.rot), s = Math.sin(HOUSE.rot); return { x: HOUSE.x + lx * c + lz * s, z: HOUSE.z - lx * s + lz * c }; };
+        const inHouse = (x, z, grow = 0) => insideBuilding(buildings[buildings.length - 1], x, z, grow);
+        HOUSE.doors = [[0, 1], [HOUSE.backDoor, -1]].map(([lx, side]) => ({ out: fromHouse(lx, side * (HOUSE.d / 2 + 0.95)), in: fromHouse(lx, side * (HOUSE.d / 2 - 0.7)) }));
+        HOUSE.foot = fromHouse(...HOUSE.stairFoot); HOUSE.top = fromHouse(...HOUSE.stairTop);
+
+        function insideBuilding(b, x, z, grow = 0) { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.c - dz * b.s) < b.hw + grow && Math.abs(dx * b.s + dz * b.c) < b.hd + grow; }
+        // Does the straight line from 1 to 2 pass through this building?
+        function crosses(b, x1, z1, x2, z2, grow) {
+            const ax = (x1 - b.x) * b.c - (z1 - b.z) * b.s, az = (x1 - b.x) * b.s + (z1 - b.z) * b.c, bx = (x2 - b.x) * b.c - (z2 - b.z) * b.s, bz = (x2 - b.x) * b.s + (z2 - b.z) * b.c;
+            let t0 = 0, t1 = 1;
+            for (const [a, e, half] of [[ax, bx, b.hw + grow], [az, bz, b.hd + grow]]) {
+                const v = e - a;
+                if (Math.abs(v) < 1e-6) { if (Math.abs(a) > half) return false; continue; }
+                let u = (-half - a) / v, w = (half - a) / v; if (u > w) [u, w] = [w, u];
+                t0 = Math.max(t0, u); t1 = Math.min(t1, w); if (t0 >= t1) return false;
+            }
+            return true;
+        }
+        const clearLine = (x1, z1, x2, z2, grow = 0.25, skip = null) => !buildings.some((b) => b !== skip && crosses(b, x1, z1, x2, z2, grow));
+        // The corners of the buildings and the two doorsteps, with the distances between those that see each other
+        const navNodes = (() => {
+            const nodes = HOUSE.doors.map((d) => d.out);
+            for (const b of buildings) for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+                const lx = sx * (b.hw + 0.75), lz = sz * (b.hd + 0.75), x = b.x + lx * b.c + lz * b.s, z = b.z - lx * b.s + lz * b.c;
+                if (!buildings.some((o) => insideBuilding(o, x, z, 0.3))) nodes.push({ x, z });
+            }
+            for (const n of nodes) n.links = nodes.filter((o) => o !== n && clearLine(n.x, n.z, o.x, o.z)).map((o) => [o, Math.hypot(n.x - o.x, n.z - o.z)]);
+            return nodes;
+        })();
+        // Way from one open place to another: { points, length }
+        function outdoorWay(x1, z1, x2, z2) {
+            const direct = { points: [{ x: x2, z: z2 }], length: Math.hypot(x2 - x1, z2 - z1) };
+            if (clearLine(x1, z1, x2, z2)) return direct;
+            for (const grow of [0.25, 0.02]) {
+                for (const n of navNodes) { n.cost = clearLine(x1, z1, n.x, n.z, grow) ? Math.hypot(n.x - x1, n.z - z1) : Infinity; n.from = null; n.done = false; }
+                for (;;) {
+                    let at = null; for (const n of navNodes) if (!n.done && n.cost < Infinity && (!at || n.cost < at.cost)) at = n;
+                    if (!at) break; at.done = true;
+                    for (const [o, len] of at.links) if (at.cost + len < o.cost) { o.cost = at.cost + len; o.from = at; }
+                }
+                let last = null, best = Infinity;
+                for (const n of navNodes) { const c = n.cost + Math.hypot(n.x - x2, n.z - z2); if (c < best && clearLine(n.x, n.z, x2, z2, grow)) { best = c; last = n; } }
+                if (last) { const points = [{ x: x2, z: z2 }]; for (let n = last; n; n = n.from) points.unshift({ x: n.x, z: n.z }); return { points, length: best }; }
+            }
+            return direct;
+        }
+        // Waypoints for a soldier. level: null for a place in the open, 0 or 1 for a floor of the house. during: the floor he counts as on while walking there (0.5 is the stairs).
+        function planWay(u, goal, level) {
+            const { x, z } = u.root.position, points = [], stairs = (up) => points.push(...(up ? [{ ...HOUSE.foot, level: 0, indoors: true }, { ...HOUSE.top, during: 0.5, level: 1, indoors: true }] : [{ ...HOUSE.top, level: 1, indoors: true }, { ...HOUSE.foot, during: 0.5, level: 0, indoors: true }]));
+            const open = (way) => points.push(...way.points.map((p) => ({ ...p, level: null, indoors: false })));
+            if (u.indoors) {
+                if (u.level === 0.5) points.push(level === 1 ? { ...HOUSE.top, during: 0.5, level: 1, indoors: true } : { ...HOUSE.foot, during: 0.5, level: 0, indoors: true });
+                if (level !== null) { if (u.level !== 0.5 && u.level !== level) stairs(level === 1); points.push({ x: goal.x, z: goal.z, level, indoors: true }); return points; }
+                if (u.level === 1) stairs(false);
+                let best = null; for (const d of HOUSE.doors) { const way = outdoorWay(d.out.x, d.out.z, goal.x, goal.z), len = way.length + Math.hypot(d.in.x - x, d.in.z - z); if (!best || len < best.len) best = { len, d, way }; }
+                points.push({ ...best.d.in, level: 0, indoors: true }, { ...best.d.out, level: null, indoors: false }); open(best.way); return points;
+            }
+            if (level === null) { open(outdoorWay(x, z, goal.x, goal.z)); return points; }
+            let best = null; for (const d of HOUSE.doors) { const way = outdoorWay(x, z, d.out.x, d.out.z), len = way.length + Math.hypot(d.in.x - goal.x, d.in.z - goal.z); if (!best || len < best.len) best = { len, d, way }; }
+            open(best.way); points.push({ ...best.d.in, level: 0, indoors: true }); if (level === 1) stairs(true);
+            points.push({ x: goal.x, z: goal.z, level, indoors: true }); return points;
+        }
+        // Can a see b? Walls block the view. From indoors only through the window a man stands at, and only what lies in front of it.
+        function sees(a, b) {
+            const p = a.root.position, q = b.root.position, house = buildings[buildings.length - 1];
+            if (a.indoors && b.indoors) return a.level === b.level;
+            for (const [inside, other] of [[a, q], [b, p]]) if (inside.indoors) {
+                const s = inside.atPost; if (!s) return false;
+                const dx = other.x - s.x, dz = other.z - s.z; if ((dx * s.nx + dz * s.nz) / (Math.hypot(dx, dz) || 1) < 0.34) return false;
+            }
+            return clearLine(p.x, p.z, q.x, q.z, 0, a.indoors || b.indoors ? house : null);
+        }
 
         // Northern Strongpoint Cover
         (function buildCover() {
@@ -1316,6 +1536,45 @@
                 crate.position.set(cx, cy + 0.42, cz); crate.rotation.y = 0.3; crate.castShadow = crate.receiveShadow = true; g.add(crate);
             }
             scene.add(g);
+        })();
+
+        // Fire trenches, the barricade across the road and the raised machine gun nest in front of the house
+        (function buildStrongpoint() {
+            for (const t of FIRE_TRENCHES) {
+                for (let s = -t.half; s <= t.half; s += 0.31) {
+                    const x = t.x + s, top = groundWithoutWorks(x, t.z + 1);
+                    planks.push([x, top - 0.28 + Math.random() * 0.1, t.z + 0.82, 0, 0, (Math.random() - 0.5) * 0.07, 0.86], [x, groundWithoutWorks(x, t.z - 1) - 0.34 + Math.random() * 0.1, t.z - 0.82, 0, 0, (Math.random() - 0.5) * 0.07, 0.8]);
+                    planks.push([x, getTerrainHeight(x, t.z) + 0.05, t.z + (Math.random() - 0.5) * 0.08, 0, Math.PI / 2, 0, 0.85]);
+                }
+                for (let s = -t.half + 0.3; s < t.half; s += 0.96) { const x = t.x + s, y = groundWithoutWorks(x, t.z + 1.15); putBag(x, y + 0.16, t.z + 1.2, 0); putBag(x + 0.1, y + 0.16, t.z + 1.62, 0); if (Math.random() < 0.8) putBag(x + 0.45, y + 0.45, t.z + 1.3, 0, 0.05); }
+                for (let s = -t.half + 0.7; s < t.half; s += 1.3) coverSpots.push({ x: t.x + s, z: t.z, kind: COVER_KIND.trench });
+            }
+            // The nest: two and a half rows of bags around the front and sides, open at the back with a plank step
+            const n = GUN_NEST, y = getTerrainHeight(n.x, n.z);
+            for (let row = 0; row < 3; row++) for (let a = -2.05; a <= 2.06; a += 0.48) { const r = n.r - 0.12 + row * 0.02, b = a + (row % 2) * 0.24; if (row === 2 && Math.abs(b) < 0.62 || b > 2.1) continue; putBag(n.x + Math.sin(b) * r, y + 0.13 + row * 0.29, n.z + Math.cos(b) * r, b, 0); } // the top row leaves a gap to shoot through
+            for (let i = 0; i < 4; i++) planks.push([n.x - 0.45 + i * 0.3, y - 0.3, n.z - n.r - 0.75, 0, 1.25, 0, 0.9]);
+
+            // Barricade: an overturned cart, a door, a table, barrels, crates and beams dragged across the road
+            const parts = [], box = (w, h, d, hex, x, yy, z, ry = 0, rx = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.rotateX(rx); g.rotateZ(rz); g.rotateY(ry); parts.push(paintedPart(g, hex, x, yy, z)); };
+            const round = (r, len, hex, x, yy, z, ry = 0, rz = 0) => { const g = new THREE.CylinderGeometry(r, r * 0.92, len, 11); g.rotateZ(rz); g.rotateY(ry); parts.push(paintedPart(g, hex, x, yy, z)); };
+            box(2.1, 0.12, 1.1, 0x4c3a28, -0.5, 0.72, 0.1, 0.1, 1.15); box(2.1, 0.34, 0.07, 0x54402c, -0.5, 1.12, -0.2, 0.1, 0.25); // cart on its side
+            for (const [wx, wz, ry] of [[-1.35, 0.42, 0.25], [0.45, 0.5, -0.1]]) { const t = new THREE.TorusGeometry(0.52, 0.055, 6, 18); t.rotateY(ry); parts.push(paintedPart(t, 0x3a2b1e, wx, 0.62, wz)); for (let k = 0; k < 4; k++) { const s = new THREE.BoxGeometry(0.05, 1.0, 0.04); s.rotateZ(k * Math.PI / 4); s.rotateY(ry); parts.push(paintedPart(s, 0x3a2b1e, wx, 0.62, wz)); } }
+            box(0.95, 1.9, 0.08, 0x5a4634, 1.55, 0.62, 0.1, -0.2, -0.95); box(1.5, 0.08, 0.8, 0x604a33, 2.45, 0.66, 0, 0.35, 0.9); for (const k of [-0.6, 0.6]) box(0.08, 0.7, 0.08, 0x4a3826, 2.45 + k, 0.45, -0.25, 0.3, 0.9);
+            round(0.33, 0.85, 0x5b432c, -2.35, 0.42, 0.1); round(0.33, 0.85, 0x65492f, 1.0, 0.33, 0.62, 0.5, Math.PI / 2); round(0.3, 0.8, 0x573f2a, -2.2, 1.1, 0, 0.9, Math.PI / 2);
+            box(0.8, 0.7, 0.7, 0x6b5239, 3.35, 0.35, 0.1, 0.4); box(0.6, 0.5, 0.55, 0x715840, 3.2, 0.94, 0.05, -0.3); round(0.1, 3.6, 0x3c2e21, 0.5, 1.18, 0.3, 0.1, 1.5); round(0.09, 3.2, 0x3c2e21, -1.6, 0.25, 0.85, -0.2, 1.54);
+            const b = BARRICADE, mesh = new THREE.Mesh(mergeGeometries(parts.map((g) => { const c = g.index ? g.toNonIndexed() : g; return c; })), withSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0.7));
+            mesh.position.set(b.x, getTerrainHeight(b.x, b.z) - 0.05, b.z); mesh.rotation.y = b.rot; mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+            for (const o of [-2.6, -1.3, 0, 1.3, 2.6]) for (const [side, dz] of [['enemy', -1.05], ['friendly', 1.35]]) coverSpots.push({ x: b.x + Math.cos(b.rot) * o + Math.sin(b.rot) * dz, z: b.z - Math.sin(b.rot) * o + Math.cos(b.rot) * dz, side, kind: COVER_KIND.barricade });
+
+            // Knife rests: wooden crosses on a beam, strung with wire
+            const wire = [];
+            for (const [kx, kz, ry] of [[-2.2, -15.9, 0.1], [2.6, -15.4, -0.12], [12.8, -18.2, -0.5], [-15.4, -18.4, 0.25]]) {
+                const c = Math.cos(ry), s = Math.sin(ry), yy = getTerrainHeight(kx, kz);
+                for (const o of [-1.1, 0, 1.1]) posts.push([kx + c * o, yy + 0.42, kz - s * o, 0.75, 0, 1.15], [kx + c * o, yy + 0.42, kz - s * o, -0.75, 0, 1.15]);
+                posts.push([kx, yy + 0.44, kz, 0, Math.PI / 2, 2.9]);
+                for (let i = 0; i < 70; i++) for (const j of [i, i + 1]) { const o = -1.4 + j * 0.04, a = j * 0.62; wire.push(new THREE.Vector3(kx + c * o, yy + 0.46 + Math.sin(a) * 0.34, kz - s * o + Math.cos(a) * 0.34)); }
+            }
+            scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: 0x8795a8, transparent: true, opacity: 0.5 })));
         })();
 
         // Southern Trench + Barbed Wire
@@ -1388,7 +1647,7 @@
         (function buildTelegraph() {
             const g = new THREE.Group(), tops = [];
             for (let z = -42; z <= 42; z += 12) {
-                const x = getRoadCenterX(z) + 5.6, y = getTerrainHeight(x, z);
+                const x = getRoadCenterX(z) + (z === -18 ? 9.5 : 5.6), y = getTerrainHeight(x, z); // one pole stands beside the trench, not in it
                 const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.0, 6), darkWoodMat);
                 pole.position.set(x, y + 2.5, z); pole.castShadow = true; g.add(pole);
                 const cross = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.1), darkWoodMat); cross.position.set(x, y + 4.6, z); g.add(cross);
@@ -1429,7 +1688,7 @@
         instances(new THREE.CylinderGeometry(0.05, 0.065, 1, 5), darkWoodMat, posts, (d, [x, y, z, tx, tz, len]) => { d.position.set(x, y, z); d.rotation.set(tx, 0, tz); d.scale.set(1, len, 1); });
 
         const scatter = (count, tries, ok) => { const out = []; for (let i = 0; i < tries && out.length < count; i++) { const x = (Math.random() - 0.5) * 112, z = (Math.random() - 0.5) * 112; if (Math.abs(x - getRoadCenterX(z)) > 5.5 && ok(x, z) && !out.some(o => Math.hypot(o[0] - x, o[1] - z) < o[3])) out.push([x, z, Math.random(), 2.6]); } return out; };
-        const clearOfHouses = (x, z) => [[0, -28], [-7.8, -30.5], [-24, 24], [-17, 30], [22, 26], [-18, 22], [19, -24]].every(([hx, hz]) => Math.hypot(x - hx, z - hz) > 6.5);
+        const clearOfHouses = (x, z) => Math.hypot(x - GUN_NEST.x, z - GUN_NEST.z) > 5 && !FIRE_TRENCHES.some((t) => Math.abs(z - t.z) < 3.4 && Math.abs(x - t.x) < t.half + 2) && Math.hypot(x - BARRICADE.x, z - BARRICADE.z) > 5 && [[0, -28], [-7.8, -30.5], [-24, 24], [-17, 30], [22, 26], [-18, 22], [19, -24]].every(([hx, hz]) => Math.hypot(x - hx, z - hz) > 6.5);
         const pineGeo = (() => {
             const parts = [paintedPart(new THREE.CylinderGeometry(0.13, 0.24, 1.5, 6), 0x3a2c21, 0, 0.75, 0)];
             for (let i = 0; i < 5; i++) { // ragged tiers of branches
@@ -1451,7 +1710,7 @@
             const m = mergeGeometries([g, branch, other]); m.computeVertexNormals(); m.translate(0, 1.2, 0); return m;
         })();
         const inHole = (x, z) => [...CRATERS, ...SHELL_HOLES].some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.6);
-        instances(trunkGeo, darkWoodMat, scatter(30, 900, (x, z) => Math.abs(x) < 36 && z > -19 && z < 19 && Math.abs(x) > 8 && !inHole(x, z)), (d, [x, z, r]) => { d.position.set(x, getTerrainHeight(x, z), z); d.rotation.set((r - 0.5) * 0.35, r * 40, r > 0.82 ? 1.35 : (r - 0.4) * 0.3); d.scale.setScalar(0.7 + r * 0.6); });
+        instances(trunkGeo, darkWoodMat, scatter(30, 900, (x, z) => Math.abs(x) < 36 && z > -19 && z < 19 && Math.abs(x) > 8 && !inHole(x, z) && clearOfHouses(x, z)), (d, [x, z, r]) => { d.position.set(x, getTerrainHeight(x, z), z); d.rotation.set((r - 0.5) * 0.35, r * 40, r > 0.82 ? 1.35 : (r - 0.4) * 0.3); d.scale.setScalar(0.7 + r * 0.6); });
         instances(new THREE.DodecahedronGeometry(0.34, 0), stoneMat, scatter(70, 900, (x, z) => Math.abs(z + 24) > 5 && clearOfHouses(x, z)), (d, [x, z, r]) => { d.position.set(x, getTerrainHeight(x, z) + 0.03, z); d.rotation.set(r * 9, r * 20, r * 5); d.scale.set(0.5 + r, 0.35 + r * 0.5, 0.5 + r * 0.8); }, false);
 
         // Burning Craters
@@ -1519,15 +1778,16 @@
             enemy: ['rgba(62, 18, 24, 0.9)', '#fecdd3', 'rgba(251, 113, 133, 0.6)'], panic: ['rgba(15, 23, 42, 0.92)', '#e2e8f0', 'rgba(148, 163, 184, 0.75)']
         };
         // One line per soldier at a time, and not the same line twice on the screen
-        function spawnBark(worldPos, text, style = 'friendly', speaker = null) {
+        function spawnBark(worldPos, text, style = 'friendly', speaker = null, must = false) {
             if (speaker) for (let i = barks.length - 1; i >= 0; i--) if (barks[i].speaker === speaker) { barks[i].el.remove(); barks.splice(i, 1); }
-            if (barks.length > 9 || barks.some(b => b.text === text)) return;
+            if (barks.some(b => b.text === text)) return;
+            if (barks.length > 9) { const old = must ? barks.findIndex(b => !b.must) : -1; if (old < 0) return; barks[old].el.remove(); barks.splice(old, 1); }
             const el = document.createElement('div'), [back, color, border] = BARK_STYLES[style] || BARK_STYLES.friendly;
             el.className = 'bark-tag'; el.textContent = text;
             el.style.background = back; el.style.color = color; el.style.border = `1px solid ${border}`;
             if (speaker && speaker.team === 'enemy' && style !== 'enemy') el.style.borderLeft = '4px solid rgba(251, 113, 133, 0.9)';
             barksLayer.appendChild(el);
-            barks.push({ el, text, speaker, pos: worldPos.clone().add(new THREE.Vector3(0, 2.5, 0)), life: 0, maxLife: 1.7 + text.length * 0.035 });
+            barks.push({ el, text, speaker, must, pos: worldPos.clone().add(new THREE.Vector3(0, 2.5, 0)), life: 0, maxLife: 1.7 + text.length * 0.035 });
         }
 
         const C = (hex) => new THREE.Color(hex), DUST = C(0x8fa3bd), DIRT = C(0x1d1712), POWDER = C(0x8593a6), SOOT = C(0x2d2f35), BREATH = C(0xa9bbd2), FLAME = [C(0xffa63d), C(0xff6a14), C(0xff3c05)], SPARK = C(0xffd27a), FLASH = C(0xffdf9e);
@@ -1632,7 +1892,9 @@
         }
         function updateGrenades(dt) {
             for (let i = grenades.length - 1; i >= 0; i--) {
-                const g = grenades[i]; g.t += dt / g.duration;
+                const g = grenades[i];
+                if (g.mills) { if (flyMills(g, dt)) { scene.remove(g.mesh); grenades.splice(i, 1); } continue; }
+                g.t += dt / g.duration;
                 if (g.t < 0) continue;
                 if (g.t >= 1) {
                     scene.remove(g.mesh); grenades.splice(i, 1);
@@ -1642,8 +1904,42 @@
             }
         }
 
-        function spawnExplosion(pos, attacker, radius = 6.2, damage = 140) {
-            sfx.playExplosion();
+        // A Mills bomb in the air: thrown in an arc, a hop where it lands, and a moment later the fuse is through
+        const millsGeo = mergeGeometries([new THREE.SphereGeometry(0.1, 8, 7).scale(0.85, 1.15, 0.85), new THREE.CylinderGeometry(0.035, 0.045, 0.07, 6).translate(0, 0.13, 0)]), millsMat = new THREE.MeshStandardMaterial({ color: 0x2b2f2a, roughness: 0.6, metalness: 0.4 });
+        function throwMills(thrower, order) {
+            const mesh = new THREE.Mesh(millsGeo, millsMat); mesh.scale.setScalar(1.35); scene.add(mesh);
+            const start = thrower.root.position.clone().add(new THREE.Vector3(0, 1.75, 0)), d = Math.hypot(start.x - order.point.x, start.z - order.point.z), miss = (0.5 + d * 0.05) * [1.45, 1.0, 0.7][thrower.experience], a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * miss;
+            let target = new THREE.Vector3(order.point.x + Math.cos(a) * r, 0, order.point.z + Math.sin(a) * r), inside = false;
+            if (order.spot) { // through a window, or off the wall beside it
+                const s = order.spot; inside = Math.random() < [0.5, 0.68, 0.85][thrower.experience] - d * 0.008; const k = inside ? -1.3 : 1.0 + Math.random() * 0.7;
+                target.set(s.x + s.nx * (0.42 + k) + around(0.5) * Math.abs(s.nz), 0, s.z + s.nz * (0.42 + k) + around(0.5) * Math.abs(s.nx));
+                target.y = inside ? HOUSE.floorY + s.level * HOUSE.upper + 0.1 : getTerrainHeight(target.x, target.z) + 0.1;
+            } else { if (inHouse(target.x, target.z, 0.3)) target.set(order.point.x, 0, order.point.z); target.y = getTerrainHeight(target.x, target.z) + 0.1; }
+            grenades.push({ mills: true, mesh, start, target, inside, spot: order.spot, thrower, t: 0, duration: 0.55 + d * 0.052, fuse: 0.55 + Math.random() * 0.35, high: 1.6 + d * 0.2, roll: new THREE.Vector3(around(0.5), 0, around(0.5)) });
+        }
+        function flyMills(g, dt) {
+            if (g.t < 1) {
+                g.t = Math.min(1, g.t + dt / g.duration); g.mesh.position.lerpVectors(g.start, g.target, g.t); g.mesh.position.y += Math.sin(g.t * Math.PI) * g.high * (g.spot ? 0.55 : 1); g.mesh.rotation.x += dt * 13; g.mesh.rotation.z += dt * 5;
+                if (Math.random() < dt * 40) smoke.add(g.mesh.position.x, g.mesh.position.y, g.mesh.position.z, { size: 0.1, grow: 0.25, life: 0.5, alpha: 0.35, color: POWDER });
+                if (g.t === 1) { // down: whoever sees it lying there
+                    const seen = units.filter((u) => u.type === 'infantry' && u.alive && !u.surrendered && u.indoors === g.inside && u.root.position.distanceTo(g.target) < MILLS.radius + 1);
+                    const foe = seen.find((u) => u.team === 'enemy' && !u.panic); if (foe) shoutFrom(foe, SHOUTS.bombSeen, 'panic', true);
+                    for (const u of seen) if (u.team === 'friendly' && !u.indoors && !u.bayonetActive && !u.panic && !u.bombOrder) u.startDrill('prone', null, 1.3);
+                }
+                return false;
+            }
+            g.fuse -= dt; const hop = Math.max(0, Math.sin(Math.min(1, (0.9 - g.fuse) / 0.3) * Math.PI)) * 0.18; g.mesh.position.set(g.target.x + g.roll.x * Math.min(0.5, 0.9 - g.fuse), g.target.y + hop, g.target.z + g.roll.z * Math.min(0.5, 0.9 - g.fuse)); g.mesh.rotation.x += dt * 6;
+            if (g.fuse > 0) return false;
+            spawnExplosion(g.target, g.thrower, MILLS.radius, MILLS.damage, true); return true;
+        }
+        // The pressure wave: a bright ring racing outwards over the snow
+        const shockRings = Array.from({ length: 4 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); m.visible = false; m.renderOrder = 4; scene.add(m); return { mesh: m, age: 1, size: 1 }; });
+        function updateShockRings(dt) { for (const r of shockRings) { if (!r.mesh.visible) continue; r.age += dt / 0.34; if (r.age >= 1) { r.mesh.visible = false; continue; } const s = r.size * (0.15 + 0.85 * (1 - (1 - r.age) ** 2)); r.mesh.scale.set(s, 1, s); r.mesh.material.opacity = 0.5 * (1 - r.age) ** 1.5; } }
+
+        const BRICK = C(0x6e3a2e);
+        function spawnExplosion(pos, attacker, radius = 6.2, damage = 140, mills = false) {
+            if (mills) sfx.playGrenadeBlast(); else sfx.playExplosion();
+            const walled = inHouse(pos.x, pos.z), atHouse = inHouse(pos.x, pos.z, 1.3);
             const k = THREE.MathUtils.clamp(radius / 4.6, 0.5, 1.3), { x, y, z } = pos;
             flashLight(pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xff8a33, 46 * k, 30, 0.45);
             glow.add(x, y + 0.5, z, { size: 5.5 * k, grow: 3 * k, life: 0.16, fadeIn: 0.01, color: FLASH });
@@ -1654,14 +1950,26 @@
             for (let i = 0; i < 12; i++) smoke.add(x, y + 0.3, z, { vx: around(7 * k), vy: 4 + Math.random() * 7, vz: around(7 * k), gravity: -18, size: 0.26, life: 0.9 + Math.random() * 0.4, alpha: 1, fadeIn: 0.01, color: DIRT, ground: true });
             for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28 + Math.random(); smoke.add(x + Math.cos(a) * 0.8, y + 0.35, z + Math.sin(a) * 0.8, { vx: Math.cos(a) * 5.5 * k, vy: 0.4, vz: Math.sin(a) * 5.5 * k, size: 0.9 * k, grow: 2.2 * k, life: 1.1, alpha: 0.5, color: DUST, drag: 2.4 }); }
             for (let i = 0; i < 8; i++) smoke.add(x + around(0.9), y + 0.9 + Math.random(), z + around(0.9), { vx: 0.6 + around(0.4), vy: 0.9 + Math.random() * 0.9, vz: around(0.3), size: 2.0 * k, grow: 4.0 * k, life: 3.4 + Math.random() * 2, alpha: 0.62, color: i % 2 ? SOOT : DIRT, spin: around(0.4) });
-            scorches.add(x, z, Math.random() * 6.28, 5.2 * k, 5.2 * k, 0.06);
+            if (!walled) scorches.add(x, z, Math.random() * 6.28, 5.2 * k, 5.2 * k, 0.06);
+            if (atHouse) { // bricks and plaster fly, dust pours out of the windows
+                HOUSE.hits++; for (let i = 0; i < 16; i++) smoke.add(x + around(0.8), y + 0.6, z + around(0.8), { vx: around(4), vy: 2 + Math.random() * 6, vz: 1 + Math.random() * 5, gravity: -15, size: 0.24, life: 1.0 + Math.random() * 0.4, alpha: 1, fadeIn: 0.01, color: BRICK, ground: true });
+                for (const s of HOUSE.windows) if (Math.hypot(s.x - x, s.z - z) < 3.6 && Math.abs(s.midY - y) < 2.4) for (let i = 0; i < 4; i++) { smoke.add(s.x + s.nx * 0.5, s.midY, s.z + s.nz * 0.5, { vx: s.nx * (1.5 + Math.random() * 2.5), vy: 0.5, vz: s.nz * (1.5 + Math.random() * 2.5), size: 0.7, grow: 2.2, life: 1.8, alpha: 0.6, color: i % 2 ? DUST : SOOT, drag: 1.6 }); if (i < 2) glow.add(s.x + s.nx * 0.4, s.midY, s.z + s.nz * 0.4, { size: 2.2, life: 0.16, fadeIn: 0.01, color: FLAME[0] }); }
+            }
+            if (mills) { // a white-hot core, splinters flung out flat and glowing, a ring of snow and a tall thin plume
+                const ring = shockRings.reduce((a, b) => (a.age > b.age ? a : b)); ring.mesh.position.set(x, y + 0.25, z); ring.size = radius * 1.35; ring.age = 0; ring.mesh.visible = !walled;
+                glow.add(x, y + 0.5, z, { size: 7.5, grow: 2, life: 0.1, fadeIn: 0.01, color: FLARE_COLOR }); glow.add(x, y + 0.9, z, { size: 3.4, grow: 2.6, life: 0.5, fadeIn: 0.03, color: FLAME[1] });
+                for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, v = 9 + Math.random() * 13; glow.add(x, y + 0.35, z, { vx: Math.cos(a) * v, vy: 1 + Math.random() * 6, vz: Math.sin(a) * v, gravity: -13, drag: 1.1, size: 0.24, grow: -0.14, life: 0.35 + Math.random() * 0.5, color: i % 3 ? SPARK : FLASH, ground: true }); }
+                for (let i = 0; i < 18; i++) { const a = i / 18 * 6.28; smoke.add(x + Math.cos(a) * 0.5, y + 0.2, z + Math.sin(a) * 0.5, { vx: Math.cos(a) * 9, vy: 0.7 + Math.random() * 0.8, vz: Math.sin(a) * 9, size: 0.5, grow: 1.9, life: 0.9, alpha: 0.6, color: DUST, drag: 3.4 }); }
+                for (let i = 0; i < 6; i++) smoke.add(x + around(0.25), y + 0.8 + i * 0.45, z + around(0.25), { vx: 0.5, vy: 2.4 - i * 0.2, size: 0.9, grow: 2.6, life: 2.6 + i * 0.25, alpha: 0.55, color: i % 2 ? POWDER : SOOT, drag: 0.7, spin: around(0.5) });
+            }
+            if (heavyGun) heavyGun.blast(pos, mills ? 78 : damage > 80 ? 48 : 15);
             state.shake = Math.min(1, state.shake + 0.55 * k);
 
             for (const u of units) {
                 if (!u.alive || u.type === 'tank') continue;
-                const d = Math.hypot(u.root.position.x - pos.x, u.root.position.z - pos.z);
-                if (d < radius * 1.8) u.scare(15 * (1 - d / (radius * 2)));
-                if (d < radius) u.takeDamage(damage * (1 - d / (radius * 1.15)) * (u.cover ? 0.6 : 1), attacker);
+                const d = Math.hypot(u.root.position.x - pos.x, u.root.position.z - pos.z, (u.root.position.y - pos.y) * 0.8), wall = walled !== !!u.indoors ? 0.3 : 1; // a wall between them takes most of it
+                if (d < radius * 1.8) u.scare(15 * (1 - d / (radius * 2)) * (wall < 1 ? 0.6 : 1));
+                if (d < radius) u.takeDamage(damage * (1 - d / (radius * 1.15)) * wall * (u.cover && !(mills && d < 1.35) ? (u.cover === COVER_KIND.nest ? 0.3 : 0.6) : 1) * (u.isProne() ? 0.6 : 1) * (mills && u.team === 'friendly' ? 0.5 : 1), attacker);
             }
         }
 
@@ -1881,6 +2189,28 @@
                 this.hp -= dmg * 0.09;
                 if (this.hp <= 0) this.knockOut('Zırh delici mermiler motoru susturdu', attacker);
             }
+            // Machine gun bullet: a spark, a clank, and the bullet flies on in another direction. The plate hardly notices.
+            bounce(at, dx, dz) {
+                sfx.playArmourHit(); this.hp -= 0.09; if (this.hp <= 0) { this.knockOut('Zırh delici mermiler motoru susturdu'); return; }
+                for (let i = 0; i < 5; i++) glow.add(at.x, at.y, at.z, { vx: -dx * 3 + around(4), vy: 1.5 + Math.random() * 4, vz: -dz * 3 + around(4), gravity: -15, size: 0.2, grow: -0.1, life: 0.2 + Math.random() * 0.2, color: SPARK, ground: true });
+                glow.add(at.x, at.y, at.z, { size: 0.9, life: 0.06, fadeIn: 0.01, color: FLASH });
+                const side = around(1.9), up = 0.25 + Math.random() * 0.9, len = 6 + Math.random() * 7, n = Math.hypot(side, up, 0.6); // glances off sideways and up
+                spawnTracer(at, new THREE.Vector3(at.x + (-dx * 0.6 - dz * side) / n * len, at.y + up / n * len, at.z + (-dz * 0.6 + dx * side) / n * len), 0xffe2a8, 0.16);
+            }
+            // Places for twelve men on the side away from the machine gun, three abreast
+            shelterSlot(u) {
+                this.shelter ??= new Array(12).fill(null);
+                for (let i = 0; i < 12; i++) { const o = this.shelter[i]; if (o && !(o.alive && o.drill && o.drill.kind === 'tank')) this.shelter[i] = null; }
+                let i = this.shelter.indexOf(u); if (i < 0) { i = this.shelter.indexOf(null); if (i < 0) return null; this.shelter[i] = u; }
+                const p = this.root.position, fx = Math.sin(this.root.rotation.y), fz = Math.cos(this.root.rotation.y); let ax = -fx, az = -fz;
+                if (heavyGun.ready) { ax = p.x - GUN_NEST.x; az = p.z - GUN_NEST.z; const n = Math.hypot(ax, az) || 1; ax /= n; az /= n; }
+                const facing = ax * fx + az * fz, row = Math.floor(i / 3), col = i % 3 - 1;
+                let back = 2.1 + Math.abs(facing) * 1.5 + row * 1.15, across = col * 0.95;
+                if (facing > 0.35 && this.speed > 0.4) { across = (i % 2 ? 1 : -1) * (2.9 + row * 0.4); back = 1 + row; } // it is driving towards them: step aside
+                return new THREE.Vector3(p.x + ax * back - az * across, 0, p.z + az * back + ax * across);
+            }
+            hasShelter() { return !this.shelter || this.shelter.some((o) => !o || !(o.alive && o.drill && o.drill.kind === 'tank')); }
+            followers() { return this.shelter ? this.shelter.filter((o) => o && o.alive && o.drill && o.drill.kind === 'tank').length : 0; }
             takeBlast(dmg, attacker) {
                 if (!this.alive) return;
                 this.hp -= dmg;
@@ -1929,7 +2259,9 @@
 
                 const shellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
                 shellMesh.position.copy(muzzleWorld); scene.add(shellMesh);
-                const aimPoint = target.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * SHELL.spread, 0.4, (Math.random() - 0.5) * SHELL.spread));
+                const wide = SHELL.spread * (this.speed > 0.5 ? 1.8 : 1); // firing on the move is guesswork
+                const aimPoint = target.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * wide, 0.4, (Math.random() - 0.5) * wide)), s = target.atPost;
+                if (target.indoors && s && s.midY) { const k = Math.random() < 0.4 ? -0.6 : 1.1; aimPoint.set(s.x + s.nx * k + around(0.6) * Math.abs(s.nz), s.midY - 0.6, s.z + s.nz * k + around(0.6) * Math.abs(s.nx)); } // some go in at the window, most burst on the wall
                 shells.push({ mesh: shellMesh, start: muzzleWorld.clone(), target: aimPoint, attacker: this, t: 0, duration: Math.max(0.28, muzzleWorld.distanceTo(aimPoint) / 42) });
             }
 
@@ -1938,7 +2270,7 @@
                 const muzzle = new THREE.Vector3(0, 1.5, 1.8).applyMatrix4(this.root.matrixWorld);
                 const dest = target.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 1.0, (Math.random() - 0.5) * 0.9));
                 spawnTracer(muzzle, dest, 0xfde047); spawnMuzzleFlash(muzzle, 0.7);
-                if (Math.random() < TANK_MG.hit * (target.exposure ? target.exposure() : 1)) target.takeDamage(TANK_MG.damage, this); else if (target.scare) target.scare(1.4);
+                if (Math.random() < TANK_MG.hit * (target.exposure ? target.exposure(this) : 1)) target.takeDamage(TANK_MG.damage, this); else if (target.scare) target.scare(1.4);
             }
 
             update(dt) {
@@ -1950,7 +2282,7 @@
                 let enemyTarget = (this.focusTarget && this.focusTarget.alive) ? this.focusTarget : null;
                 if (!enemyTarget) {
                     let bestD = 36;
-                    for (const u of units) if (u.team === 'enemy' && u.alive && !u.surrendered) { const d = this.root.position.distanceTo(u.root.position); if (d < bestD) { bestD = d; enemyTarget = u; } }
+                    for (const u of units) if (u.team === 'enemy' && u.alive && !u.surrendered) { const d = this.root.position.distanceTo(u.root.position) - (u.atGun ? 5 : 0); if (d < bestD && sees(this, u)) { bestD = d; enemyTarget = u; } }
                 }
 
                 let moveGoal = this.targetPos;
@@ -1964,12 +2296,17 @@
                         while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
                         turnDelta = THREE.MathUtils.clamp(diff, -1.25 * dt, 1.25 * dt);
                         this.root.rotation.y += turnDelta;
-                        currentSpeed = 4.4 * Math.max(0.15, Math.cos(diff));
+                        currentSpeed = (this.followers() ? 2.2 : 4.4) * Math.max(0.15, Math.cos(diff)); // walking pace while men shelter behind it
                         this.root.position.x += Math.sin(this.root.rotation.y) * currentSpeed * dt;
                         this.root.position.z += Math.cos(this.root.rotation.y) * currentSpeed * dt;
                         if (this.root.position.distanceTo(this.lastTrackPos) > 0.72) { spawnTwinTracks(this.root.position, this.root.rotation.y); this.lastTrackPos.copy(this.root.position); }
                     } else if (moveGoal === this.targetPos) this.targetPos = null;
                 }
+                for (const b of buildings) if (insideBuilding(b, this.root.position.x, this.root.position.z, 2.2)) { // it does not drive through houses
+                    const dx = this.root.position.x - b.x, dz = this.root.position.z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c, ex = b.hw + 2.2 - Math.abs(lx), ez = b.hd + 2.2 - Math.abs(lz), mx = ex < ez ? Math.sign(lx || 1) * ex : 0, mz = ex < ez ? 0 : Math.sign(lz || 1) * ez;
+                    this.root.position.x += mx * b.c + mz * b.s; this.root.position.z += -mx * b.s + mz * b.c;
+                }
+                if (heavyGun.ready && Math.hypot(this.root.position.x - GUN_NEST.x, this.root.position.z - GUN_NEST.z) < 2.4) heavyGun.wreck('Mark I makineli yuvasını ezip geçti!');
                 this.speed = currentSpeed; this.odometer += currentSpeed * dt;
                 if (this.odometer > this.breakdownAt) { this.knockOut('Motor arızalandı, yerinden kıpırdamıyor'); return; }
                 this.stateLabel = enemyTarget ? (currentSpeed > 0.2 ? 'Advancing & Firing' : 'Engaging Enemy') : (currentSpeed > 0.2 ? 'Advancing' : 'Idle');
@@ -2045,13 +2382,26 @@
             refuse: ['Çıkmam, çıkmam!', 'Gitmem oraya!'],
             surrender: ['Teslim! Ateş etmeyin!', 'Bırakın, teslim!'],
             contact: { friendly: ['Temas!', 'Düşman önümüzde!', 'Baskı altına alın!'], enemy: ['Evi bırakmıyoruz!', 'Geliyorlar!'] },
-            kill: ['Biri gitti!', 'Vurdum!']
+            kill: ['Biri gitti!', 'Vurdum!'],
+            mgOpen: ['Makineli, serbest ateş!', 'Biçin şunları!'],
+            mgTank: ['Asiktir, bu ne lan?!'], mgTankMate: ['Ev mi yürüyor lan o?!', 'Dumanı var, tekeri yok bunun!', 'O ne biçim şey lan?!'],
+            mgFireTank: ['Ateş et lan, ateş et şuna!', 'Tara şunu, tara!'],
+            mgBounce: ['Sekiyor lan, sekiyor!', 'Mermi işlemiyor buna!', 'Leblebi atıyoruz sanki!'],
+            mgBack: ['Bırak demiri, piyadeye dön!', 'Delinmiyor bu, piyadeyi tara!'],
+            mgReload: ['Şerit bitti, şerit ver!', 'Yeni şerit, çabuk!'],
+            mgTakeOver: ['Makineliye ben geçiyorum!', 'Çekil, ben basarım!'],
+            mgSilent: ['Makineli sustu, koşun!', 'Sustu lan, yürüyün!'],
+            mgProne: ['Makineli! Yat yere!', 'Yat yat yat!', 'Kafanı kaldırma!'], mgCover: ['Siper al, siper!', 'Çukura atla!'], mgTankWalk: ['Tankın arkasına geç!', 'Tankla beraber yürü, yavaş!'], mgUp: ['Kalk, sıçra!', 'Şimdi, koş koş!'],
+            intoHouse: ['Eve girin, eve!', 'Pencerelere geçin!'], outOfHouse: ['Ev başımıza yıkılıyor, çıkın!'],
+            bombThrow: ['Bomba gidiyor!', 'Al bunu, sıcak sıcak!', 'Yatın, bomba!'], bombSeen: ['Bomba! Bomba!', 'El bombası lan!']
         };
         const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
         // What a soldier can hide behind right now: { label, bonus, hit } where hit is the share of shots that still find them
         function coverAt(u) {
+            if (u.indoors) return u.atPost ? COVER_KIND.window : COVER_KIND.indoors;
             const x = u.root.position.x, z = u.root.position.z;
+            if (Math.hypot(x - GUN_NEST.x, z - GUN_NEST.z) < GUN_NEST.r - 0.2) return COVER_KIND.nest;
             if (tankUnit && u.team === 'friendly') {
                 const d = Math.hypot(x - tankUnit.root.position.x, z - tankUnit.root.position.z);
                 if (d < 4.6 && z > tankUnit.root.position.z - 1.5) return { label: tankUnit.alive ? 'Tankın arkasında' : 'Enkazın arkasında', bonus: 16, hit: 0.45 };
@@ -2072,17 +2422,38 @@
             for (const s of spots) {
                 const d = Math.hypot(x - s.x, z - s.z);
                 if (d >= bestD) continue;
-                if (units.some(o => o !== u && o.alive && o.type === 'infantry' && (Math.hypot(o.root.position.x - s.x, o.root.position.z - s.z) < 0.8 || (o.targetPos && Math.hypot(o.targetPos.x - s.x, o.targetPos.z - s.z) < 0.8)))) continue;
+                if (units.some(o => o !== u && o.alive && o.type === 'infantry' && (Math.hypot(o.root.position.x - s.x, o.root.position.z - s.z) < 0.8 || (o.targetPos && Math.hypot(o.targetPos.x - s.x, o.targetPos.z - s.z) < 0.8) || (o.drill && o.drill.spot && Math.hypot(o.drill.spot.x - s.x, o.drill.spot.z - s.z) < 0.8)))) continue;
                 best = s; bestD = d;
             }
             return best ? new THREE.Vector3(best.x, 0, best.z) : null;
+        }
+
+        // For the garrison: the nearest free window, one that looks towards the attackers if there is one
+        function freeWindow(u, maxDist) {
+            const p = u.root.position, foe = u.nearestEnemy ? u.nearestEnemy.root.position : { x: 0, z: 10 }; let best = null, score = Infinity;
+            for (const s of HOUSE.windows) {
+                if (s.user) continue; const d = Math.hypot(s.x - p.x, s.z - p.z); if (d > maxDist) continue;
+                const dx = foe.x - s.x, dz = foe.z - s.z, v = d + ((dx * s.nx + dz * s.nz) / (Math.hypot(dx, dz) || 1) < 0.4 ? 9 : 0) + s.level * 1.5; if (v < score) { score = v; best = s; }
+            }
+            return best;
+        }
+        // A window or a piece of cover from which at least one attacker can be seen and shot at
+        function placeWithView(u) {
+            const p = u.root.position, foes = units.filter((o) => o.team !== u.team && o.alive && !o.surrendered); let best = null, bestD = 22;
+            const taken = (s) => s.user || units.some((o) => o !== u && o.alive && o.type === 'infantry' && !o.indoors && Math.hypot(o.root.position.x - s.x, o.root.position.z - s.z) < 0.9);
+            for (const s of [...HOUSE.windows, ...coverSpots]) {
+                if (s.side && s.side !== u.team || s.z > -12) continue; const d = Math.hypot(s.x - p.x, s.z - p.z) + (s.level === undefined ? 3 : 0); if (d >= bestD || d < 1) continue;
+                const view = foes.some((o) => { const q = o.root.position, dx = q.x - s.x, dz = q.z - s.z, far = Math.hypot(dx, dz); return far < RIFLE_RANGE - 1 && far > 3 && !o.indoors && (s.level === undefined ? clearLine(s.x, s.z, q.x, q.z, 0) : (dx * s.nx + dz * s.nz) / far > 0.4); });
+                if (view && !taken(s)) { best = s; bestD = d; }
+            }
+            return best;
         }
 
         const squadOf = (team) => units.filter(u => u.team === team && u.type === 'infantry');
         const lossShare = (team) => { const all = squadOf(team); return all.length ? all.filter(u => !u.alive).length / all.length : 0; };
         const lossStage = (share) => LOSS_STAGES.reduce((n, s, i) => share >= s.at - 1e-6 ? i + 1 : n, 0);
 
-        function shoutFrom(u, list, style) { if (units.includes(u)) spawnBark(u.root.position, pick(list), style || u.team, u); }
+        function shoutFrom(u, list, style, must = false) { if (units.includes(u)) spawnBark(u.root.position, pick(list), style || u.team, u, must); }
 
         // Someone on this side died or ran: the men who saw it are shaken, and passing 50, 60 and 70 percent losses scares everyone at once
         function onSquadLoss(lost, witnessShock = 9) {
@@ -2196,6 +2567,12 @@
             cower: pose({ hip: 0.17, torso: 0.62, head: 0.75, thL: -2.25, shL: 2.15, thR: -2.05, shR: 2.0, rx: -0.44, ry: 0.06, rz: 0.10, rPitch: 0, rYaw: 0.5, gripL: 0, gripR: 0, hLx: 0.11, hLy: 0.80, hLz: 0.16, hRx: -0.11, hRy: 0.80, hRz: 0.16 }),
             rally: pose({ torso: 0.02, head: -0.05, thL: -0.25, shL: 0.1, thR: 0.2, rx: -0.34, ry: 0.72, rz: 0.14, rPitch: -0.9, rYaw: 0, gripL: 0, hLx: 0.34, hLy: 0.98, hLz: 0.12 }),
             throwing: pose({ torso: -0.18, thL: -0.5, shL: 0.3, thR: 0.35, rx: 0.16, ry: 0.72, rz: 0.2, rPitch: 0.3, gripR: 0, hRx: -0.36, hRy: 0.90, hRz: -0.22 }),
+            prone: pose({ hip: 0.15, torso: 1.36, head: -1.12, thL: 1.50, thR: 1.66, shL: 0.06, shR: 0.10, rx: -0.10, ry: 0.30, rz: 0.70, rPitch: 0, rYaw: 0 }),
+            sneak: pose({ hip: 0.47, torso: 0.55, head: -0.30, rx: -0.04, ry: 0.66, rz: 0.36, rPitch: -0.1, rYaw: 0.55 }),
+            gunner: pose({ hip: 0.33, torso: 0.20, head: 0.02, thL: -1.30, shL: 1.30, thR: -0.5, shR: 1.75, rx: 0.18, ry: 0.55, rz: -0.25, rPitch: -1.3, rYaw: 0, gripL: 0, gripR: 0, hLx: 0.09, hLy: 0.42, hLz: 0.40, hRx: -0.09, hRy: 0.42, hRz: 0.40 }),
+            loader: pose({ hip: 0.33, torso: 0.34, head: 0.12, thL: -1.45, shL: 1.42, thR: 0.1, shR: 1.45, rx: 0.1, ry: 0.6, rz: -0.24, rPitch: -1.35, rYaw: 0, gripL: 0, gripR: 0, hLx: 0.16, hLy: 0.30, hLz: 0.44, hRx: -0.02, hRy: 0.22, hRz: 0.42 }),
+            loaderReach: pose({ hip: 0.30, torso: 0.66, head: 0.2, thL: -1.45, shL: 1.42, thR: 0.1, shR: 1.45, rx: 0.1, ry: 0.6, rz: -0.24, rPitch: -1.35, rYaw: 0, gripL: 0, gripR: 0, hLx: 0.20, hLy: 0.10, hLz: 0.42, hRx: -0.2, hRy: 0.02, hRz: 0.36 }),
+            startled: pose({ hip: 0.50, torso: -0.16, head: -0.14, thL: -0.9, shL: 0.95, thR: -0.1, shR: 0.7, rx: 0.1, ry: 0.6, rz: -0.24, rPitch: -1.35, rYaw: 0, gripL: 0, gripR: 0, hLx: 0.36, hLy: 0.62, hLz: 0.28, hRx: -0.36, hRy: 0.62, hRz: 0.28 }),
             surrender: pose({ hip: 0.35, torso: 0.02, head: 0.3, thL: 0, thR: 0, shL: 1.45, shR: 1.45, rx: -0.55, ry: 0.06, rz: 0.35, rPitch: 0, rYaw: 1.2, gripL: 0, gripR: 0, hLx: 0.33, hLy: 0.98, hLz: 0.05, hRx: -0.33, hRy: 0.98, hRz: 0.05 }),
             dead: pose({ hip: 0.60, torso: 0.05, head: 0.15, thL: -0.35, shL: 0.7, thR: 0.15, shR: 0.25, rx: -0.55, ry: 0.5, rz: 0.12, rPitch: 0, rYaw: 0.9, gripL: 0, gripR: 0, hLx: 0.48, hLy: 0.66, hLz: 0.05, hRx: -0.42, hRy: 0.20, hRz: 0.10 })
         };
@@ -2242,6 +2619,11 @@
                 this.hitbox.position.y = 0.9; this.hitbox.userData.unit = this;
                 this.root.add(this.hitbox); unitHitboxes.push(this.hitbox);
 
+                this.role = null; this.atGun = false;                      // machine gun team: gunner, loader, carrier
+                this.indoors = false; this.level = null; this.claim = this.atPost = null; this.path = null; // the floor of the house he is on, and the window that is his
+                this.nearestEnemy = this.target = null; this.scanIn = Math.random() * 0.25; this.lastSeen = 0; this.postIn = 2 + Math.random() * 2;
+                this.suppression = 0; this.drill = null; this.drillGrace = 0; this.crawl = 0; this.hunt = false;
+                this.bombs = team === 'friendly' ? MILLS.carried : 0; this.bombOrder = null;
                 this.targetPos = null; this.focusTarget = null;
                 this.fireCD = 0.5 + Math.random() * 1.2;
                 this.meleeCD = 0; this.recoilTimer = 0;
@@ -2264,7 +2646,7 @@
                 this.legR = bone('thigh', 1, this.hips, -0.105, 0.0, 0); this.shinR = bone('shin', 1, this.legR, 0, -0.30, 0);
 
                 // Articulated Rifle + Gleaming Steel Bayonet
-                this.rifleGroup = new THREE.Group(); bone('rifle', 0, this.rifleGroup);
+                this.rifleGroup = new THREE.Group(); this.rifleBone = bone('rifle', 0, this.rifleGroup);
                 this.bayonetBlade = bone('bayonet', 0, this.rifleGroup, 0, 0.01, 1.06); this.bayonetBlade.visible = false;
                 this.bodyRig.add(this.rifleGroup);
 
@@ -2302,6 +2684,7 @@
                 this.legL.rotation.x = p[K.thL] * calm - g * (s * stride + 0.12); this.shinL.rotation.x = p[K.shL] * calm + g * (0.18 + Math.max(0, c) * stride * 1.5);
                 this.legR.rotation.x = p[K.thR] * calm + g * (s * stride - 0.12); this.shinR.rotation.x = p[K.shR] * calm + g * (0.18 + Math.max(0, -c) * stride * 1.5);
 
+                if (name === 'prone' && this.crawl) { const w = Math.sin(this.stridePhase) * 0.3; this.legL.rotation.x -= Math.max(0, w) * 1.4; this.legR.rotation.x += Math.min(0, w) * 1.4; this.shinL.rotation.x += Math.max(0, w) * 2.6; this.shinR.rotation.x -= Math.min(0, w) * 2.6; }
                 const breath = Math.sin(state.time * 2.1 + this.idlePhase), shake = this.tremble ? Math.sin(state.time * 47 + this.idlePhase) * this.tremble : 0;
                 const hip = p[K.hip] + g * (Math.abs(c) * 0.07 - 0.03), kick = this.recoilTimer > 0 && !this.bayonetActive ? 1 : 0;
                 let pitch = p[K.torso] + breath * 0.012 - kick * 0.07 - (this.flinchTimer > 0 ? 0.35 : 0);
@@ -2327,6 +2710,7 @@
 
             getRankTitle() {
                 const exp = EXPERIENCE[this.experience].label;
+                if (this.role) return `${{ gunner: 'Makineli nişancısı', loader: 'Şeritçi', carrier: 'Cephaneci' }[this.role]} · ${exp}`;
                 if (this.team === 'enemy') return this.isLeader ? 'Çavuş / Unteroffizier' : `Er / Schütze · ${exp}`;
                 if (this.rankLevel === 2) return `Çavuş / Sergeant · ${exp}`;
                 if (this.rankLevel === 1) return `Onbaşı / Corporal · ${exp}`;
@@ -2354,7 +2738,7 @@
                 if (!this.alive) return false;
                 this.cheer(16); // the whistle carries everyone a little
                 if (this.panic) { if (Math.random() < 0.5) shoutFrom(this, SHOUTS.refuse, 'panic'); return false; }
-                this.bayonetActive = true;
+                this.bayonetActive = true; this.drill = this.bombOrder = null; this.hunt = false; this.release();
                 this.bayonetTimer = 9.0;
                 this.bayonetBlade.visible = true;
                 this.targetPos = null;
@@ -2378,7 +2762,7 @@
 
             // Dead or gone: out of the selection and the count, then the others react
             leaveFight() {
-                this.alive = false; this.selected = false; this.panic = null; this.tremble = 0;
+                this.alive = false; this.selected = false; this.panic = null; this.tremble = 0; this.atGun = false; this.drill = this.bombOrder = null; this.release();
                 this.stopBayonetCharge();
                 state.selectedUnits.delete(this);
                 this.moraleSprite.visible = this.rankSprite.visible = false;
@@ -2452,7 +2836,7 @@
                 const weights = kinds.map((k) => PANIC[k].weights[this.experience] * (k === 'flee' ? 1 + stage * 0.5 + (this.alone ? 0.6 : 0) : k === 'cower' && this.cover ? 1.5 : 1));
                 let roll = Math.random() * weights.reduce((a, b) => a + b, 0), kind = 'cower';
                 for (let i = 0; i < kinds.length; i++) { roll -= weights[i]; if (roll <= 0) { kind = kinds[i]; break; } }
-                this.panic = kind; this.panicTime = 0; this.panicGoal = null; this.stopBayonetCharge(); this.targetPos = null; this.focusTarget = null;
+                this.panic = kind; this.panicTime = 0; this.panicGoal = null; this.stopBayonetCharge(); this.targetPos = null; this.focusTarget = null; this.drill = this.bombOrder = null; this.atGun = false; if (kind === 'flee') this.release();
                 if (kind === 'cower' && !this.cover) this.panicGoal = findCoverSpot(this, 9);
                 if (kind === 'flee') this.panicGoal = this.fleeGoal();
                 shoutFrom(this, SHOUTS[kind], 'panic');
@@ -2469,8 +2853,7 @@
             fleeGoal() {
                 const { x, z } = this.root.position;
                 if (this.team === 'friendly') { const s = findCoverSpot({ team: 'friendly', root: { position: new THREE.Vector3(x, 0, 27) } }, 14); return s && s.z > z + 3 ? s : new THREE.Vector3(x, 0, Math.min(HALF_MAP - 5, z + 12)); }
-                const gap = x < -3 ? -14 : 7.2;
-                return z > -25.5 && Math.abs(x - gap) > 1.5 ? new THREE.Vector3(gap, 0, -25) : new THREE.Vector3(gap * 1.15, 0, -50);
+                return new THREE.Vector3(THREE.MathUtils.clamp(x * 1.15 + around(3), -40, 40), 0, -50);
             }
 
             // Sergeants, corporals and steady veterans get the worst-off man near them back on his feet
@@ -2505,17 +2888,124 @@
 
             // ---- Movement and fire --------------------------------------------------
 
-            walkTo(goal, speed, stopDist, dt) {
-                const dx = goal.x - this.root.position.x, dz = goal.z - this.root.position.z, dist = Math.hypot(dx, dz);
-                if (dist <= stopDist) return false;
-                this.root.rotation.y = Math.atan2(dx, dz);
-                this.root.position.x += (dx / dist) * speed * dt; this.root.position.z += (dz / dist) * speed * dt;
+            stepTowards(x, z, dist, speed, dt) {
+                const dx = x - this.root.position.x, dz = z - this.root.position.z, go = Math.min(1, speed * dt / dist);
+                this.root.rotation.y = Math.atan2(dx, dz); this.atPost = null;
+                this.root.position.x += dx * go; this.root.position.z += dz * go;
                 const before = Math.floor(this.stridePhase / Math.PI); this.stridePhase += dt * (4 + speed * 1.9);
-                if (Math.floor(this.stridePhase / Math.PI) !== before) { // one print for each step that lands
+                if (!this.indoors && Math.floor(this.stridePhase / Math.PI) !== before) { // one print for each step that lands
                     const yaw = this.root.rotation.y, side = before % 2 ? 0.11 : -0.11, px = this.root.position.x + Math.cos(yaw) * side, pz = this.root.position.z - Math.sin(yaw) * side;
                     if (Math.abs(px - getRoadCenterX(pz)) > 2.6) { footprints.add(px, pz, yaw); if (speed > 5) smoke.add(px, this.root.position.y + 0.08, pz, { vx: around(0.4), vy: 0.9, vz: around(0.4), gravity: -2.5, size: 0.2, grow: 0.6, life: 0.5, alpha: 0.4, color: DUST }); }
                 }
+            }
+
+            // Walks towards a place, around buildings and through the doors. level: null in the open, 0 or 1 for a floor of the house. False once he is there.
+            navTo(goal, level, speed, stopDist, dt) {
+                if (!this.path || this.path.level !== level || Math.abs(this.path.x - goal.x) + Math.abs(this.path.z - goal.z) > 1.3) this.path = { level, x: goal.x, z: goal.z, points: planWay(this, goal, level) };
+                for (const points = this.path.points; points.length;) {
+                    const w = points[0], last = points.length === 1, x = last ? goal.x : w.x, z = last ? goal.z : w.z, d = Math.hypot(x - this.root.position.x, z - this.root.position.z);
+                    if (w.during !== undefined) this.level = w.during;
+                    if (d > (last ? stopDist : 0.3)) { this.stepTowards(x, z, d, speed, dt); return true; }
+                    this.indoors = w.indoors; this.level = w.level; if (last) return false;
+                    points.shift();
+                }
+                return false;
+            }
+
+            groundY() {
+                if (!this.indoors) return getTerrainHeight(this.root.position.x, this.root.position.z);
+                const up = this.level === 0.5 ? THREE.MathUtils.clamp(Math.hypot(this.root.position.x - HOUSE.foot.x, this.root.position.z - HOUSE.foot.z) / 3, 0, 1) : this.level;
+                return HOUSE.floorY + 0.04 + up * HOUSE.upper;
+            }
+
+            // A place that is his: a window, so that two men do not share one
+            release() { if (this.claim) this.claim.user = null; this.claim = this.atPost = null; }
+            goTo(spot) { this.release(); if (spot.level !== undefined) { this.claim = spot; spot.user = this; } this.targetPos = Object.assign(new THREE.Vector3(spot.x, 0, spot.z), { spot }); }
+            moveIn(spot) { this.release(); this.claim = this.atPost = spot; spot.user = this; this.indoors = true; this.level = spot.level; this.root.position.set(spot.x, this.groundY(), spot.z); this.root.rotation.y = spot.yaw; }
+            takeOrderForBomb(order) { this.release(); this.drill = null; this.bombOrder = order; this.path = null; }
+            takeOrder() { this.release(); this.hunt = false; this.bombOrder = null; this.drill = null; this.drillGrace = Math.max(this.drillGrace, 1.4); this.path = null; }
+
+            floorOf(u) { return u.indoors ? (u.level ? 1 : 0) : null; }
+            reaches(u, dist) { return !!this.indoors === !!u.indoors && Math.abs(this.root.position.y - u.root.position.y) < 1.4 && this.root.position.distanceTo(u.root.position) <= dist; }
+            isProne() { return !!this.drill && this.drill.kind === 'prone'; }
+
+            // ---- Under machine gun fire ----------------------------------------------
+            // Not panic: soldiers doing what they were taught. Down on the ground, or into cover and shoot back, or slowly on behind the tank. Then up and on again.
+
+            // A bullet passed close by. This alone shakes them but never breaks them: it takes dead friends to do that.
+            underFire(amount) {
+                if (this.panic) return;
+                this.suppression = Math.min(2.5, this.suppression + amount);
+                const floor = [25, 31, 40][this.experience]; if (this.morale > floor) this.morale = Math.max(floor, this.morale - amount * 5 * EXPERIENCE[this.experience].nerve * (this.cover ? 0.6 : 1) * (this.nearLeader ? 0.8 : 1));
+                if (this.bayonetActive) { // a charge across open ground into a machine gun does not get through; the last few steps do
+                    const foe = this.nearestEnemy; if (this.suppression > [0.45, 0.75, 1.3][this.experience] && !(foe && this.root.position.distanceTo(foe.root.position) < 9)) { this.stopBayonetCharge(); this.hunt = true; this.drillGrace = 0; this.startDrill('prone', null, 2.5 + Math.random() * 2); }
+                    return;
+                }
+                if (this.suppression > 0.28) this.react();
+            }
+            react() {
+                if (this.drill || this.drillGrace > 0 || this.bayonetActive || (this.bombOrder && this.bombOrder.wind !== undefined) || this.panic || this.indoors || (this.cover && !this.targetPos)) return;
+                const p = this.root.position, tank = tankUnit && tankUnit.alive && tankUnit.hasShelter() ? p.distanceTo(tankUnit.root.position) : Infinity, spot = findCoverSpot(this, 7);
+                const odds = [['prone', 0.5], ['cover', spot ? 0.45 + this.experience * 0.15 : 0], ['tank', tank < 15 ? (tank < 9 ? 0.75 : 0.4) + this.experience * 0.12 : 0]];
+                let roll = Math.random() * odds.reduce((n, o) => n + o[1], 0), kind = 'prone'; for (const [k, v] of odds) { roll -= v; if (roll <= 0) { kind = k; break; } }
+                if (this.bombOrder) kind = 'prone'; // he crawls on with his bomb
+                this.startDrill(kind, kind === 'cover' ? spot : null, kind === 'prone' ? 3.2 + Math.random() * 3.2 : 4 + Math.random() * 3);
+                if (Math.random() < 0.3) shoutFrom(this, SHOUTS[{ prone: 'mgProne', cover: 'mgCover', tank: 'mgTankWalk' }[kind]]);
+            }
+            startDrill(kind, spot, hold) { this.drill = { kind, spot, hold, t: 0, still: 0, there: false }; }
+            endDrill() {
+                this.drill = null; this.drillGrace = 1.5 + this.experience * 0.5 + Math.random() * 1.2; // long enough to run a stretch
+                if (this.targetPos && Math.random() < 0.18) shoutFrom(this, SHOUTS.mgUp);
+            }
+            updateDrill(dt) {
+                this.suppression = Math.max(0, this.suppression - dt * 0.4); this.drillGrace -= dt;
+                const d = this.drill; if (!d) return;
+                d.t += dt; const quiet = !heavyGun.firing(4);
+                if (d.kind === 'prone') { if (d.t > d.hold && (this.suppression < 0.6 || d.t > d.hold + 3) || quiet && d.t > Math.min(1.8, d.hold)) this.endDrill(); }
+                else if (d.kind === 'cover') { if (d.there) d.still += dt; if (d.still > d.hold || d.t > 12 || quiet && d.still > 1) this.endDrill(); }
+                else { // behind the tank: for as long as it rolls on and the gun can still fire
+                    d.still = tankUnit.alive && tankUnit.speed < 0.15 ? d.still + dt : 0;
+                    if (!tankUnit.alive || d.still > 3.5 || quiet && d.t > 5) this.endDrill();
+                }
+            }
+
+            // ---- Hand grenade on the player's order: run up if he must, pull the pin, throw, get down ---
+            updateBomb(dt) {
+                const o = this.bombOrder, range = MILLS.range[this.experience], d = Math.hypot(o.point.x - this.root.position.x, o.point.z - this.root.position.z); o.t += dt;
+                if (o.wind === undefined) {
+                    if (o.t > 15 || (o.gun && !heavyGun.ready)) { this.bombOrder = null; return false; }
+                    if (d > range - 0.2) { this.stateLabel = 'Bomba atmaya koşuyor'; const low = this.isProne(); this.crawl = low ? 1 : 0; this.navTo(o.point, null, low ? 1.0 : 4.6, range - 0.5, dt); this.applyPose(dt, low ? 'prone' : 'run', !low, 0.8); return true; }
+                    o.wind = 0.8; this.drill = null; sfx.playPin(); shoutFrom(this, SHOUTS.bombThrow, 'gold', true);
+                }
+                o.wind -= dt; this.stateLabel = 'El bombası atıyor';
+                let turn = Math.atan2(o.point.x - this.root.position.x, o.point.z - this.root.position.z) - this.root.rotation.y; while (turn > Math.PI) turn -= Math.PI * 2; while (turn < -Math.PI) turn += Math.PI * 2; this.root.rotation.y += turn * Math.min(1, dt * 12);
+                if (o.wind < 0.28 && !o.gone) { o.gone = true; this.bombs--; throwMills(this, o); updateBombButton(); }
+                this.applyPose(dt, o.gone ? 'charge' : 'throwing');
+                if (o.wind <= 0) { this.bombOrder = null; if (!this.cover && !this.indoors) this.startDrill('prone', null, 1.5); }
                 return true;
+            }
+
+            // ---- The garrison's own judgement: into the house when it gets hot outside, out of it when it comes down, somewhere else when there is nothing to shoot at
+            updatePost(dt) {
+                if ((this.postIn -= dt) > 0 || this.targetPos || this.role) return;
+                this.postIn = 0.8 + Math.random() * 0.6;
+                const close = this.nearestEnemy && this.nearestEnemy.type === 'infantry' ? this.root.position.distanceTo(this.nearestEnemy.root.position) : Infinity;
+                if (!this.indoors && state.houseGap <= 0 && (close < 8.5 || this.hp < 55 || this.morale < MORALE_SHAKEN || state.lossStage.enemy > 0) && Math.random() < 0.5) {
+                    const spot = freeWindow(this, 15); if (spot) { this.goTo(spot); state.houseGap = 1.5; if (Math.random() < 0.6) shoutFrom(this, SHOUTS.intoHouse); return; }
+                }
+                if (this.indoors && HOUSE.hits >= 3 && this.hp < 60 && state.houseGap <= 0 && Math.random() < 0.25) {
+                    const spot = coverSpots.filter((s) => s.side === 'enemy' && s.z < -20).sort(() => Math.random() - 0.5)[0]; if (spot) { this.goTo(spot); state.houseGap = 4; shoutFrom(this, SHOUTS.outOfHouse, 'panic'); return; }
+                }
+                if (state.time - this.lastSeen > 5 && Math.random() < 0.5) { const spot = placeWithView(this); if (spot) this.goTo(spot); this.lastSeen = state.time - 2; }
+            }
+
+            // Nobody gets run over or stands inside the hull: men in its way are pushed aside
+            keepClearOfTank(dt) {
+                if (!tankUnit || this.indoors) return;
+                const t = tankUnit.root, dx = this.root.position.x - t.position.x, dz = this.root.position.z - t.position.z, c = Math.cos(t.rotation.y), s = Math.sin(t.rotation.y);
+                const lx = dx * c - dz * s, lz = dx * s + dz * c; if (Math.abs(lx) >= 1.95 || Math.abs(lz) >= 3.2) return;
+                const ex = 1.95 - Math.abs(lx), ez = 3.2 - Math.abs(lz), k = Math.min(1, dt * 9), mx = ex < ez ? (lx < 0 ? -ex : ex) * k : 0, mz = ex < ez ? 0 : (lz < 0 ? -ez : ez) * k;
+                this.root.position.x += mx * c + mz * s; this.root.position.z += -mx * s + mz * c;
             }
 
             faceTarget(target, dt) {
@@ -2535,13 +3025,19 @@
                 const dest = target.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, wild ? 0.6 + Math.random() * 1.8 : 0.9, (Math.random() - 0.5) * spread));
                 spawnTracer(muzzle, dest, this.team === 'friendly' ? 0xfef08a : 0xfda4af);
                 spawnMuzzleFlash(muzzle, 0.85); this.boltTimer = 0.75;
-                const hitChance = (this.team === 'friendly' ? RIFLE_HIT.friendly + this.rankLevel * 0.12 : RIFLE_HIT.enemy) * exp.aim * (wild ? 0.25 : shaken ? 0.65 : 1) * (target.exposure ? target.exposure() : 1);
+                if (this.isProne()) this.fireCD *= 1.3; else if (this.drill && this.drill.kind === 'tank') this.fireCD *= 1.5;
+                const hitChance = (this.team === 'friendly' ? RIFLE_HIT.friendly + this.rankLevel * 0.12 : RIFLE_HIT.enemy) * exp.aim * (this.root.position.distanceTo(target.root.position) < 8 ? 1.45 : 1) * (wild ? 0.25 : shaken ? 0.65 : 1) * (target.exposure ? target.exposure(this) : 1);
                 if (Math.random() < hitChance) target.takeDamage(RIFLE_DAMAGE + this.rankLevel * 6 + Math.random() * 8, this);
                 else { if (target.scare) target.scare(1.5); spawnImpact(dest.x + around(0.6), dest.z + around(0.6)); } // it cracked past their ear
             }
 
             // Share of aimed shots that can reach this soldier
-            exposure() { return (this.cover && this.gait < 0.4 ? this.cover.hit : 1) * (this.panic === 'cower' && this.gait < 0.4 ? 0.5 : 1); }
+            exposure(from = null) {
+                const still = this.gait < 0.4;
+                if (from && this.cover && this.cover.flank) { const p = from.root.position; if (Math.abs(Math.atan2(p.x - GUN_NEST.x, p.z - GUN_NEST.z)) > 1.35) return this.cover.flank; } // the nest is open at the back
+                if (this.indoors) return (this.atPost ? COVER_KIND.window.hit : COVER_KIND.indoors.hit) * (this.panic === 'cower' ? 0.5 : 1);
+                return (this.cover && (still || this.drill) ? this.cover.hit : 1) * (this.panic === 'cower' && still ? 0.5 : 1) * (this.isProne() ? 0.42 : 1);
+            }
 
             throwGrenades(tank) {
                 state.grenadeGap = 1.5 + Math.random() * 1.2; this.throwCD = 8 + Math.random() * 5; this.throwTimer = 0.55;
@@ -2550,7 +3046,7 @@
             }
 
             updateBars() {
-                const shaken = this.morale < MORALE_SHAKEN, showHp = this.selected || this.hp < this.maxHp, showMorale = this.selected || shaken || !!this.panic;
+                const shaken = this.morale < MORALE_SHAKEN, close = this.selected && state.selectedUnits.size <= 8, showHp = close || this.hp < this.maxHp, showMorale = close || shaken || !!this.panic; // thirty full bars would only hide the men
                 const at = this.root.position;
                 if (this.selected) ringField.add(at.x, at.y + 0.08, at.z, 1, 1, 1, this.team === 'friendly' ? 0x34d399 : 0xfb7185);
                 if (this.auraColor) { const s = 1.34 + Math.sin(state.time * 3.5) * 0.08; ringField.add(at.x, at.y + 0.06, at.z, s, 1, s, this.auraColor); }
@@ -2569,7 +3065,7 @@
                 let moving = false, poseName = this.panic;
                 this.tremble += ((this.panic === 'blaze' ? 0.35 : 1) - this.tremble) * Math.min(1, dt * 3);
                 if (this.panicGoal) {
-                    moving = this.walkTo(this.panicGoal, this.panic === 'flee' ? 5.4 : 4.6, 0.5, dt);
+                    moving = this.navTo(this.panicGoal, null, this.panic === 'flee' ? 5.4 : 4.6, 0.5, dt);
                     if (!moving) {
                         this.panicGoal = null;
                         if (this.panic === 'flee' && this.team === 'enemy') {
@@ -2600,6 +3096,7 @@
                     }
                     return;
                 }
+                this.rifleBone.visible = !(this.atGun && this.role !== 'carrier');
                 if (this.surrendered) { this.updateBars(); this.applyPose(dt, 'surrender'); return; }
 
                 this.updateBars();
@@ -2618,44 +3115,65 @@
                 }
                 this.barkCD -= dt;
 
-                // Find nearest enemy. Riflemen know their bullets do little to a tank, so it counts as farther away than it is.
-                let nearestEnemy = null, nearestDist = Infinity, nearestScore = Infinity;
-                for (const u of units) {
-                    if (u.team !== this.team && u.alive && !u.surrendered) {
-                        const d = this.root.position.distanceTo(u.root.position), score = d + (u.type === 'tank' ? 14 : 0) + (u.panic === 'flee' ? 8 : 0);
-                        if (score < nearestScore) { nearestScore = score; nearestDist = d; nearestEnemy = u; }
+                // Who is there to shoot at. Looked up four times a second. Riflemen know their bullets do little to a tank, so it counts as farther away than it is.
+                this.scanIn -= dt;
+                if (this.scanIn <= 0 || (this.target && (!this.target.alive || this.target.surrendered))) {
+                    this.scanIn = 0.22 + Math.random() * 0.08; this.target = this.nearestEnemy = null; let score = Infinity, close = Infinity;
+                    for (const u of units) {
+                        if (u.team === this.team || !u.alive || u.surrendered) continue;
+                        const d = this.root.position.distanceTo(u.root.position), s = d + (u.type === 'tank' ? 14 : 0) + (u.panic === 'flee' ? 8 : 0), c = s + (!!u.indoors !== !!this.indoors ? 4 : 0);
+                        if (c < close) { close = c; this.nearestEnemy = u; }
+                        if (s < score && sees(this, u)) { score = s; this.target = u; }
                     }
+                    if (this.target) this.lastSeen = state.time;
                 }
+                const nearestEnemy = this.target, nearestDist = nearestEnemy ? this.root.position.distanceTo(nearestEnemy.root.position) : Infinity;
 
                 this.updateMorale(dt);
-                this.root.position.y = getTerrainHeight(this.root.position.x, this.root.position.z);
+                this.root.position.y = this.groundY();
                 if (this.panic) { this.updatePanic(dt, nearestEnemy, nearestDist); return; }
+                if (this.role && heavyGun.work(this, dt)) return;
+                if (this.team === 'friendly') this.updateDrill(dt); else this.updatePost(dt);
+                if (this.bombOrder && this.updateBomb(dt)) return;
 
-                let target = (this.focusTarget && this.focusTarget.alive) ? this.focusTarget : (nearestDist <= (this.bayonetActive ? 80 : RIFLE_RANGE) ? nearestEnemy : null);
+                const focus = this.focusTarget && this.focusTarget.alive && !this.focusTarget.surrendered ? this.focusTarget : null, seesFocus = focus && sees(this, focus);
+                let target = this.bayonetActive ? focus || this.nearestEnemy : seesFocus ? focus : nearestDist <= RIFLE_RANGE + (this.level === 1 ? 4 : 0) ? nearestEnemy : null;
 
-                // Movement & Bayonet Charge
-                let moveGoal = this.bayonetActive && target ? target.root.position : this.targetPos;
-                if (!moveGoal && this.focusTarget && this.focusTarget.alive && this.root.position.distanceTo(this.focusTarget.root.position) > 19) moveGoal = this.focusTarget.root.position;
-                const moving = moveGoal ? this.walkTo(moveGoal, this.bayonetActive ? 7.1 : 3.9, this.bayonetActive ? 1.35 : 0.45, dt) : false;
-                if (moveGoal && !moving && !this.bayonetActive && moveGoal === this.targetPos) this.targetPos = null;
+                // Where to, and how fast
+                const drill = this.drill, order = this.targetPos; let goal = null, level = null, speed = 3.9, stop = 0.45, walk = 'run', stride = 0.65;
+                const towards = (u, dist) => { goal = u.root.position; level = this.floorOf(u); stop = dist; };
+                if (this.bayonetActive) { if (target) { towards(target, 1.35); speed = 7.1; walk = 'charge'; stride = 0.95; } }
+                else if (drill && drill.kind === 'tank') { const slot = tankUnit.shelterSlot(this); if (slot) { goal = slot; const d = Math.hypot(slot.x - this.root.position.x, slot.z - this.root.position.z); speed = d > 2 ? 4.5 : Math.max(1.3, tankUnit.speed + 0.5); stop = 0.3; walk = d > 2.5 ? 'run' : 'sneak'; stride = d > 2.5 ? 0.65 : 0.42; } else this.drill = null; }
+                else if (drill && drill.kind === 'cover') { goal = drill.spot; speed = 5; }
+                else if (order) { goal = order; level = order.spot && order.spot.level !== undefined ? order.spot.level : null; if (drill) speed = 0.95; }
+                else if (focus && (!seesFocus || this.root.position.distanceTo(focus.root.position) > 19)) { towards(focus, 1.4); if (drill) speed = 0.95; }
+                else if (this.hunt && this.nearestEnemy && (!target || nearestDist > 9)) { towards(this.nearestEnemy, 1.4); speed = drill ? 0.95 : 4.4; }
+                const moving = goal ? this.navTo(goal, level, speed, stop, dt) : false, prone = this.isProne();
+                if (goal && !moving) {
+                    if (drill && drill.kind === 'cover') drill.there = true;
+                    else if (goal === order) { if (order.spot && order.spot.level !== undefined) this.atPost = order.spot; this.targetPos = null; }
+                }
+                this.keepClearOfTank(dt);
+                if (this.atPost && !target) { let t = this.atPost.yaw - this.root.rotation.y; while (t > Math.PI) t -= Math.PI * 2; while (t < -Math.PI) t += Math.PI * 2; this.root.rotation.y += t * Math.min(1, dt * 6); }
 
                 // State Label for Dossier
                 if (this.bayonetActive) this.stateLabel = (target && nearestDist < 2.2) ? 'Göğüs göğüse!' : 'Süngü hücumu!';
-                else if (moving) this.stateLabel = 'İlerliyor';
-                else if (target) this.stateLabel = this.morale < MORALE_SHAKEN ? 'Sarsıldı, zor ateş ediyor' : 'Ateş ediyor';
-                else this.stateLabel = this.cover ? 'Siperde' : 'Bekliyor';
+                else if (drill) this.stateLabel = drill.kind === 'prone' ? (moving ? 'Sürünerek ilerliyor' : 'Yere yattı, ateş ediyor') : drill.kind === 'cover' ? (drill.there ? 'Siper aldı, ateş ediyor' : 'Sipere koşuyor') : 'Tankın arkasında ilerliyor';
+                else if (moving) this.stateLabel = order && order.spot && order.spot.level !== undefined ? 'Eve giriyor' : 'İlerliyor';
+                else if (target) this.stateLabel = this.morale < MORALE_SHAKEN ? 'Sarsıldı, zor ateş ediyor' : this.atPost ? 'Pencereden ateş ediyor' : 'Ateş ediyor';
+                else this.stateLabel = this.cover ? this.cover.label : 'Bekliyor';
 
-                const steady = this.cover || this.experience === 2 || this.morale < MORALE_SHAKEN;
-                let poseName = moving ? (this.bayonetActive ? 'charge' : 'run') : this.bayonetActive ? 'charge' : target ? (steady ? 'kneel' : 'aim') : 'stand';
+                const steady = this.cover && !this.indoors || this.experience === 2 && !this.indoors || this.morale < MORALE_SHAKEN && !this.indoors || (drill && drill.kind === 'tank');
+                let poseName = prone ? 'prone' : moving ? walk : this.bayonetActive ? 'charge' : target ? (steady ? 'kneel' : 'aim') : this.atPost ? 'aim' : drill && drill.kind === 'tank' ? 'kneel' : 'stand';
                 if (this.throwTimer > 0) { this.throwTimer -= dt; poseName = 'throwing'; }
-                else if (this.gestureTimer > 0 && !moving) poseName = 'rally';
-                this.tremble = this.morale < MORALE_SHAKEN ? 0.3 : 0;
-                this.applyPose(dt, poseName, moving, this.bayonetActive ? 0.95 : 0.65);
+                else if (this.gestureTimer > 0 && !moving && !prone) poseName = 'rally';
+                this.tremble = this.morale < MORALE_SHAKEN ? 0.3 : 0; this.crawl = prone && moving ? 1 : 0;
+                this.applyPose(dt, poseName, moving && !prone, stride);
 
                 // Melee or Ranged Combat
                 this.fireCD -= dt; this.meleeCD -= dt; this.throwCD -= dt;
 
-                if (this.bayonetActive && target && this.root.position.distanceTo(target.root.position) <= 1.85) {
+                if (this.bayonetActive && target && this.reaches(target, 1.85)) {
                     this.faceTarget(target, dt);
                     if (this.meleeCD <= 0) {
                         this.meleeCD = 0.65;
@@ -2667,21 +3185,21 @@
                 }
 
                 // Anyone who still has his nerve fights back when the steel reaches him
-                if (target && target.type === 'infantry' && !moving && nearestDist <= 1.9) {
+                if (target && target.type === 'infantry' && !moving && !this.isProne() && this.reaches(target, 1.9)) {
                     this.faceTarget(target, dt); this.stateLabel = 'Göğüs göğüse!';
                     if (this.meleeCD <= 0) { this.meleeCD = 0.9 + Math.random() * 0.4; this.recoilTimer = 0.1; sfx.playBayonetClash(); if (Math.random() < 0.6 * EXPERIENCE[this.experience].aim) target.takeDamage(40 + Math.random() * 20, this); }
                     return;
                 }
 
                 // Old hands do not stand in the open: when nobody has told them where to go they look for cover on their own
-                this.settleTimer = moving || this.cover || !target || this.bayonetActive ? 0 : this.settleTimer + dt;
-                if (this.settleTimer > 1.2 && this.experience === 2) { this.settleTimer = -4; const spot = findCoverSpot(this, 6); if (spot) { this.targetPos = spot; return; } }
+                this.settleTimer = moving || this.cover || !target || this.bayonetActive || this.drill || this.hunt ? 0 : this.settleTimer + dt;
+                if (this.settleTimer > 1.2 && (this.experience === 2 || this.team === 'friendly' && this.experience === 1)) { this.settleTimer = -4; const spot = findCoverSpot(this, 6); if (spot) { this.targetPos = spot; return; } }
 
-                if (this.team === 'enemy' && tankUnit && tankUnit.alive && this.throwCD <= 0 && state.grenadeGap <= 0 && this.experience > 0 && this.root.position.distanceTo(tankUnit.root.position) < GRENADE_RANGE) { this.faceTarget(tankUnit, 1); this.throwGrenades(tankUnit); return; }
+                if (this.team === 'enemy' && tankUnit && tankUnit.alive && this.throwCD <= 0 && state.grenadeGap <= 0 && this.experience > 0 && (!this.indoors || this.atPost && sees(this, tankUnit)) && !this.role && this.root.position.distanceTo(tankUnit.root.position) < GRENADE_RANGE) { this.faceTarget(tankUnit, 1); this.throwGrenades(tankUnit); return; }
 
-                if (target && !this.bayonetActive && this.throwTimer <= 0 && this.gestureTimer <= 0) {
+                if (target && !this.bayonetActive && this.throwTimer <= 0 && this.gestureTimer <= 0 && !(this.drill && this.drill.kind === 'tank' && moving && this.experience === 0) && (!this.indoors || this.atPost || target.indoors)) {
                     const d = this.root.position.distanceTo(target.root.position);
-                    if (d <= RIFLE_RANGE) {
+                    if (d <= RIFLE_RANGE + (this.level === 1 ? 4 : 0)) {
                         if (!moving) this.faceTarget(target, dt);
                         if (this.barkCD <= 0 && Math.random() < 0.08) { this.barkCD = 20 + Math.random() * 20; shoutFrom(this, SHOUTS.contact[this.team]); }
                         if (this.fireCD <= 0) this.fireAt(target, moving);
@@ -2689,6 +3207,195 @@
                 }
             }
         }
+
+        // =========================================================================
+        // 8D. THE HEAVY MACHINE GUN: MG 08 ON ITS SLEDGE, MADE IN CODE
+        // =========================================================================
+        // 500 rounds a minute in bursts, belts of 100. It sweeps a wide front, cannot turn to the rear, and stops for a fresh belt: that is the moment to run.
+        const MG = { range: 34, arc: 1.25, turn: 0.95, gap: 0.12, belt: 100, hit: 0.55, damage: 50, reload: 4.4 };
+        class HeavyGun {
+            constructor() {
+                this.base = new THREE.Group(); scene.add(this.base);
+                const steel = 0x77838c, dark = 0x4a535b, brass = 0xc79a45, wood = 0x5a4431, cloth = 0xb3a67e, can = 0x3f4a44;
+                const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.25 });
+                const cyl = (r1, r2, len, hex, x, y, z, rx = 0, rz = 0, n = 12) => paintedPart(new THREE.CylinderGeometry(r1, r2, len, n), hex, x, y, z, rx, rz);
+                const build = (parts, parent) => { const m = new THREE.Mesh(mergeGeometries(parts.map((g) => g.index ? g.toNonIndexed() : g)), metal); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
+                const S = 1.28; // a little larger than life, to read from the height of the camera
+                this.turret = new THREE.Group(); this.turret.scale.setScalar(S); this.base.add(this.turret);
+                // the sledge: two runners turned up in front, cross bars, four legs up to the cradle
+                const sled = [];
+                for (const s of [-1, 1]) {
+                    sled.push(boxPart(0.06, 0.06, 1.25, dark, s * 0.24, 0.07, -0.05), boxPart(0.06, 0.06, 0.34, dark, s * 0.24, 0.14, 0.68, -0.55), cyl(0.022, 0.022, 0.62, steel, s * 0.17, 0.33, 0.24, -0.5), cyl(0.022, 0.022, 0.66, steel, s * 0.17, 0.33, -0.34, 0.55));
+                    sled.push(boxPart(0.1, 0.05, 0.16, wood, s * 0.24, 0.12, -0.52));
+                }
+                for (const z of [-0.55, 0.05, 0.55]) sled.push(cyl(0.02, 0.02, 0.5, steel, 0, 0.09, z, 0, Math.PI / 2));
+                sled.push(boxPart(0.3, 0.05, 0.3, dark, 0, 0.56, -0.05)); build(sled, this.turret);
+                // the gun itself, tilting on the cradle
+                this.gun = new THREE.Group(); this.gun.position.set(0, 0.68, 0); this.turret.add(this.gun);
+                const gun = [cyl(0.078, 0.078, 0.74, steel, 0, 0.02, 0.56, Math.PI / 2, 0, 16), cyl(0.084, 0.084, 0.03, dark, 0, 0.02, 0.2, Math.PI / 2, 0, 16), cyl(0.084, 0.084, 0.03, dark, 0, 0.02, 0.92, Math.PI / 2, 0, 16), cyl(0.05, 0.034, 0.12, dark, 0, 0.0, 1.0, Math.PI / 2), cyl(0.016, 0.016, 0.1, dark, 0, 0.0, 1.07, Math.PI / 2),
+                    boxPart(0.12, 0.17, 0.46, steel, 0, 0, -0.04), boxPart(0.13, 0.03, 0.44, dark, 0, 0.1, -0.05), boxPart(0.24, 0.07, 0.1, brass, 0, 0.06, 0.12), cyl(0.02, 0.02, 0.06, brass, 0, 0.12, 0.35), boxPart(0.05, 0.1, 0.02, dark, 0, 0.16, -0.12), boxPart(0.012, 0.06, 0.012, dark, 0, 0.13, 0.86),
+                    cyl(0.02, 0.02, 0.15, wood, -0.07, 0.0, -0.36), cyl(0.02, 0.02, 0.15, wood, 0.07, 0.0, -0.36), boxPart(0.18, 0.02, 0.05, dark, 0, 0.08, -0.33), boxPart(0.18, 0.02, 0.05, dark, 0, -0.08, -0.33), boxPart(0.03, 0.05, 0.16, dark, 0.085, 0.0, -0.08)];
+                build(gun, this.gun);
+                // belt: a canvas strip with brass rounds from the box on the right of the gun, the empty end hanging out on the left
+                const strip = (pts, rounds) => { const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), out = [], n = Math.round(curve.getLength() / 0.045); for (let i = 0; i <= n; i++) { const p = curve.getPoint(i / n), t = curve.getTangent(i / n), a = Math.atan2(t.y, t.x); out.push(paintedPart(new THREE.BoxGeometry(0.05, 0.012, 0.09), cloth, 0, 0, 0, 0, a).translate(p.x, p.y, p.z)); if (rounds) out.push(paintedPart(new THREE.CylinderGeometry(0.011, 0.007, 0.13, 5), brass, 0, 0.014, 0, Math.PI / 2, a).translate(p.x, p.y, p.z)); } return out; };
+                this.beltIn = build(strip([[-0.56, -0.42, 0.1], [-0.46, -0.12, 0.11], [-0.3, 0.05, 0.12], [-0.1, 0.07, 0.12]], true), this.gun);
+                this.beltOut = build(strip([[0.1, 0.07, 0.12], [0.22, 0.02, 0.13], [0.27, -0.2, 0.15], [0.3, -0.46, 0.2]], false), this.gun);
+                // things lying around it: ammunition boxes, water can with its hose, spent cases
+                const kit = [];
+                for (const [x, z, r] of [[-0.75, 0.16, 0.1], [-1.15, -0.55, 0.5], [-1.1, -0.95, -0.2], [1.15, 0.1, 0.3]]) kit.push(paintedPart(new THREE.BoxGeometry(0.42, 0.26, 0.17).rotateY(r), can, x, 0.14, z), paintedPart(new THREE.BoxGeometry(0.16, 0.03, 0.04).rotateY(r), dark, x, 0.285, z));
+                kit.push(cyl(0.15, 0.15, 0.36, can, 0.62, 0.19, 0.5), cyl(0.03, 0.03, 0.06, dark, 0.62, 0.4, 0.5)); const hose = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.05, 0.84, 1.05], [0.3, 0.62, 0.95], [0.45, 0.3, 0.75], [0.6, 0.42, 0.52]].map((p) => new THREE.Vector3(...p))), 14, 0.022, 5); kit.push(paintedPart(hose, 0x1f1a16, 0, 0, 0));
+                for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, r = Math.random() * 0.5; kit.push(paintedPart(new THREE.CylinderGeometry(0.014, 0.014, 0.08, 5).rotateZ(Math.PI / 2).rotateY(Math.random() * 3), brass, 0.25 + Math.cos(a) * r, 0.02, 0.35 + Math.sin(a) * r)); }
+                this.kit = build(kit, this.base);
+                this.muzzleAt = new THREE.Vector3(); this.reset();
+            }
+            reset() {
+                const y = getTerrainHeight(GUN_NEST.x, GUN_NEST.z); this.base.position.set(GUN_NEST.x, y, GUN_NEST.z);
+                this.yaw = 0; this.pitch = 0; this.opened = false; this.hp = 100; this.ready = true; this.rounds = MG.belt; this.reloading = 0; this.burst = 0; this.shotIn = 1.5; this.pause = 1.2; this.target = null; this.scanIn = 0; this.heat = 0; this.shake = 0;
+                this.crew = []; this.swapIn = 0; this.joined = 0; this.lastShot = -99; this.silentSaid = false; this.startled = 0; this.tankBursts = 0; this.tankRetry = 0; this.sawTank = false; this.bounces = 0;
+                this.turret.rotation.set(0, 0, 0); this.turret.position.set(0, 0, 0); this.gun.rotation.set(0, 0, 0); this.beltIn.visible = this.beltOut.visible = true;
+            }
+            get position() { return this.base.position; }
+            // Where each of the crew works, turning with the gun
+            station(role) { const [x, z] = { gunner: [0, -0.86], loader: [-0.86, -0.3], carrier: [1.05, -0.62] }[role], c = Math.cos(this.yaw), s = Math.sin(this.yaw); return { x: this.position.x + x * c + z * s, z: this.position.z - x * s + z * c }; }
+            man(role) { return this.crew.find((u) => u.role === role && u.alive && !u.surrendered && !u.panic && u.atGun); }
+            firing(within = 3) { return this.ready && state.time - this.lastShot < within; }
+            say(list, who = null, must = true) { const u = who || this.man('gunner') || this.crew.find((c) => c.alive && !c.panic); if (u) shoutFrom(u, list, 'enemy', must); }
+
+            // Called by a crew member every frame instead of his rifleman's routine. False: he has to look after himself.
+            work(u, dt) {
+                if (!this.ready) { u.role = null; u.atGun = false; return false; }
+                if (units.some((o) => o.team === 'friendly' && o.type === 'infantry' && o.alive && !o.surrendered && o.root.position.distanceTo(u.root.position) < 2.4)) { u.atGun = false; return false; }
+                const at = this.station(u.role), d = Math.hypot(at.x - u.root.position.x, at.z - u.root.position.z);
+                if (d > 1.4) { u.atGun = false; u.stateLabel = 'Makineliye koşuyor'; u.navTo(new THREE.Vector3(at.x, 0, at.z), null, 4.8, 0.3, dt); u.applyPose(dt, 'run', true, 0.7); return true; }
+                u.atGun = true;
+                if (u.role === 'carrier') { u.root.position.x += (at.x - u.root.position.x) * Math.min(1, dt * 3); u.root.position.z += (at.z - u.root.position.z) * Math.min(1, dt * 3); return false; } // he fights with his rifle until he is needed
+                u.root.position.x += (at.x - u.root.position.x) * Math.min(1, dt * 9); u.root.position.z += (at.z - u.root.position.z) * Math.min(1, dt * 9);
+                let face = this.yaw + (u.role === 'loader' ? 1.15 : 0) - u.root.rotation.y; while (face > Math.PI) face -= Math.PI * 2; while (face < -Math.PI) face += Math.PI * 2; u.root.rotation.y += face * Math.min(1, dt * 10);
+                u.tremble = this.burst > 0 && u.role === 'gunner' ? 0.9 : u.morale < MORALE_SHAKEN ? 0.3 : 0;
+                u.stateLabel = this.reloading > 0 ? 'Şerit değiştiriyor' : u.role === 'loader' ? 'Şerit veriyor' : this.firing(1) ? 'Makineliyle tarıyor' : 'Makinelinin başında';
+                u.applyPose(dt, this.startled > 0 ? 'startled' : u.gestureTimer > 0 ? 'rally' : u.role === 'gunner' ? 'gunner' : this.reloading > 0 && Math.sin(state.time * 5) > 0 ? 'loaderReach' : 'loader');
+                return true;
+            }
+
+            behindSteel(u) { // is the tank in the way?
+                if (!tankUnit) return false; const q = u.root.position, t = tankUnit.root.position, dx = q.x - this.position.x, dz = q.z - this.position.z, n = Math.hypot(dx, dz) || 1, tx = t.x - this.position.x, tz = t.z - this.position.z, along = (tx * dx + tz * dz) / n;
+                return along > 0 && along < n && Math.abs(tx * dz - tz * dx) / n < 1.6;
+            }
+            pickTarget() {
+                const { x, z } = this.position; let best = null, score = Infinity;
+                for (const u of units) {
+                    if (u.team !== 'friendly' || !u.alive || u.surrendered || u.type !== 'infantry' || u.indoors) continue;
+                    const dx = u.root.position.x - x, dz = u.root.position.z - z, d = Math.hypot(dx, dz);
+                    if (d > MG.range || d < 1.5 || Math.abs(Math.atan2(dx, dz)) > MG.arc) continue;
+                    let s = d + (u.drill && u.drill.kind === 'prone' ? 7 : 0) + (u.cover ? 5 : 0) + (this.behindSteel(u) ? 14 : 0) + (u.panic === 'flee' ? 6 : 0) + Math.abs(Math.atan2(dx, dz) - this.yaw) * 5;
+                    for (const o of units) if (o !== u && o.team === 'friendly' && o.alive && o.type === 'infantry' && Math.abs(o.root.position.x - u.root.position.x) + Math.abs(o.root.position.z - u.root.position.z) < 4) s -= 0.9;
+                    if (s < score) { score = s; best = u; }
+                }
+                return best;
+            }
+
+            update(dt) {
+                this.heat = Math.max(0, this.heat - dt * 0.05); this.shake = Math.max(0, this.shake - dt * 9); this.turret.rotation.y = this.yaw; this.tankRetry -= dt;
+                this.gun.rotation.x = -this.pitch; this.gun.position.z = -this.shake * 0.035; if (this.beltIn.visible) this.beltIn.position.y = Math.sin(state.time * 70) * 0.012 * this.shake;
+                if (this.heat > 0.35 && Math.random() < dt * 9 * this.heat) smoke.add(this.muzzleAt.x + around(0.15), this.muzzleAt.y + 0.05, this.muzzleAt.z + around(0.15), { vx: 0.5, vy: 0.9, vz: around(0.1), size: 0.25, grow: 1.1, life: 1.5, alpha: 0.3, color: BREATH }); // the water in the jacket boils
+                if (!this.ready) { this.turret.rotation.z += (0.55 - this.turret.rotation.z) * Math.min(1, dt * 4); if (Math.random() < dt * 3) spawnSmoke(this.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 0x3b424c, 0.35, 1.6, 1.6); return; }
+                if (state.battleEnded) return;
+
+                let gunner = this.man('gunner');
+                const calm = this.crew.filter((u) => u.alive && !u.panic && !u.surrendered), someone = this.crew.some((u) => u.alive && !u.surrendered && u.panic !== 'flee');
+                if (!calm.some((u) => u.role === 'gunner')) { // the gunner is down or out of his mind: the next man takes the grips
+                    this.burst = 0; this.swapIn += dt;
+                    const next = calm.find((u) => u.role === 'loader') || calm[0];
+                    if (next && this.swapIn > 1.9) { for (const u of this.crew) if (u.role === 'gunner' && u !== next) u.role = 'loader'; next.role = 'gunner'; this.swapIn = 0; this.say(SHOUTS.mgTakeOver, next); }
+                    else if (!next && this.swapIn > 3.2 && this.joined < 2) { // the whole crew is gone: a rifleman nearby may run to the gun
+                        const u = units.filter((o) => o.team === 'enemy' && o.type === 'infantry' && o.alive && !o.panic && !o.surrendered && !o.role && !o.indoors && o.experience > 0 && Math.hypot(o.root.position.x - this.position.x, o.root.position.z - this.position.z) < 11)[0];
+                        this.swapIn = 0; if (u) { this.joined++; u.role = 'gunner'; u.release(); u.targetPos = null; this.crew.push(u); this.say(SHOUTS.mgTakeOver, u); }
+                    }
+                    if (!someone && !calm.length && !this.silentSaid) this.fellSilent();
+                } else { this.swapIn = 0; if (this.silentSaid && gunner) this.silentSaid = false; }
+                if (!gunner) return;
+
+                // The first sight of the tank stops them in mid burst. Then they try it, and watch their bullets fly off.
+                const tankSeen = tankUnit && tankUnit.alive && Math.hypot(tankUnit.root.position.x - this.position.x, tankUnit.root.position.z - this.position.z);
+                const tankYaw = tankUnit ? Math.atan2(tankUnit.root.position.x - this.position.x, tankUnit.root.position.z - this.position.z) : 0;
+                if (tankSeen && !this.sawTank && tankSeen < 25 && Math.abs(tankYaw) < MG.arc) {
+                    this.sawTank = true; this.startled = 1.3; this.burst = 0; this.tankBursts = 2; this.tankRetry = 15; this.bounces = 0;
+                    this.say(SHOUTS.mgTank, gunner); sfx.playShout(1, 0.9); const mate = this.man('loader'); if (mate) setTimeout(() => { if (mate.alive && !mate.panic && !state.battleEnded) { this.say(SHOUTS.mgTankMate, mate); sfx.playShout(0.82, 0.7); } }, 900);
+                    for (const u of calm) u.scare(7);
+                }
+                if (this.startled > 0) { this.startled -= dt; if (this.startled <= 0) this.say(SHOUTS.mgFireTank, gunner); return; }
+                if (this.reloading > 0) {
+                    this.reloading -= dt * (this.man('loader') ? 1 : 0.6); this.beltIn.visible = this.beltOut.visible = this.reloading < 1.2;
+                    if (this.reloading <= 0) { this.rounds = MG.belt; sfx.playGunClack(); }
+                    return;
+                }
+                if (this.tankBursts <= 0 && tankSeen && this.tankRetry <= 0 && tankSeen < 17 && Math.abs(tankYaw) < MG.arc) { this.tankBursts = 1; this.tankRetry = 14 + Math.random() * 6; this.bounces = 0; }
+                const atTank = this.tankBursts > 0 && tankSeen;
+                this.scanIn -= dt;
+                if (atTank) this.target = tankUnit;
+                else if (this.scanIn <= 0 && this.burst <= 0 || !this.target || !this.target.alive || this.target === tankUnit || this.target.indoors) { this.scanIn = 0.5; this.target = this.pickTarget(); }
+                if (!this.target) { this.burst = 0; this.yaw += -this.yaw * Math.min(1, dt * 0.5); return; }
+
+                const p = this.target.root.position, dx = p.x - this.position.x, dz = p.z - this.position.z, d = Math.hypot(dx, dz), want = Math.atan2(dx, dz);
+                if (Math.abs(want) > MG.arc + 0.1) { this.target = null; this.burst = 0; return; }
+                const sweep = this.burst > 0 ? Math.sin(state.time * 3.1) * (atTank ? 0.03 : 0.085) : 0, off = want + sweep - this.yaw;
+                this.yaw += THREE.MathUtils.clamp(off, -MG.turn * dt, MG.turn * dt); this.pitch += (Math.atan2(p.y + (atTank ? 1.2 : 0.7) - (this.position.y + 0.88), d) - this.pitch) * Math.min(1, dt * 8);
+                if (this.burst <= 0) {
+                    this.pause -= dt; if (this.pause > 0 || Math.abs(want - this.yaw) > 0.09) return;
+                    this.burst = Math.min(this.rounds, 9 + Math.floor(Math.random() * 9)); this.shotIn = 0;
+                    if (!this.opened) { // everyone in the open sees it start and reacts at once, hit or not
+                        this.opened = true; this.say(SHOUTS.mgOpen, gunner);
+                        for (const u of squadOf('friendly')) if (u.alive && Math.random() < 0.8) setTimeout(() => { if (u.alive) u.react(); }, 150 + Math.random() * 700);
+                    }
+                }
+                this.shotIn -= dt;
+                while (this.shotIn <= 0 && this.burst > 0) { this.shotIn += MG.gap; this.burst--; this.rounds--; this.fireRound(d); }
+                if (this.burst <= 0) {
+                    this.pause = (this.man('loader') ? 0.5 : 1.1) + Math.random() * 0.7 + (gunner.morale < MORALE_SHAKEN ? 0.7 : 0);
+                    if (atTank) { this.tankBursts--; if (this.bounces > 3) { this.say(this.tankBursts > 0 ? SHOUTS.mgBounce : SHOUTS.mgBack, this.tankBursts === 1 ? this.man('loader') : gunner); if (this.tankBursts === 1) { sfx.playShout(0.9, 0.6); this.pause = 0.5; } } }
+                    if (this.rounds <= 0) { this.reloading = MG.reload; this.say(SHOUTS.mgReload, this.man('loader')); sfx.playGunClack(); }
+                }
+            }
+
+            // One bullet: it goes down the line of fire and stops at the first thing it really hits. Everyone it passes ducks. Steel stops it, so men behind the tank are safe.
+            fireRound(range) {
+                const { x, z } = this.position, yaw = this.yaw + around(0.03), sx = Math.sin(yaw), cz = Math.cos(yaw);
+                this.turret.updateWorldMatrix(true, true); this.muzzleAt.set(0, 0, 1.12).applyMatrix4(this.gun.matrixWorld); this.lastShot = state.time; this.heat = Math.min(1, this.heat + 0.011); this.shake = 1;
+                sfx.playMachineGun(); spawnMuzzleFlash(this.muzzleAt, 1.15); if (Math.random() < 0.3) flashLight(this.muzzleAt, 0xffb84d, 13, 11, 0.07);
+                if (Math.random() < 0.6) glow.add(this.position.x + sx * 0.5, this.position.y + 0.95, this.position.z + cz * 0.5, { vx: cz * 2 + around(0.5), vy: 1.5, vz: -sx * 2 + around(0.5), gravity: -9, size: 0.09, life: 0.5, alpha: 0.8, color: FLAME[0], ground: true }); // spent case
+                let stop = MG.range + 6, steel = false;
+                if (tankUnit) { const dx = tankUnit.root.position.x - x, dz = tankUnit.root.position.z - z, along = dx * sx + dz * cz; if (along > 0 && Math.abs(dx * cz - dz * sx) < 1.75) { stop = Math.max(1, along - 1.9); steel = true; } }
+                const near = [];
+                for (const u of units) {
+                    if (u.team !== 'friendly' || u.type !== 'infantry' || !u.alive || u.surrendered || u.indoors) continue;
+                    const dx = u.root.position.x - x, dz = u.root.position.z - z, along = dx * sx + dz * cz; if (along < 1 || along > stop) continue;
+                    const across = Math.abs(dx * cz - dz * sx); if (across < 1.9) u.underFire((1 - across / 2.4) * 0.16); if (across < 0.55) near.push([along, u]);
+                }
+                near.sort((a, b) => a[0] - b[0]);
+                for (const [along, u] of near) if (Math.random() < MG.hit * (1 - along / 70) * u.exposure()) { u.takeDamage(MG.damage + Math.random() * 16, this.man('gunner') || this.crew[0]); spawnTracer(this.muzzleAt, u.root.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xffb066, 0.07); return; }
+                if (steel) {
+                    const at = new THREE.Vector3(x + sx * stop, tankUnit.root.position.y + 0.7 + Math.random() * 1.1, z + cz * stop); spawnTracer(this.muzzleAt, at, 0xffb066, 0.07);
+                    if (tankUnit.alive) tankUnit.bounce(at, sx, cz); else spawnRicochetSparks(at); this.bounces++; return;
+                }
+                const reach = range + 1.5 + Math.random() * 5, hx = x + sx * reach, hz = z + cz * reach; spawnTracer(this.muzzleAt, new THREE.Vector3(hx, getTerrainHeight(hx, hz) + 0.15, hz), 0xffb066, 0.07); if (Math.random() < 0.7) spawnImpact(hx, hz);
+            }
+
+            // Blast near the gun: two close hand grenades or two close shells finish it
+            blast(pos, power) {
+                if (!this.ready) return; const d = Math.hypot(pos.x - this.position.x, pos.z - this.position.z);
+                if (d < 2.3) { this.hp -= power * (1 - d / 3.4); if (this.hp <= 0) this.wreck('Ağır makineli parçalandı!'); }
+            }
+            wreck(text) {
+                if (!this.ready) return; this.ready = false; this.burst = 0; this.beltIn.visible = false;
+                for (const u of this.crew) { u.role = null; u.atGun = false; } showToast(text, 3200); for (let i = 0; i < 12; i++) glow.add(this.position.x, this.position.y + 0.7, this.position.z, { vx: around(5), vy: 2 + Math.random() * 5, vz: around(5), gravity: -14, size: 0.18, life: 0.6, color: SPARK, ground: true });
+                this.fellSilent();
+            }
+            fellSilent() {
+                if (this.silentSaid) return; this.silentSaid = true; const men = squadOf('friendly').filter((u) => u.alive && !u.surrendered); for (const u of men) u.cheer(7);
+                const caller = men.filter((u) => !u.panic).sort((a, b) => b.experience - a.experience)[0]; if (caller) shoutFrom(caller, SHOUTS.mgSilent, 'gold', true);
+            }
+        }
+        let heavyGun = null;
 
         // =========================================================================
         // 9. SPAWN SKIRMISH, PROMOTION LIMITS & BAYONET CHARGE
@@ -2702,7 +3409,7 @@
             for (const marks of [scorches, stains, footprints, tracks]) marks.clear();
             smoke.items.length = glow.items.length = 0; wreckLight.intensity = 0; for (let i = fires.length - 1; i >= 0; i--) if (tankUnit && fires[i] === tankUnit.fire) fires.splice(i, 1);
             for (const b of barks) b.el.remove(); barks.length = 0;
-            for (const g of grenades) scene.remove(g.mesh); grenades.length = 0;
+            for (const g of grenades) scene.remove(g.mesh); grenades.length = 0; for (const r of shockRings) r.mesh.visible = false;
             for (const sh of shells) scene.remove(sh.mesh); shells.length = tracers.length = 0;
         }
 
@@ -2712,6 +3419,8 @@
             state.lossStage = { friendly: 0, enemy: 0 }; state.routTimer = { friendly: 0, enemy: 0 };
             outcomeModal.classList.add('hidden'); outcomeModal.classList.remove('flex');
 
+            if (!heavyGun) heavyGun = new HeavyGun(); heavyGun.reset(); HOUSE.hits = 0; for (const s of HOUSE.windows) s.user = null;
+            state.bombCooldown = 0; setBombAim(false);
             const startZ = 20;
             tankUnit = new MarkITank(getRoadCenterX(startZ), startZ);
             units.push(tankUnit);
@@ -2723,16 +3432,23 @@
             ];
             friendlyOffsets.forEach(([ox, oz], idx) => units.push(new InfantrySoldier(`allied_${idx}`, 'friendly', ALLIED_NAMES[idx], ox, oz, SQUAD_EXPERIENCE[idx % 10])));
 
-            const enemyPositions = [
-                [-2.6, -22.4], [-1.0, -22.4], [-4.2, -25.2], [3.0, -22.7], [4.6, -22.7], // behind the sandbags, walls and crates
-                [-6.2, -23.5], [-9.8, -25.4], [6.8, -23.95], [8.8, -24.3], [0.4, -22.4]
+            // Ten riflemen: in the house, in the two fire trenches and behind the barricade. 3 and 7 start outside and run in through the front door.
+            const windows = HOUSE.windows, enemyPositions = [
+                [windows[0]], [1.2, -18.9], [windows[3]], [-2.6, -23.6, windows[1]], [-0.6, -18.9], // the numbers of the windows: 0, 1 front ground floor, 2 to 4 front upstairs
+                [windows[4]], [-11.9, -20.4], [2.4, -23.4, windows[2]], [-5.5, -21.15], [-13.7, -20.4]
             ];
-            enemyPositions.forEach(([ex, ez], idx) => units.push(new InfantrySoldier(`enemy_${idx}`, 'enemy', ENEMY_NAMES[idx], ex, ez, SQUAD_EXPERIENCE[idx])));
+            enemyPositions.forEach((place, idx) => {
+                const inside = typeof place[0] === 'object', u = new InfantrySoldier(`enemy_${idx}`, 'enemy', ENEMY_NAMES[idx], inside ? place[0].x : place[0], inside ? place[0].z : place[1], SQUAD_EXPERIENCE[idx]); units.push(u);
+                if (inside) u.moveIn(place[0]); else if (place[2]) u.goTo(place[2]);
+            });
             units.find(u => u.team === 'enemy' && u.experience === 2).isLeader = true;
+            ['gunner', 'loader', 'carrier'].forEach((role, i) => { // and the machine gun team of three
+                const at = heavyGun.station(role), u = new InfantrySoldier(`enemy_mg_${role}`, 'enemy', ENEMY_NAMES[10 + i], at.x, at.z, i === 0 ? 2 : 1); u.regiment = '112th Baden, MG Kompanie'; u.role = role; u.atGun = true; units.push(u); heavyGun.crew.push(u);
+            });
 
             selectByFilter('all');
-            updateHUD();
-            showToast('Her askerin morali var: üstüne gel, künyesinde gör. Kıdemli birini [P] ile terfi ettir, korkanları o kaldırır.', 7000);
+            updateHUD(); updateBombButton();
+            showToast('Makineli yuvasına dikkat: yaklaş, [G] ile el bombası attır. Tankın arkasına saklanan vurulmaz.', 7000);
         }
 
         function getPromotionCounts() {
@@ -2798,6 +3514,9 @@
                 barEl.style.width = `${Math.round(m)}%`; barEl.style.background = moraleColor(m, false);
                 txtEl.textContent = panicking ? `${panicking} panikte` : '';
             }
+            const g = heavyGun; if (!g) return; const manned = g.man('gunner');
+            hudGun.textContent = !g.ready ? 'MG 08: parçalandı' : !manned ? 'MG 08: susturuldu' : g.reloading > 0 ? 'MG 08: şerit değiştiriyor' : `MG 08: ${g.rounds}/${MG.belt}`;
+            hudGun.style.color = !g.ready || !manned ? '#94a3b8' : g.reloading > 0 ? '#fde68a' : '#fb7185';
         }
 
         function updateDossierTooltip() {
@@ -2939,6 +3658,9 @@
             const keep = (x, z) => {
                 for (const c of CRATERS) if (c.burning) { const d = Math.hypot(x - c.x, z - c.z); if (d < 2.2) { x = c.x + (x - c.x || 0.1) / (d || 0.1) * 2.4; z = c.z + (z - c.z) / (d || 0.1) * 2.4; } }
                 x = THREE.MathUtils.clamp(x, -HALF_MAP + 4, HALF_MAP - 4); z = THREE.MathUtils.clamp(z, -HALF_MAP + 4, HALF_MAP - 4);
+                for (const b of buildings) if (insideBuilding(b, x, z, 0.5)) { // not into a wall: to the nearer long side
+                    const dx = x - b.x, dz = z - b.z, lx = dx * b.c - dz * b.s, lz = (dx * b.s + dz * b.c >= 0 ? 1 : -1) * (b.hd + 0.9); x = b.x + lx * b.c + lz * b.s; z = b.z - lx * b.s + lz * b.c;
+                }
                 return new THREE.Vector3(x, getTerrainHeight(x, z), z);
             };
             const goals = new Map();
@@ -2968,7 +3690,7 @@
             let refused = 0;
             for (const u of sel) {
                 if (u.panic) { if (refused++ === 0) shoutFrom(u, SHOUTS.refuse, 'panic'); continue; } // a man in panic does not hear orders
-                u.focusTarget = focusEnemy;
+                u.focusTarget = focusEnemy; if (u.type === 'infantry') u.takeOrder();
                 if (u.type === 'tank') {
                     u.targetPos = focusEnemy ? null : point.clone();
                     spawnBark(u.root.position, 'Tank ilerliyor!', 'friendly');
@@ -2986,10 +3708,78 @@
             }
         }
 
+        // First press: everyone advances on the strongpoint. Once the line is close, the next press sends them in: trenches, nest and house, room by room.
         function triggerGeneralAssault() {
             sfx.init(); selectByFilter('all');
-            issueGroupOrder(new THREE.Vector3(0, getTerrainHeight(0, -14), -14), null);
+            const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && !u.panic), close = men.filter((u) => u.root.position.z < 1).length, left = squadOf('enemy').filter((u) => u.alive && !u.surrendered).length;
+            if (men.length && (close > men.length * 0.55 || left <= 4 && close)) {
+                for (const u of men) { u.takeOrder(); u.targetPos = u.focusTarget = null; u.hunt = true; }
+                if (tankUnit.alive) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(-1, 0, -13); }
+                sfx.playTrenchWhistle(); showToast('SON HAMLE! Siperlere ve eve giriliyor!', 3000); return;
+            }
+            issueGroupOrder(new THREE.Vector3(0, getTerrainHeight(0, -7), -7), null);
             showToast('GENEL TAARRUZ! Tüm birlikler kuzeydeki çiftlik evine ilerliyor!', 3000);
+        }
+
+        // Right click on the house: men go in and take the windows, the rest wait at the front
+        function issueHouseOrder() {
+            const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.panic); if (!men.length) return;
+            for (const u of men) { u.takeOrder(); u.focusTarget = null; }
+            const free = HOUSE.windows.filter((s) => !s.user || s.user.team === 'enemy'); let n = 0; // windows still held by the enemy are taken with the rifle butt
+            const rest = []; for (const u of men) { const s = free[n]; if (s) { n++; if (s.user) { u.targetPos = Object.assign(new THREE.Vector3(s.x, 0, s.z), { spot: s }); } else u.goTo(s); } else rest.push(u); }
+            const goals = formation(rest, new THREE.Vector3(0, 0, -22)); for (const u of rest) u.targetPos = goals.get(u);
+            wpRing.material.color.setHex(0x34d399); wpRing.position.set(HOUSE.doors[0].out.x, getTerrainHeight(HOUSE.doors[0].out.x, HOUSE.doors[0].out.z) + 0.14, HOUSE.doors[0].out.z); wpRing.visible = true;
+            showToast(`${n} asker eve giriyor.`, 2400);
+        }
+
+        // ---- Hand grenades: [G] or the button, then a click or a tap on the target --------------------------------
+        const aimRing = (hex, inner) => { const m = new THREE.Mesh(new THREE.RingGeometry(inner, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthTest: false, depthWrite: false })); m.visible = false; m.renderOrder = 7; scene.add(m); return m; };
+        const aimMark = aimRing(0x34d399, 0.9), aimDot = aimRing(0x34d399, 0), aimReach = [0, 1, 2].map(() => aimRing(0xfbbf24, 0.985));
+        let bombAim = null; // { point, spot, gun, men, near, far }
+        function setBombAim(on) {
+            if (on) { sfx.init(); if (state.bombCooldown > 0) on = false; else if (!bombMen().length) { showToast('Bombası olan piyade seç ([2] tuşu hepsini seçer).', 2600); on = false; } }
+            state.aimingBomb = on; state.aimDown = false; bombAim = null; for (const m of [aimMark, aimDot, ...aimReach]) m.visible = false; bombLabel.style.display = 'none';
+            if (on) { state.hoveredUnit = null; dossierTooltip.style.display = 'none'; showToast('Hedefi göster: yeşil menzilde, sarı koşup atarlar, kırmızı uzak.', 3200); } updateBombButton();
+        }
+        function bombMen() {
+            const able = (u) => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.panic && !u.surrendered && u.bombs > 0 && !u.indoors && !u.bombOrder, chosen = [...state.selectedUnits].filter(able);
+            return chosen.length ? chosen : [...state.selectedUnits].some((u) => u.type === 'infantry') ? [] : units.filter(able);
+        }
+        // What lies under the pointer, and who could throw at it. Near the nest or a window the mark snaps to it, which helps a finger most.
+        function updateBombAim() {
+            const { groundHits } = raycastAt(state.mouseScreen.x, state.mouseScreen.y), wall = raycaster.intersectObject(HOUSE.box, false)[0]; let point = null, spot = null, gun = false;
+            if (wall) { spot = HOUSE.windows.reduce((a, b) => (Math.hypot(a.x - wall.point.x, a.midY - wall.point.y, a.z - wall.point.z) < Math.hypot(b.x - wall.point.x, b.midY - wall.point.y, b.z - wall.point.z) ? a : b)); point = new THREE.Vector3(spot.x + spot.nx * 0.5, 0, spot.z + spot.nz * 0.5); }
+            else if (groundHits.length) { point = groundHits[0].point.clone(); if (Math.hypot(point.x - GUN_NEST.x, point.z - GUN_NEST.z) < 2.9) { point.set(GUN_NEST.x, 0, GUN_NEST.z); gun = true; } }
+            if (!point) return;
+            const list = bombMen().filter((u) => !spot || (u.root.position.x - spot.x) * spot.nx + (u.root.position.z - spot.z) * spot.nz > 1).map((u) => { const d = Math.hypot(u.root.position.x - point.x, u.root.position.z - point.z); return { u, d, over: d - MILLS.range[u.experience] }; }).sort((a, b) => a.over - b.over);
+            const inRange = list.filter((m) => m.over <= 0), men = (inRange.length ? inRange.sort((a, b) => b.u.experience - a.u.experience || a.d - b.d) : list.filter((m) => m.over <= MILLS.runUp)).slice(0, MILLS.throwers);
+            const own = units.filter((u) => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.indoors && Math.hypot(u.root.position.x - point.x, u.root.position.z - point.z) < MILLS.radius).length;
+            bombAim = { point, spot, gun, men };
+            const hex = inRange.length ? 0x34d399 : men.length ? 0xfbbf24 : 0xf87171, y = spot ? spot.midY : getTerrainHeight(point.x, point.z) + 0.2;
+            aimMark.position.set(point.x, y, point.z); aimMark.scale.setScalar(spot ? 1.1 : MILLS.radius); aimDot.position.copy(aimMark.position); aimDot.scale.setScalar(0.3); for (const m of [aimMark, aimDot]) { m.visible = true; m.material.color.setHex(hex); }
+            aimReach.forEach((m, i) => { const t = (men.length ? men : list.slice(0, 1))[i]; m.visible = !!t; if (t) { const r = MILLS.range[t.u.experience], q = t.u.root.position; m.position.set(q.x, q.y + 0.3, q.z); m.scale.set(r, 1, r); m.material.opacity = 0.3; } });
+            const first = (men[0] || list[0]), name = gun ? 'Makineli yuvası · ' : spot ? 'Pencere · ' : '';
+            bombLabel.textContent = !first ? `${name}atacak kimse yok` : `${name}${Math.round(first.d)} m · ` + (inRange.length ? `menzilde, ${men.length} bomba` : men.length ? `${men.length} asker koşup atar` : `çok uzak, menzil ${MILLS.range[first.u.experience]} m`) + (own ? ` · dikkat, ${own} askerin yakınında` : '');
+            bombLabel.style.color = inRange.length ? '#a7f3d0' : men.length ? '#fde68a' : '#fecaca'; bombLabel.style.border = `1px solid ${own ? '#f87171' : 'rgba(148,163,184,0.5)'}`;
+            bombLabel.style.left = `${state.mouseScreen.x}px`; bombLabel.style.top = `${state.mouseScreen.y}px`; bombLabel.style.display = 'block';
+        }
+        function throwAtAim() {
+            updateBombAim(); if (!bombAim) return;
+            if (!bombAim.men.length) { showToast('Çok uzak. Askerleri biraz daha yaklaştır.', 2400); return; } // stay in aiming mode
+            orderBombs(bombAim); setBombAim(false);
+        }
+        function orderBombs({ point, spot, gun, men }) {
+            men.forEach(({ u }, i) => { u.takeOrderForBomb({ point: point.clone(), spot, gun, t: -i * 0.35 }); });
+            state.bombCooldown = MILLS.wait; updateBombButton();
+        }
+        function updateBombButton() {
+            const left = units.reduce((n, u) => n + (u.team === 'friendly' && u.alive && u.bombs || 0), 0);
+            btnBomb.textContent = state.bombCooldown > 0 ? `[G] EL BOMBASI (${Math.ceil(state.bombCooldown)}s)` : state.aimingBomb ? '[G] HEDEF SEÇ / VAZGEÇ' : `[G] EL BOMBASI ×${left}`;
+            btnBomb.disabled = state.bombCooldown > 0 || left === 0;
+        }
+        function tickBombs(dt) {
+            if (state.bombCooldown > 0) { state.bombCooldown = Math.max(0, state.bombCooldown - dt); updateBombButton(); }
+            if (state.aimingBomb && bombAim) updateBombAim();
         }
 
         // =========================================================================
@@ -3012,11 +3802,14 @@
                 state.isCamDrag = true; state.camDragMode = e.shiftKey ? 'orbit' : 'pan';
                 state.dragStart = { x: e.clientX, y: e.clientY }; container.style.cursor = 'grabbing'; return;
             }
+            if (e.button === 0 && state.aimingBomb) { state.aimDown = true; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; updateBombAim(); return; }
             if (e.button === 0) { state.isMarquee = true; state.marqueeStart = { x: e.clientX, y: e.clientY }; }
             else if (e.button === 2) {
                 const { unitHits, groundHits } = raycastAt(e.clientX, e.clientY);
+                if (state.aimingBomb) { setBombAim(false); return; }
                 const enemyHit = unitHits.find(h => h.object.userData.unit?.team === 'enemy' && h.object.userData.unit.alive);
                 if (enemyHit) issueGroupOrder(enemyHit.object.userData.unit.root.position, enemyHit.object.userData.unit);
+                else if (raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
                 else if (groundHits.length > 0) issueGroupOrder(groundHits[0].point, null);
             }
         });
@@ -3045,6 +3838,7 @@
                 }
                 return;
             }
+            if (state.aimingBomb) { updateBombAim(); return; }
             // Hover Dossier Raycast
             const { unitHits } = raycastAt(e.clientX, e.clientY);
             const hit = unitHits.find(h => h.object.userData.unit?.alive);
@@ -3054,6 +3848,7 @@
 
         window.addEventListener('pointerup', (e) => {
             if (state.isCamDrag) { state.isCamDrag = false; container.style.cursor = 'crosshair'; return; }
+            if (state.aimDown) { state.aimDown = false; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; throwAtAim(); return; }
             if (state.isMarquee) {
                 state.isMarquee = false; marqueeBox.style.display = 'none';
                 const dx = Math.abs(e.clientX - state.marqueeStart.x), dy = Math.abs(e.clientY - state.marqueeStart.y);
@@ -3089,6 +3884,8 @@
             if (e.code === 'Digit3') selectByFilter('all');
             if (e.code === 'KeyP') tryPromoteSelected();
             if (e.code === 'KeyB') triggerBayonetCharge();
+            if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
+            if (e.code === 'Escape') setBombAim(false);
             if (e.code === 'Space') { e.preventDefault(); triggerGeneralAssault(); }
         });
         window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
@@ -3098,6 +3895,7 @@
         document.getElementById('btn-sel-all').addEventListener('click', () => selectByFilter('all'));
         document.getElementById('btn-charge').addEventListener('click', triggerGeneralAssault);
         btnBayonet.addEventListener('click', triggerBayonetCharge);
+        btnBomb.addEventListener('click', () => setBombAim(!state.aimingBomb));
         btnPromote.addEventListener('click', tryPromoteSelected);
         document.getElementById('btn-restart').addEventListener('click', spawnSkirmish);
 
@@ -3160,6 +3958,8 @@
                 if (state.bayonetCooldown === 0) updateHUD();
             }
 
+            tickBombs(dt);
+
             // Camera Pan/Rotate
             const panSpd = 26 * state.camZoom * dt;
             const right = new THREE.Vector3(Math.cos(state.camYaw), 0, -Math.sin(state.camYaw));
@@ -3178,6 +3978,7 @@
             }
 
             barField.begin(); ringField.begin(); camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camBack.setFromMatrixColumn(camera.matrixWorld, 2);
+            heavyGun.update(dt); state.houseGap -= dt;
             for (const u of units) { u.update(dt); if (u.drawBody) u.drawBody(); }
             barField.end(); ringField.end();
             state.grenadeGap -= dt; updateGrenades(dt); checkRout(dt);
@@ -3189,7 +3990,7 @@
                 if (s.t >= 1) { scene.remove(s.mesh); spawnExplosion(s.target, s.attacker, SHELL.radius, SHELL.damage); shells.splice(i, 1); }
                 else { s.mesh.position.lerpVectors(s.start, s.target, s.t); s.mesh.position.y += Math.sin(s.t * Math.PI) * 1.4; }
             }
-            updateTracers(dt);
+            updateTracers(dt); updateShockRings(dt);
             updateFires(dt); updateFlare(dt); updateFlashLights(dt);
             for (const field of [smoke, glow, glowStatic, mist]) field.update(dt);
             for (const m of mist.items) if (m.x > 58) { m.x = -58; m.z = (Math.random() - 0.5) * 104; }
