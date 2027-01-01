@@ -1,11 +1,41 @@
-# Yapılacaklar: mangalar ve asker ruh hali
+# Yapılacaklar: WW1 Winter Sector
 
 Bu dosya nerede kaldığımızı gösterir. Her madde bitince yanına **DONE** yazılır ve aynı anda commit atılır.
 İş yarıda kalırsa: DONE yazmayan ilk maddeden devam edilir. Branch her committe oynanabilir durumdadır.
 
-Branch: `feat/mangalar` · Oyun tek dosya: `index.html`
+Oyun tek dosya: `index.html` · Adım 1 main'de · Adım 2, 3 ve 4 sormadan peş peşe yapılıyor, her biri kendi branch'inde ve kendi PR'ında.
 
-## Adım 1: Mangalar ve ruh hali (şimdi)
+## Adım 2: Hazırlık ve Alman karşı taarruzu (şimdi)
+
+Branch: `feat/karsi-taarruz`
+
+Bir savaş şöyle akar: hazırlık (1 dakika) → hücum → mevziyi çevirme (1 dakika) → karşı taarruz. Toplam 5 ile 10 dakika.
+
+| # | İş | Durum |
+|---|---|---|
+| 1 | **Savaşın aşamaları:** hazırlık, hücum, mevziyi çevirme, karşı taarruz. Üstte hangi aşamada olduğun ve varsa geri sayım yazar. Hazırlıkta kimse ateş etmez, `SAVAŞA BAŞLA` düğmesi hücumu açar. | ✅ **DONE** |
+| 2 | **İnşa etme:** sınırlı ikmal puanıyla siper, kum torbası ve dikenli tel koyarsın. Fareyle tıkla, telefonda dokun. Geri alma ve hazır düzen düğmesi var. | ✅ **DONE** |
+| 3 | **Bizim makineli yeri:** bir Vickers ve iki kişilik ekibi. En yakın mangadan iki asker başına geçer. | ✅ **DONE** |
+| 4 | **Savaşırken kazma:** kalan puanla savaşın ortasında da kazılır. İki asker kürek sallar, yavaş ilerler, o sırada açıktadır ve ateş edemez. | ✅ **DONE** |
+| 5 | **Mevziyi çevirme:** çiftlik alınınca savaş bitmez. Geriden takviye ve yeni ikmal gelir, Almanlar dönmeden mevziyi kuzeye çevirirsin. | ⏳ |
+| 6 | **Alman karşı taarruzu:** kuzeyden dalga dalga gelirler, sıçraya sıçraya ilerler, el bombası atar, süngüyle girerler. Hepsini kırarsan kazanırsın, çiftliği kaptırırsan ya da birlik dağılırsa kaybedersin. | ⏳ |
+| 7 | **Emirler yeni duruma uyar:** `SPACE` savunmaya geçirir, geri çekil ikinci hatta alır, eve girenler kuzey pencerelerine geçer. | ⏳ |
+| 8 | **Ruh hali:** mektup yazan, son sigarasını içen, kazan, çiftliği aldığına inanamayan, karşı taarruzu gören asker. Kartında kendi cümlesi ve nedeni yazar. | ⏳ |
+| 9 | **Tankın duvara sıkıştırdığı asker:** eski hata, düzelt. | ⏳ |
+| 10 | **Denge ve süre:** savaşlar otomatik oynatılıp ölçülür. | ⏳ |
+| 11 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | ⏳ |
+
+## Adım 3: Yaralılar ve sefer (sırada)
+
+Vurulanların çoğu ölmez, yaralanır. Arkadaşı sürükleyip getirir. Sağ kalanlar sonraki savaşa geçer, sefer beş savaş sürer.
+
+## Adım 4: Sahra topu ve topçu desteği (sırada)
+
+Tankı avlayan bir Alman sahra topu ve savaş başına bir iki kez çağrılan kendi topçu ateşin.
+
+---
+
+## Adım 1: Mangalar ve ruh hali ✅ bitti, main'de
 
 | # | İş | Durum |
 |---|---|---|
@@ -22,13 +52,7 @@ Branch: `feat/mangalar` · Oyun tek dosya: `index.html`
 | 11 | **Denge:** savaşlar otomatik oynatılıp ölçülür. Önceki ölçüm: yalnız taarruz tuşu %47, bombayla oynayan %93 kazanıyor, 30 askerin 18'i gidiyor. | ✅ **DONE** |
 | 12 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | ✅ **DONE** |
 
-## Sonraki adımlar (şimdi yapılmıyor)
-
-- **Adım 2, hazırlık ve karşı taarruz:** ikmal puanıyla siper, kum torbası, makineli yeri kur, "Savaşa başla" de. Çiftliği alınca Almanlar karşı taarruza geçer, mevziyi çevirip tutarsın.
-- **Adım 3, yaralılar ve sefer:** vurulanların çoğu yaralanır, arkadaşı sürükleyip getirir. Sağ kalanlar sonraki savaşa geçer, sefer beş savaş sürer.
-- **Adım 4, sahra topu ve topçu desteği:** puanla çağrılır.
-
-## Notlar
+### Notlar
 
 - Ortadaki 2. manganın çavuşu, 1. ve 3. manganın onbaşısı var. `P` artık serbest terfi değil, komutansız kalan mangaya komutan seçme tuşu.
 - Komutan seçilmezse 15 saniye sonra en kıdemli asker kendiliğinden alır. Geriye yalnız çömez kaldıysa kimse almaz, sen seçmelisin.
