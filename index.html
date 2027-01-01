@@ -260,8 +260,36 @@
                 this.engineOsc = null;
                 this.engineGain = null;
                 this.windGain = null;
-                this.planeOsc = null;
+                this.planeSrc = null;
+                this.planeTone = null;
                 this.planeGain = null;
+            }
+            // Albatros D.I engine: Mercedes D.III (or Benz Bz.III, same layout and speed), four-stroke inline six, 1400 rpm, propeller bolted straight to the crankshaft.
+            // Firing 3 per turn = 70 Hz, two propeller blades = 46.7 Hz, both on the 11.7 Hz engine cycle. Returns a seamless ~2 s loop.
+            createAlbatrosLoop() {
+                const RPM = 1400, CYCLES = 24, CYLINDERS = [1, 0.86, 1.06, 0.92, 1.1, 0.9]; // in firing order 1-5-3-6-2-4
+                const sr = this.ctx.sampleRate, cycle = sr * 120 / RPM, len = Math.round(cycle * CYCLES);
+                const buf = this.ctx.createBuffer(1, len, sr), out = buf.getChannelData(0);
+                // One exhaust beat: resonances of a ~1.8 m hot pipe, closed at the valve end (1 : 3 : 5 : 7), dying out quickly
+                const beat = new Float32Array(Math.floor(sr * 0.06)), hiss = new Float32Array(beat.length), noise = this.noiseBuffer.getChannelData(0);
+                for (let i = 0; i < beat.length; i++) {
+                    const t = i / sr, w = 2 * Math.PI * t;
+                    beat[i] = 0.7 * Math.sin(w * 78) * Math.exp(-t * 42) + 0.9 * Math.sin(w * 234) * Math.exp(-t * 60)
+                        + 0.8 * Math.sin(w * 390) * Math.exp(-t * 75) + 0.5 * Math.sin(w * 546) * Math.exp(-t * 90);
+                    hiss[i] = 0.6 * Math.exp(-t * 150);
+                }
+                for (let n = 0; n < CYCLES * 6; n++) {
+                    const start = Math.round((n + Math.random() * 0.05) * cycle / 6), amp = CYLINDERS[n % 6] * (0.92 + Math.random() * 0.16);
+                    for (let i = 0; i < beat.length; i++) out[(start + i) % len] += amp * (beat[i] + hiss[i] * noise[(start + i) % noise.length]);
+                }
+                let peak = 0;
+                for (let i = 0; i < len; i++) {
+                    const blade = 2 * Math.PI * 4 * CYCLES * i / len; // 2 blades x 2 turns per cycle
+                    out[i] += 0.4 * Math.sin(blade) + 0.2 * Math.sin(2 * blade + 0.6) + 0.1 * Math.sin(3 * blade + 1.1) + noise[i % noise.length] * 0.06 * (1 + Math.cos(blade));
+                    peak = Math.max(peak, Math.abs(out[i]));
+                }
+                for (let i = 0; i < len; i++) out[i] /= peak;
+                return buf;
             }
             init() {
                 if (this.ctx) {
@@ -302,18 +330,18 @@
                 this.engineOsc.connect(eFilt); eFilt.connect(this.engineGain); this.engineGain.connect(this.ctx.destination);
                 this.engineOsc.start();
 
-                // 3) Overhead Biplane Drone
-                this.planeOsc = this.ctx.createOscillator();
-                this.planeOsc.type = 'sawtooth';
-                this.planeOsc.frequency.value = 78;
-                const pFilt = this.ctx.createBiquadFilter();
-                pFilt.type = 'bandpass'; pFilt.frequency.value = 150; pFilt.Q.value = 2.0;
+                // 3) Overhead Albatros D.I: one looping buffer, duller when far
+                this.planeSrc = this.ctx.createBufferSource();
+                this.planeSrc.buffer = this.createAlbatrosLoop();
+                this.planeSrc.loop = true;
+                this.planeTone = this.ctx.createBiquadFilter();
+                this.planeTone.type = 'lowpass'; this.planeTone.frequency.value = 400; this.planeTone.Q.value = 0.5;
                 this.planeGain = this.ctx.createGain();
                 this.planeGain.gain.value = 0.0;
-                this.planeOsc.connect(pFilt); pFilt.connect(this.planeGain); this.planeGain.connect(this.ctx.destination);
-                this.planeOsc.start();
+                this.planeSrc.connect(this.planeTone); this.planeTone.connect(this.planeGain); this.planeGain.connect(this.ctx.destination);
+                this.planeSrc.start();
             }
-            updateContinuous(tankSpeedRatio, planeProximity) {
+            updateContinuous(tankSpeedRatio, planeProximity, planeClosing = 0) {
                 if (!this.ctx) return;
                 const now = this.ctx.currentTime;
                 if (this.windGain) this.windGain.gain.setTargetAtTime(this.muted ? 0 : 0.032, now, 0.2);
@@ -322,8 +350,10 @@
                     this.engineOsc.frequency.setTargetAtTime(30 + tankSpeedRatio * 24, now, 0.08);
                 }
                 if (this.planeGain) {
-                    this.planeGain.gain.setTargetAtTime(this.muted ? 0 : planeProximity * 0.038, now, 0.12);
-                    this.planeOsc.frequency.setTargetAtTime(72 + planeProximity * 14, now, 0.12);
+                    this.planeGain.gain.setTargetAtTime(this.muted ? 0 : planeProximity * 0.06, now, 0.12);
+                    this.planeTone.frequency.setTargetAtTime(400 + planeProximity * 3200, now, 0.12);
+                    // Doppler at 175 km/h (0.14 of the speed of sound): higher while coming, lower while leaving
+                    this.planeSrc.playbackRate.setTargetAtTime(1 / (1 - 0.14 * planeClosing), now, 0.12);
                 }
             }
             playDistantArtillery() {
@@ -2009,8 +2039,9 @@
 
             biplane.position.x += 11 * dt; biplane.position.z += 3 * dt; spinProp(30 * dt);
             if (biplane.position.x > 85) biplane.position.set(-85, 26 + Math.random() * 5, -24 + Math.random() * 24);
-            const planeProx = Math.max(0, 1 - biplane.position.distanceTo(state.camTarget) / 75);
-            sfx.updateContinuous(tankUnit ? tankUnit.speed / 4.4 : 0, planeProx);
+            const planeDist = biplane.position.distanceTo(state.camTarget), planeProx = Math.max(0, 1 - planeDist / 75);
+            const planeClosing = (11 * (state.camTarget.x - biplane.position.x) + 3 * (state.camTarget.z - biplane.position.z)) / (Math.hypot(11, 3) * planeDist);
+            sfx.updateContinuous(tankUnit ? tankUnit.speed / 4.4 : 0, planeProx, planeClosing);
 
             for (const fl of flickerLights) fl.light.intensity = fl.base + Math.sin(state.time * 7.5 + fl.phase) * 0.45;
             if (wpRing.visible) wpRing.scale.setScalar(0.85 + Math.sin(state.time * 7) * 0.15);
