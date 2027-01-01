@@ -477,7 +477,7 @@
                 playCannon(at) { if (!this.ctx || this.muted) return; this.play('sixPounder', at, { gain: 1.05, echo: 0.2, bend: 0.03 }); this.duck(at, 0.45, 0.35); }
                 playExplosion(at, size = 1) { if (!this.ctx || this.muted) return; this.play('shellBurst', at, { gain: 1.15 * size, echo: 0.2, bend: 0.06 }); this.duck(at, 0.35, 0.5); }
                 playGrenadeBlast(at, inside) { if (!this.ctx || this.muted) return; this.play('mills', at, { gain: 1.1, echo: 0.18, bend: 0.06, inside }); this.duck(at, 0.45, 0.35); }
-                playDistantArtillery() { const side = Math.random() * 2 - 1; this.play('farGuns', { x: this.ear.x + side * 26, y: this.ear.y, z: this.ear.z - 30 }, { gain: 0.1, echo: 0.3, bend: 0.12 }); }
+                playDistantArtillery() { if (!this.ctx || this.muted) return; const side = Math.random() * 2 - 1; this.play('farGuns', { x: this.ear.x + side * 26, y: this.ear.y, z: this.ear.z - 30 }, { gain: 0.1, echo: 0.3, bend: 0.12 }); }
                 playArmourHit(at) { if (!this.tooSoon('armour', 0.05)) this.play('armour', at, { gain: 0.34, echo: 0.08, bend: 0.1 }); }
                 playRicochet(at) { if (!this.tooSoon('ricochet', 0.09)) this.play('ricochet', at, { gain: 0.13, echo: 0.25, bend: 0.14, spare: true }); }
                 playSnowHit(at) { if (!this.tooSoon('snow', 0.06)) this.play('snow', at, { gain: 0.07, echo: 0, bend: 0.2, spare: true }); }
