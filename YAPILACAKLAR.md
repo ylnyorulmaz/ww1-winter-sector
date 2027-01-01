@@ -20,7 +20,7 @@ Branch: `feat/mangalar` · Oyun tek dosya: `index.html`
 | 9 | **Asker kartı, ruh hali:** başına gerçekten ne geldiyse o. Örnek: cenge hazır, kana susamış, arkadaşının öcünü istiyor, korkmuş, "kaybediyoruz" diyor, acemi ve eli ayağı titriyor. Kendi ağzından bir cümle ve nedeni yazar. | ✅ **DONE** |
 | 10 | **Ruh hali savaşa yansır:** öç isteyen ve kana susayan daha zor korkar ama geri çekilmeye ayak sürür. | ✅ **DONE** |
 | 11 | **Denge:** savaşlar otomatik oynatılıp ölçülür. Önceki ölçüm: yalnız taarruz tuşu %47, bombayla oynayan %93 kazanıyor, 30 askerin 18'i gidiyor. | ✅ **DONE** |
-| 12 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | bekliyor |
+| 12 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | ✅ **DONE** |
 
 ## Sonraki adımlar (şimdi yapılmıyor)
 
@@ -40,9 +40,9 @@ Branch: `feat/mangalar` · Oyun tek dosya: `index.html`
 
 | Oynayış | Önce kazanma | Şimdi kazanma | Şimdi ortalama kayıp |
 |---|---|---|---|
-| Yalnız taarruz tuşu | %45 (40 savaş) | %63 (60 savaş) | 26 / 30 |
-| Taarruz, arada bomba | %98 (40 savaş) | %90 (20 savaş) | 20 / 30 |
-| Mangaları ayrı yürüt, siper aldır, bomba at | yoktu | %95 (40 savaş) | 14 / 30 |
+| Yalnız taarruz tuşu | %45 (40 savaş) | %53 (60 savaş) | 27 / 30 |
+| Taarruz, arada bomba | %98 (40 savaş) | %90 (20 savaş) | 19 / 30 |
+| Mangaları ayrı yürüt, siper aldır, bomba at | yoktu | %98 (40 savaş) | 12 / 30 |
 
 ### Denenmeyenler
 

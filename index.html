@@ -2844,6 +2844,7 @@
                 this.alone = nearest > 11; this.cover = coverAt(this);
                 if (this.rankLevel || this.isLeader) add('Rütbesinin sorumluluğu', 8);
                 if (this.squad && !this.squad.leader) add('Mangası komutansız', -12);
+                if (this.vengeance > 0) add('Öç ateşi', 10); else if (this.friendLostAt && !this.friend.fled && state.time - this.friendLostAt < 45) add('Arkadaşı vuruldu', -22);
                 if (this.alone) add('Tek başına', -26); else add('Birliğiyle birlikte', Math.min(4, friends) * 4);
                 if (this.cover) add(this.cover.label, this.cover.bonus);
                 if (this.nearLeader) add('Komutanı yanında', 7);
@@ -3760,7 +3761,7 @@
                         const spot = new THREE.Vector3(s.x, getTerrainHeight(s.x, s.z), s.z); goals.set(u, spot); taken.push(spot); left = left.filter((o) => o !== u);
                     }
                 }
-                const width = Math.max(1, Math.ceil(left.length / 2)); left.sort((a, b) => along(b.root.position.x, b.root.position.z) - along(a.root.position.x, a.root.position.z));
+                const width = Math.max(1, Math.ceil(left.length / 2)); const ahead = (u) => along(u.root.position.x, u.root.position.z) - (u.rankLevel ? 99 : 0); left.sort((a, b) => ahead(b) - ahead(a)); // the leader walks in the second rank
                 for (let row = 0; row * width < left.length; row++) left.slice(row * width, (row + 1) * width).sort((a, b) => across(a.root.position.x, a.root.position.z) - across(b.root.position.x, b.root.position.z)).forEach((u, i, rank) => {
                     const side = (i - (rank.length - 1) / 2) * 2.1 + (row % 2) * 1.0 + around(0.35), back = row * 2.8 + around(0.5); goals.set(u, standable(cx - fz * side - fx * back, cz + fx * side - fz * back));
                 });
