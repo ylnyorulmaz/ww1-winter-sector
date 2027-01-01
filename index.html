@@ -155,20 +155,6 @@
 
             <div class="h-7 w-px bg-slate-700/80 hidden sm:block"></div>
 
-            <!-- Promotion Slot Tracker -->
-            <div class="flex items-center gap-2.5 font-mono-tech text-xs">
-                <div class="flex flex-col">
-                    <span class="text-[9px] text-amber-400/90 uppercase">Çavuş (SGT)</span>
-                    <span id="hud-sgt-slots" class="font-bold text-amber-300">0 / 1</span>
-                </div>
-                <div class="flex flex-col">
-                    <span class="text-[9px] text-sky-300/90 uppercase">Onbaşı (CPL)</span>
-                    <span id="hud-cpl-slots" class="font-bold text-sky-200">0 / 2</span>
-                </div>
-            </div>
-
-            <div class="h-7 w-px bg-slate-700/80 hidden sm:block"></div>
-
             <!-- Enemy Forces -->
             <div class="font-mono-tech text-xs">
                 <div class="flex flex-col">
@@ -207,7 +193,7 @@
             <button id="btn-charge" class="btn-charge rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-amber-50 font-bold tracking-wide">[SPACE] ASSAULT</button>
             <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-rose-50 font-bold tracking-wide">[B] BAYONET</button>
             <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-amber-50 font-bold tracking-wide">[G] EL BOMBASI</button>
-            <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-emerald-50 font-bold tracking-wide" disabled>[P] PROMOTE</button>
+            <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-emerald-50 font-bold tracking-wide" disabled>[P] KOMUTAN SEÇ</button>
         </div>
         <div id="sel-summary" class="mt-2 text-[11px] font-mono-tech text-emerald-300">
             Selected: None — Hover any unit to inspect Dossier
@@ -519,8 +505,9 @@
 
         const MAP_SIZE = 120;
         const HALF_MAP = MAP_SIZE / 2;
-        const MAX_CORPORALS = 2;
-        const MAX_SERGEANTS = 1;
+        // Three squads of ten, numbered from the left. The middle one has the sergeant, the other two a corporal (rank 2 and 1).
+        const SQUADS = [{ no: 1, place: 'Sol kanat', rank: 1, color: 0x60a5fa, css: '#93c5fd' }, { no: 2, place: 'Merkez', rank: 2, color: 0x34d399, css: '#6ee7b7' }, { no: 3, place: 'Sağ kanat', rank: 1, color: 0xfbbf24, css: '#fcd34d' }];
+        const RANK_BONUS = [0, 35, 45]; // extra strength of a corporal and a sergeant
         const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.34, enemy: 0.6 };
         const SHELL = { radius: 4.6, damage: 105, spread: 3.2, reload: 6.2 }, TANK_MG = { hit: 0.2, damage: 14 };
         const GRENADE_RANGE = 13;
@@ -567,8 +554,6 @@
         const hudEnemyInf = document.getElementById('hud-enemy-inf');
         const hudTankHpBar = document.getElementById('hud-tank-hp-bar');
         const hudTankHpTxt = document.getElementById('hud-tank-hp-txt');
-        const hudSgtSlots = document.getElementById('hud-sgt-slots');
-        const hudCplSlots = document.getElementById('hud-cpl-slots');
         const selSummaryEl = document.getElementById('sel-summary');
         const btnBayonet = document.getElementById('btn-bayonet');
         const btnBomb = document.getElementById('btn-bomb'), bombLabel = document.getElementById('bomb-label'), hudGun = document.getElementById('hud-mg');
@@ -986,29 +971,18 @@
             return tex;
         }
 
-        function createRankBadgeTexture(rankLevel) {
-            const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+        // Badge over the head of a squad leader: the number of the squad, with his chevrons below
+        function createLeaderBadgeTexture(squad, rankLevel) {
+            const c = document.createElement('canvas'); c.width = 128; c.height = 160;
             const ctx = c.getContext('2d');
-            ctx.clearRect(0, 0, 128, 128);
-            // Shield backdrop
-            ctx.fillStyle = rankLevel === 2 ? 'rgba(120, 53, 15, 0.92)' : 'rgba(12, 74, 110, 0.92)';
-            ctx.strokeStyle = rankLevel === 2 ? '#fbbf24' : '#7dd3fc';
-            ctx.lineWidth = 6;
-            ctx.beginPath(); ctx.arc(64, 64, 48, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            // Chevrons
-            ctx.strokeStyle = rankLevel === 2 ? '#fde68a' : '#e0f2fe';
-            ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-            const count = rankLevel === 2 ? 3 : 2;
-            const startY = rankLevel === 2 ? 42 : 52;
-            for (let i = 0; i < count; i++) {
-                const y = startY + i * 20;
-                ctx.beginPath(); ctx.moveTo(36, y + 14); ctx.lineTo(64, y - 4); ctx.lineTo(92, y + 14); ctx.stroke();
-            }
+            ctx.fillStyle = 'rgba(9, 14, 24, 0.9)'; ctx.strokeStyle = squad.css; ctx.lineWidth = 7; ctx.lineJoin = ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(14, 12); ctx.lineTo(114, 12); ctx.lineTo(114, 108); ctx.lineTo(64, 150); ctx.lineTo(14, 108); ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = squad.css; ctx.font = 'bold 70px "JetBrains Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(squad.no), 64, 52);
+            ctx.lineWidth = 7; for (let i = 0; i <= rankLevel; i++) { const y = 88 + i * 13; ctx.beginPath(); ctx.moveTo(40, y + 11); ctx.lineTo(64, y); ctx.lineTo(88, y + 11); ctx.stroke(); }
             const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
             return tex;
         }
-        const cplBadgeMat = new THREE.SpriteMaterial({ map: createRankBadgeTexture(1), transparent: true, depthTest: false });
-        const sgtBadgeMat = new THREE.SpriteMaterial({ map: createRankBadgeTexture(2), transparent: true, depthTest: false });
+        const leaderBadgeMats = SQUADS.map((s) => [null, 1, 2].map((rank) => rank && new THREE.SpriteMaterial({ map: createLeaderBadgeTexture(s, rank), transparent: true, depthTest: false })));
 
         // Badge over a shaken soldier: one drawing per reaction
         function createMoraleBadgeTexture(kind) {
@@ -2317,6 +2291,7 @@
             blaze: ['Gelin lan, gelin!', 'Hepinizi gömeceğim!', 'Ateş! Ateş! Ateş!'],
             alone: ['Kimse yok mu?!', 'Tek kaldım lan!', 'Beni bırakmayın!'],
             loss: [['Yarımız gitti lan!', 'Yarımız yok!'], ['Birer birer gidiyoruz!', 'Böyle giderse biteriz!'], ['Bittik biz, bittik!', 'Kimse kalmadı!']],
+            takeCommand: ['Komuta bende, beni dinleyin!', 'Artık ben varım, toplanın!'],
             leaderLost: ['Çavuş vuruldu!', 'Komutan gitti!'],
             tankLost: ['Asiktir, tankımız devre dışı kaldı!', 'Şimdi bok yedik!'],
             tankCover: ['Tankın arkasına, siper al!', 'Enkaza sığının!'],
@@ -2547,12 +2522,13 @@
                 scene.add(this.root);
                 this.buildBody();
 
-                this.auraColor = 0; // ring of a promoted soldier
+                this.squad = null;  // one of the three squads, for the attackers
+                this.auraColor = 0; // ring of a squad leader
 
                 // Floating Rank Chevron Badge, and the badge that shows how a shaken soldier is doing
-                this.rankSprite = new THREE.Sprite(cplBadgeMat);
-                this.rankSprite.scale.set(0.52, 0.52, 1);
-                this.rankSprite.position.y = 2.25;
+                this.rankSprite = new THREE.Sprite(leaderBadgeMats[0][1]);
+                this.rankSprite.scale.set(1.2, 1.5, 1);
+                this.rankSprite.position.y = 2.9;
                 this.rankSprite.visible = false;
                 this.root.add(this.rankSprite);
                 this.moraleSprite = new THREE.Sprite(moraleBadgeMats.shaken);
@@ -2661,19 +2637,16 @@
                 return `Er / Private · ${exp}`;
             }
 
-            promote() {
-                if (this.rankLevel >= 2 || !this.alive) return false;
-                this.rankLevel++;
-                const hpBonus = this.rankLevel === 2 ? 45 : 35;
-                this.maxHp += hpBonus;
-                this.hp = Math.min(this.maxHp, this.hp + hpBonus);
-                this.rankSprite.material = this.rankLevel === 2 ? sgtBadgeMat : cplBadgeMat;
-                this.rankSprite.visible = true;
-                this.auraColor = this.rankLevel === 2 ? 0xfbbf24 : 0x38bdf8;
+            // Puts him at the head of his squad. At the start of a battle it is simply so; in battle the others see it happen.
+            takeCommand(rank, inBattle = true) {
+                if (!this.alive || !this.squad) return false;
+                const more = RANK_BONUS[rank] - RANK_BONUS[this.rankLevel]; this.maxHp += more; this.hp = Math.min(this.maxHp, this.hp + more);
+                this.rankLevel = rank; this.squad.leader = this; this.squad.leaderless = 0;
+                this.rankSprite.material = leaderBadgeMats[this.squad.no - 1][rank]; this.rankSprite.visible = true; this.auraColor = this.squad.color;
+                if (!inBattle) return true;
                 this.cheer(35); this.rallyCD = Math.min(this.rallyCD, 1);
-                for (const u of squadOf(this.team)) if (u !== this && u.alive && u.root.position.distanceTo(this.root.position) < 9) u.cheer(8);
-                sfx.playPromotionChime();
-                spawnBark(this.root.position, this.rankLevel === 2 ? 'PROMOTED: ÇAVUŞ!' : 'PROMOTED: ONBAŞI!', 'gold');
+                for (const u of this.squad.men) if (u !== this && u.alive && u.root.position.distanceTo(this.root.position) < 14) u.cheer(8);
+                sfx.playPromotionChime(); shoutFrom(this, SHOUTS.takeCommand, 'gold', true);
                 updateHUD();
                 return true;
             }
@@ -2710,6 +2683,7 @@
                 this.stopBayonetCharge();
                 state.selectedUnits.delete(this);
                 this.moraleSprite.visible = this.rankSprite.visible = false;
+                if (this.squad && this.squad.leader === this) this.squad.leader = null;
                 onSquadLoss(this, this.fled ? 6 : 9);
                 updateHUD();
                 checkBattleOutcome();
@@ -2996,7 +2970,7 @@
             updateBars() {
                 const shaken = this.morale < MORALE_SHAKEN, close = this.selected && state.selectedUnits.size <= 8, showHp = close || this.hp < this.maxHp, showMorale = close || shaken || !!this.panic; // thirty full bars would only hide the men
                 const at = this.root.position;
-                if (this.selected) ringField.add(at.x, at.y + 0.08, at.z, 1, 1, 1, this.team === 'friendly' ? 0x34d399 : 0xfb7185);
+                if (this.selected) ringField.add(at.x, at.y + 0.08, at.z, 1, 1, 1, this.squad ? this.squad.color : 0x34d399);
                 if (this.auraColor) { const s = 1.34 + Math.sin(state.time * 3.5) * 0.08; ringField.add(at.x, at.y + 0.06, at.z, s, 1, s, this.auraColor); }
                 if (showHp) drawBar(at, 1.85, 1, this.hp / this.maxHp, this.team === 'friendly' ? (this.hp / this.maxHp > 0.4 ? 0x34d399 : 0xfbbf24) : 0xfb7185);
                 if (showMorale) drawBar(at, 1.72, 0.7, this.morale / 100, this.panic ? 0xef4444 : shaken ? 0xf59e0b : 0x60a5fa);
@@ -3004,7 +2978,7 @@
                 if (this.moraleSprite.visible) {
                     this.moraleSprite.material = moraleBadgeMats[this.panic || 'shaken'];
                     const beat = this.panic ? 1 + Math.abs(Math.sin(state.time * 5 + this.idlePhase)) * 0.18 : 0.8;
-                    this.moraleSprite.scale.set(0.62 * beat, 0.62 * beat, 1); this.moraleSprite.position.y = this.rankSprite.visible ? 2.8 : 2.3;
+                    this.moraleSprite.scale.set(0.62 * beat, 0.62 * beat, 1); this.moraleSprite.position.y = this.rankSprite.visible ? 4.0 : 2.3;
                 }
             }
 
@@ -3349,12 +3323,13 @@
         // =========================================================================
         // 9. SPAWN SKIRMISH, PROMOTION LIMITS & BAYONET CHARGE
         // =========================================================================
+        const squads = []; // { no, place, color, css, men, leader, leaderless }
         function clearUnits() {
             for (const u of units) { // free what the last battle put on the graphics card (the soldiers' parts are shared and stay)
                 scene.remove(u.root); if (u.type === 'tank') u.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
                 if (u.type === 'tank') { u.leftTreadTex.dispose(); u.rightTreadTex.dispose(); u.root.traverse((o) => { if (o.isMesh && o.material.map && o.material.userData.snowAmount) o.material.map.dispose(); }); }
             }
-            units.length = 0; unitHitboxes.length = 0; state.selectedUnits.clear(); for (const crowd of Object.values(crowds)) crowd.reset();
+            units.length = 0; unitHitboxes.length = 0; squads.length = 0; state.selectedUnits.clear(); for (const crowd of Object.values(crowds)) crowd.reset();
             for (const marks of [scorches, stains, footprints, tracks]) marks.clear();
             smoke.items.length = glow.items.length = 0; wreckLight.intensity = 0; for (let i = fires.length - 1; i >= 0; i--) if (tankUnit && fires[i] === tankUnit.fire) fires.splice(i, 1);
             for (const b of barks) b.el.remove(); barks.length = 0;
@@ -3379,7 +3354,11 @@
                 [-10.4, 20.4], [-12.2, 19.6], [-14, 20.6], [-11.2, 22.6], [-13, 23.4], [-15, 22.6], [-10, 24.6], [-12, 25.2], [-14.2, 25], [-16, 20],
                 [9.6, 20.2], [11.4, 19.6], [13.2, 20.4], [10.4, 22.4], [12.2, 22.8], [14.2, 22.4], [9, 24.6], [11, 25], [13.2, 24.8], [15.4, 20.4]
             ];
-            friendlyOffsets.forEach(([ox, oz], idx) => units.push(new InfantrySoldier(`allied_${idx}`, 'friendly', ALLIED_NAMES[idx], ox, oz, SQUAD_EXPERIENCE[idx % 10])));
+            for (const s of SQUADS) squads.push({ ...s, men: [], leader: null, leaderless: 0 });
+            friendlyOffsets.forEach(([ox, oz], idx) => {
+                const u = new InfantrySoldier(`allied_${idx}`, 'friendly', ALLIED_NAMES[idx], ox, oz, SQUAD_EXPERIENCE[idx % 10]); units.push(u);
+                u.squad = squads[[1, 0, 2][Math.floor(idx / 10)]]; u.squad.men.push(u); if (idx % 10 === 0) u.takeCommand(u.squad.rank, false);
+            });
 
             // Ten riflemen: in the house, in the two fire trenches and behind the barricade. 3 and 7 start outside and run in through the front door.
             const windows = HOUSE.windows, enemyPositions = [
@@ -3400,37 +3379,17 @@
             showToast('Makineli yuvasına dikkat: yaklaş, [G] ile el bombası attır. Tankın arkasına saklanan vurulmaz.', 7000);
         }
 
-        function getPromotionCounts() {
-            let cpls = 0, sgts = 0;
-            for (const u of units) {
-                if (u.team === 'friendly' && u.type === 'infantry' && u.alive) {
-                    if (u.rankLevel === 1) cpls++;
-                    if (u.rankLevel === 2) sgts++;
-                }
-            }
-            return { cpls, sgts };
-        }
-
-        function tryPromoteSelected() {
+        // Whoever is fittest to lead: veterans first, then the steadiest. A man in panic leads nobody.
+        function bestLeader(squad) { return squad.men.filter((u) => u.alive && !u.panic && !u.surrendered).sort((a, b) => b.experience - a.experience || b.morale - a.morale)[0]; }
+        // [P]: a squad that lost its leader gets a new one. The man under the pointer if he belongs to it, otherwise the fittest.
+        function appointLeader() {
             sfx.init();
-            const selInf = Array.from(state.selectedUnits).filter(u => u.team === 'friendly' && u.type === 'infantry' && u.alive);
-            if (selInf.length !== 1) {
-                showToast('Terfi için tek bir dost piyade seç!', 2200);
-                return;
-            }
-            const soldier = selInf[0];
-            const { cpls, sgts } = getPromotionCounts();
-            if (soldier.rankLevel === 0) {
-                if (cpls >= MAX_CORPORALS) { showToast(`Onbaşı limiti dolu (${cpls}/${MAX_CORPORALS})!`, 2400); return; }
-                soldier.promote();
-                showToast(`${soldier.name} → Onbaşı (Corporal) terfi etti!`);
-            } else if (soldier.rankLevel === 1) {
-                if (sgts >= MAX_SERGEANTS) { showToast(`Çavuş limiti dolu (${sgts}/${MAX_SERGEANTS})!`, 2400); return; }
-                soldier.promote();
-                showToast(`${soldier.name} → Çavuş (Sergeant) terfi etti!`);
-            } else {
-                showToast(`${soldier.name} zaten en yüksek rütbede (Çavuş)!`);
-            }
+            const headless = squads.filter((s) => !s.leader && s.men.some((u) => u.alive));
+            if (!headless.length) { showToast('Üç manganın da komutanı başında.', 2200); return; }
+            const at = state.hoveredUnit, squad = at && headless.includes(at.squad) ? at.squad : headless.find((s) => s.men.some((u) => u.selected)) || headless[0];
+            const man = at && at.squad === squad && at.alive && !at.panic ? at : bestLeader(squad);
+            if (!man) { showToast(`${squad.no}. Manga panikte, komutayı alacak kimse yok!`, 2600); return; }
+            if (man.takeCommand(1)) showToast(`${man.name} artık ${squad.no}. Manga'nın onbaşısı.`);
         }
 
         function triggerBayonetCharge() {
@@ -3541,26 +3500,16 @@
             hudFriendlyInf.textContent = `${alliedAlive} / ${squadOf('friendly').length}`;
             hudEnemyInf.textContent = `${enemyAlive} / ${squadOf('enemy').length}`;
 
-            const { cpls, sgts } = getPromotionCounts();
-            hudCplSlots.textContent = `${cpls} / ${MAX_CORPORALS}`;
-            hudSgtSlots.textContent = `${sgts} / ${MAX_SERGEANTS}`;
-
             const selArr = Array.from(state.selectedUnits);
             const hasTank = selArr.some(u => u.type === 'tank');
             const selInf = selArr.filter(u => u.type === 'infantry');
 
             if (selArr.length === 0) selSummaryEl.textContent = 'Selected: None — Hover any unit to inspect Dossier';
-            else if (selInf.length === 1 && !hasTank) selSummaryEl.textContent = `Selected: ${selInf[0].name} (${selInf[0].getRankTitle()})`;
             else if (hasTank && selInf.length > 0) selSummaryEl.textContent = `Selected: Mark I Tank + ${selInf.length} Infantry`;
             else if (hasTank) selSummaryEl.textContent = 'Selected: "IRON DUKE" Mark I Heavy Tank';
             else selSummaryEl.textContent = `Selected: ${selInf.length} Friendly Infantry`;
 
-            // Enable/disable Promote button
-            const canPromote = selInf.length === 1 && !hasTank && (
-                (selInf[0].rankLevel === 0 && cpls < MAX_CORPORALS) ||
-                (selInf[0].rankLevel === 1 && sgts < MAX_SERGEANTS)
-            );
-            btnPromote.disabled = !canPromote;
+            btnPromote.disabled = !squads.some((s) => !s.leader && s.men.some((u) => u.alive));
             btnBayonet.disabled = selInf.length === 0 || state.bayonetCooldown > 0;
         }
 
@@ -3832,7 +3781,7 @@
             if (e.code === 'Digit1') selectByFilter('tank');
             if (e.code === 'Digit2') selectByFilter('infantry');
             if (e.code === 'Digit3') selectByFilter('all');
-            if (e.code === 'KeyP') tryPromoteSelected();
+            if (e.code === 'KeyP') appointLeader();
             if (e.code === 'KeyB') triggerBayonetCharge();
             if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
             if (e.code === 'Escape') setBombAim(false);
@@ -3846,7 +3795,7 @@
         document.getElementById('btn-charge').addEventListener('click', triggerGeneralAssault);
         btnBayonet.addEventListener('click', triggerBayonetCharge);
         btnBomb.addEventListener('click', () => setBombAim(!state.aimingBomb));
-        btnPromote.addEventListener('click', tryPromoteSelected);
+        btnPromote.addEventListener('click', appointLeader);
         document.getElementById('btn-restart').addEventListener('click', spawnSkirmish);
 
         document.getElementById('btn-audio').addEventListener('click', (e) => {

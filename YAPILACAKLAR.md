@@ -9,7 +9,7 @@ Branch: `feat/mangalar` · Oyun tek dosya: `index.html`
 
 | # | İş | Durum |
 |---|---|---|
-| 1 | **Üç manga:** 30 asker onar kişilik üç mangaya ayrılır. Birinin başında çavuş, ikisinin başında onbaşı var. Başlarının üstünde manga numarası görünür. | bekliyor |
+| 1 | **Üç manga:** 30 asker onar kişilik üç mangaya ayrılır. Birinin başında çavuş, ikisinin başında onbaşı var. Başlarının üstünde manga numarası görünür. | ✅ **DONE** |
 | 2 | **Manga seçme:** askere tıklayınca bütün mangası seçilir. `1` `2` `3` mangalar, `4` tank, `5` hepsi. Altta her manganın kartı: komutanı, kaç kişi kaldığı, morali, ne yaptığı. | bekliyor |
 | 3 | **Yürü:** emir mangaya verilir. Mangalar yan yana gider, askerler vardıkları yerde siperi kendi bulur. Panikten çıkan asker mangasının peşinden koşar. | bekliyor |
 | 4 | **Siper al (`C`):** herkes en yakın sipere girer, siper bulamayan yere yatar ve oradan ateş eder. | bekliyor |
