@@ -248,6 +248,8 @@
         import * as THREE from 'three';
         import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
         import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+        import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
         // =========================================================================
         // 1. RICH PROCEDURAL WEB AUDIO API SOUNDSCAPE
@@ -644,6 +646,21 @@
         artilleryLight.position.set(-12, 22, -80);
         scene.add(artilleryLight);
 
+        // Image based light: RoomEnvironment dimmed to night level, so metal has something to reflect and the snow stays dark.
+        // The Albatros raises its own share with envMapIntensity (ALBATROS_ENV).
+        const NIGHT_ENV_LEVEL = 0.02;
+        const environmentTarget = (() => {
+            const room = new RoomEnvironment(renderer), pmrem = new THREE.PMREMGenerator(renderer);
+            room.traverse((o) => {
+                if (o.isLight) o.intensity *= NIGHT_ENV_LEVEL;
+                else if (o.isMesh && o.material.isMeshBasicMaterial) o.material.color.multiplyScalar(NIGHT_ENV_LEVEL);
+            });
+            const target = pmrem.fromScene(room, 0.04);
+            room.dispose(); pmrem.dispose();
+            return target;
+        })();
+        scene.environment = environmentTarget.texture;
+
         // =========================================================================
         // 5. PROCEDURAL TEXTURES (TERRAIN, BRICK, ARMOR, TREADS, RANK BADGES)
         // =========================================================================
@@ -792,6 +809,215 @@
         }
         const cplBadgeMat = new THREE.SpriteMaterial({ map: createRankBadgeTexture(1), transparent: true, depthTest: false });
         const sgtBadgeMat = new THREE.SpriteMaterial({ map: createRankBadgeTexture(2), transparent: true, depthTest: false });
+
+        // =========================================================================
+        // 5B. ALBATROS D.I: LIVERY, DECALS, PIVOTS, CLEANUP
+        // =========================================================================
+        const ALBATROS_SPAN = 5.4;   // wingspan in world units
+        const ALBATROS_ENV = 15;     // share of the night environment light the plane takes, so the red nose and gunmetal do not go black
+        const ALBATROS_NODES = ['Fuselage', 'Vertical_Fin', 'Prop_Spinner', 'Prop_Blade_0', 'Prop_Blade_1',
+            'Wheel_Tire_L', 'Wheel_Tire_R', 'Wheel_Hub_L', 'Wheel_Hub_R'];
+
+        // Keyed by material name in the GLB. mix: 0 keeps the embedded look, 1 is the full palette colour.
+        // Wood_Trim is the same wood on the propeller and struts, so a painted fuselage does not paint them too.
+        const ALBATROS_PALETTES = {
+            EMBEDDED: {},
+            WOOD_RED: {
+                Wood_Doped: { color: 0xb8752f, mix: 0.45, roughness: 0.38, metalness: 0 },
+                Wing_Camo: { color: 0xa81e16, mix: 0.8, roughness: 0.6, metalness: 0 },
+                Metal_Cowling: { color: 0xb02018, mix: 0.8, roughness: 0.34, metalness: 0.45 },
+                Wheel_Cover: { color: 0xa81e16, mix: 0.8, roughness: 0.6, metalness: 0 }
+            },
+            YELLOW_ACE: {
+                Wood_Doped: { color: 0xe3a416, mix: 0.9, roughness: 0.45, metalness: 0 },
+                Wing_Camo: { color: 0xe3a416, mix: 0.9, roughness: 0.62, metalness: 0 },
+                Metal_Cowling: { color: 0x26262b, mix: 0.8, roughness: 0.36, metalness: 0.6 },
+                Wheel_Cover: { color: 0xe3a416, mix: 0.9, roughness: 0.62, metalness: 0 }
+            }
+        };
+
+        // Blends colour, roughness and metalness towards a palette. Maps are never removed: their light and dark detail stays under the new colour.
+        function applyPalette(root, mode = 'EMBEDDED') {
+            const palette = ALBATROS_PALETTES[mode];
+            if (!palette) { console.warn(`[Albatros] unknown palette "${mode}", use ${Object.keys(ALBATROS_PALETTES).join(' | ')}`); return false; }
+            const materials = new Set();
+            root.traverse((c) => { if (c.isMesh) [].concat(c.material).forEach((m) => m.isMeshStandardMaterial && materials.add(m)); });
+            for (const m of materials) {
+                const to = palette[m.name];
+                if (!m.userData.livery) {
+                    if (!to) continue;
+                    const base = m.userData.livery = { roughness: m.roughness, metalness: m.metalness, tint: { value: new THREE.Color() }, mix: { value: 0 } };
+                    m.onBeforeCompile = (shader) => {
+                        shader.uniforms.uTint = base.tint; shader.uniforms.uTintMix = base.mix;
+                        shader.fragmentShader = shader.fragmentShader
+                            .replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uTintMix;')
+                            .replace('#include <map_fragment>', `#include <map_fragment>
+                                float tintDetail = 1.0;
+                                #ifdef USE_MAP
+                                    const vec3 TINT_LUMA = vec3(0.2126, 0.7152, 0.0722);
+                                    tintDetail = clamp(dot(sampledDiffuseColor.rgb, TINT_LUMA) / max(dot(texture2D(map, vMapUv, 16.0).rgb, TINT_LUMA), 0.001), 0.03, 1.5);
+                                #endif
+                                diffuseColor.rgb = mix(diffuseColor.rgb, uTint * tintDetail, uTintMix);`);
+                    };
+                    m.needsUpdate = true;
+                }
+                const base = m.userData.livery, mix = to ? to.mix : 0;
+                base.mix.value = mix;
+                if (to) base.tint.value.setHex(to.color);
+                m.roughness = to ? THREE.MathUtils.lerp(base.roughness, to.roughness, mix) : base.roughness;
+                m.metalness = to ? THREE.MathUtils.lerp(base.metalness, to.metalness, mix) : base.metalness;
+            }
+            return true;
+        }
+
+        // Stands an object on the ground: its lowest point goes to y in its parent's space.
+        function alignToGround(object, y = 0) {
+            object.updateWorldMatrix(true, true);
+            const box = new THREE.Box3().setFromObject(object);
+            if (box.isEmpty()) return object;
+            const low = new THREE.Vector3(0, box.min.y, 0);
+            object.position.y += y - (object.parent ? object.parent.worldToLocal(low) : low).y;
+            return object;
+        }
+
+        function createDecalTexture(width, height, draw) {
+            const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+            draw(canvas.getContext('2d'), width, height);
+            const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
+            return texture;
+        }
+
+        // Cross and band on the fuselage, serial on the fin. Decals are projected onto the mesh, so the mesh needs no UVs;
+        // if the projection finds no surface, a flat plate is put beside the part instead. A missing part is skipped.
+        function createAlbatrosDecals(nodes, { cross = true, stripe = true, tailCode = 'D.7343' } = {}) {
+            const group = new THREE.Group(); group.name = 'Decals';
+            const stamp = (node, texture, place) => {
+                if (!node) return;
+                const box = new THREE.Box3().setFromObject(node), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+                if (!node.geometry.attributes.normal) node.geometry.computeVertexNormals();
+                const geos = place(box, size, mid).map(({ position, turn, extent }) => {
+                    const facing = new THREE.Euler(0, turn, 0);
+                    let geo = null;
+                    try { geo = new DecalGeometry(node, position, facing, extent); } catch (err) { /* fall through to the plate */ }
+                    if (geo && geo.attributes.position.count) return geo;
+                    return new THREE.PlaneGeometry(extent.x, extent.y).toNonIndexed().rotateY(turn).translate(position.x, position.y, position.z + Math.cos(turn) * 0.02);
+                });
+                const mesh = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({
+                    name: 'Decal', map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, roughness: 0.7
+                }));
+                geos.forEach((g) => g.dispose());
+                mesh.name = `Decal_${node.name}`; group.add(mesh);
+            };
+            // Both sides of a part, each reading the right way round
+            const sides = (x, y, half, w, h) => [0, Math.PI].map((turn) => ({
+                position: new THREE.Vector3(x, y, Math.cos(turn) * half), turn, extent: new THREE.Vector3(w, h, half * 1.9)
+            }));
+            if (stripe) stamp(nodes.Fuselage, createDecalTexture(64, 64, (c, w, h) => { c.fillStyle = '#e9e4d6'; c.fillRect(0, 0, w, h); c.fillStyle = '#17171a'; c.fillRect(w * 0.3, 0, w * 0.4, h); }),
+                (box, size, mid) => [{ position: mid.clone().setX(box.min.x + size.x * 0.2), turn: 0, extent: new THREE.Vector3(0.3, size.y * 2, size.z * 2) }]);
+            if (cross) stamp(nodes.Fuselage, createDecalTexture(256, 256, (c, w) => {
+                const arm = (fill, tip, root, reach) => {
+                    c.fillStyle = fill; c.beginPath();
+                    for (let i = 0; i < 4; i++) {
+                        c.save(); c.translate(w / 2, w / 2); c.rotate(i * Math.PI / 2);
+                        c.moveTo(-root, 0); c.quadraticCurveTo(-root, -reach * 0.55, -tip, -reach); c.lineTo(tip, -reach); c.quadraticCurveTo(root, -reach * 0.55, root, 0);
+                        c.restore();
+                    }
+                    c.fill();
+                };
+                arm('#e9e4d6', 78, 30, 124); arm('#121214', 62, 18, 110);
+            }), (box, size, mid) => sides(box.min.x + size.x * 0.345, mid.y, size.z / 2, size.y * 0.58, size.y * 0.58));
+            if (tailCode) stamp(nodes.Vertical_Fin, createDecalTexture(512, 128, (c, w, h) => {
+                c.font = `bold ${h * 0.86}px "Arial Narrow", Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+                c.lineWidth = 12; c.strokeStyle = '#121214'; c.fillStyle = '#e9e4d6'; c.strokeText(tailCode, w / 2, h / 2, w * 0.96); c.fillText(tailCode, w / 2, h / 2, w * 0.96);
+            }), (box, size, mid) => sides(mid.x + size.x * 0.01, mid.y - size.y * 0.1, size.z / 2, size.x * 0.84, size.x * 0.21));
+            return group;
+        }
+
+        // Turns the loaded GLB scene into a light, animated plane. Static parts are merged per material, moving parts get pivots.
+        // preserveEmbedded: false starts in WOOD_RED instead of the GLB's own look.
+        function createAlbatros(source, { preserveEmbedded = true, decals = false, environmentTarget = null } = {}) {
+            source.updateMatrixWorld(true);
+            const nodes = {}, notes = [];
+            source.traverse((c) => { if (c.isMesh) nodes[c.name] = c; });
+            const wires = Object.keys(nodes).filter((n) => n.startsWith('Wire_X'));
+
+            // Materials: the GLB's own, plus a second copy of the wood for the propeller and struts
+            const materials = new Map();
+            const materialFor = (node) => {
+                const trim = node.material.name === 'Wood_Doped' && node.name !== 'Fuselage', key = node.material.uuid + trim;
+                if (!materials.has(key)) {
+                    const m = trim ? node.material.clone() : node.material;
+                    if (trim) m.name = 'Wood_Trim';
+                    // The colour picture is also wired in as normal map in this export, which turns the shading inside out
+                    if (m.normalMap && m.map && m.normalMap.source === m.map.source) { m.normalMap = null; if (!trim) notes.push(`${m.name}: colour image used as normal map, ignored`); }
+                    m.envMapIntensity = ALBATROS_ENV;
+                    materials.set(key, m);
+                }
+                return materials.get(key);
+            };
+
+            const root = new THREE.Group(); root.name = 'Albatros_D1';
+            const pivot = (name, parts) => {
+                const found = parts.map((n) => nodes[n]).filter(Boolean), group = new THREE.Group(); group.name = name;
+                if (found.length) {
+                    const box = new THREE.Box3(); found.forEach((n) => box.expandByObject(n)); box.getCenter(group.position);
+                }
+                root.add(group); return group;
+            };
+            const propPivot = pivot('Prop_Pivot', ['Prop_Spinner', 'Prop_Blade_0', 'Prop_Blade_1']);
+            if (nodes.Prop_Spinner) { const hub = new THREE.Box3().setFromObject(nodes.Prop_Spinner).getCenter(new THREE.Vector3()); propPivot.position.y = hub.y; propPivot.position.z = hub.z; }
+            const wheelPivots = ['L', 'R'].map((s) => pivot(`Wheel_Pivot_${s}`, [`Wheel_Tire_${s}`, `Wheel_Hub_${s}`]));
+            const wireGroup = new THREE.Group(); wireGroup.name = 'Wires'; root.add(wireGroup);
+            const parentOf = (name) => name.startsWith('Prop_') ? propPivot : name.startsWith('Wire_X') ? wireGroup
+                : /^Wheel_(Tire|Hub)_L$/.test(name) ? wheelPivots[0] : /^Wheel_(Tire|Hub)_R$/.test(name) ? wheelPivots[1] : root;
+
+            const batches = new Map();
+            for (const node of Object.values(nodes)) {
+                const parent = parentOf(node.name), material = materialFor(node), names = Object.keys(node.geometry.attributes).sort().join();
+                const key = parent.uuid + material.uuid + names + !!node.geometry.index;
+                if (!batches.has(key)) batches.set(key, { parent, material, geos: [] });
+                batches.get(key).geos.push(node.geometry.clone().applyMatrix4(node.matrixWorld).translate(-parent.position.x, -parent.position.y, -parent.position.z));
+            }
+            for (const { parent, material, geos } of batches.values()) {
+                const mesh = new THREE.Mesh(mergeGeometries(geos), material);
+                mesh.name = `${parent.name}_${material.name}`; mesh.castShadow = true; parent.add(mesh);
+            }
+            if (decals) {
+                const marks = createAlbatrosDecals(nodes, decals === true ? {} : decals);
+                marks.traverse((c) => { if (c.isMesh) c.material.envMapIntensity = ALBATROS_ENV; });
+                root.add(marks);
+            }
+            const span = new THREE.Box3().setFromObject(source).getSize(new THREE.Vector3()).z;
+            const tire = nodes.Wheel_Tire_L || nodes.Wheel_Tire_R, tireRadius = tire ? new THREE.Box3().setFromObject(tire).getSize(new THREE.Vector3()).y / 2 : 0.43;
+            Object.values(nodes).forEach((n) => n.geometry.dispose());
+            root.scale.setScalar(ALBATROS_SPAN / span);
+            alignToGround(root);
+            applyPalette(root, preserveEmbedded ? 'EMBEDDED' : 'WOOD_RED');
+
+            const missing = ALBATROS_NODES.filter((n) => !nodes[n]); if (!wires.length) missing.push('Wire_X*');
+            console.info(`[Albatros] ${Object.keys(nodes).length} nodes | found: ${ALBATROS_NODES.filter((n) => nodes[n]).join(', ')}, Wire_X* x${wires.length} | missing: ${missing.join(', ') || 'none'}${notes.length ? ' | ' + notes.join('; ') : ''}`);
+
+            let disposed = false;
+            return {
+                root, applyPalette,
+                setWireframesVisible(visible) { wireGroup.visible = visible; },
+                // throttle 0..1, full throttle looks like 30 rad/s (the real 1400 rpm would only flicker)
+                update(dt, throttle = 1) { if (!disposed) propPivot.rotation.x += 30 * throttle * dt; },
+                // For taxiing or landing: groundSpeed in world units per second, positive is forward
+                spinWheels(dt, groundSpeed) { for (const w of wheelPivots) w.rotation.z -= groundSpeed * dt / (tireRadius * root.scale.x); },
+                // Also frees the scene's environment light when it was handed over in the options
+                dispose() {
+                    if (disposed) return;
+                    disposed = true;
+                    const textures = new Set(), mats = new Set();
+                    root.traverse((c) => { if (c.isMesh) { c.geometry.dispose(); mats.add(c.material); } });
+                    for (const m of mats) { for (const v of Object.values(m)) if (v && v.isTexture) textures.add(v); m.dispose(); }
+                    for (const t of textures) { t.dispose(); if (t.source.data && t.source.data.close) t.source.data.close(); }
+                    if (environmentTarget) { if (scene.environment === environmentTarget.texture) scene.environment = null; environmentTarget.dispose(); }
+                    root.removeFromParent();
+                }
+            };
+        }
 
         // =========================================================================
         // 6. ENVIRONMENT: FARMHOUSE, TRENCHES, WATCHTOWER, BALLOON, BIPLANE, SNOW
@@ -986,31 +1212,15 @@
         const prop = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 0.05), darkWoodMat); prop.position.set(0, 0, 1.68); biplane.add(prop);
         biplane.position.set(-72, 27, -10); biplane.rotation.y = Math.PI * 0.42;
         scene.add(biplane);
-        let spinProp = (a) => { prop.rotation.z += a; };
-
-        // Albatros D.I: 47 small meshes merged into one per material, nose turned from +X to the flight direction (+Z)
-        const ALBATROS_SPAN = 5.4, ALBATROS_AXIS_Y = 1.78; // span in world units, height of the propeller axis in the file
-        new GLTFLoader().load('albatrosd1.glb', ({ scene: src }) => {
-            const model = new THREE.Group(), propeller = new THREE.Group(), batches = new Map();
-            src.updateMatrixWorld(true);
-            src.traverse((c) => {
-                if (!c.isMesh) return;
-                const parent = c.name.startsWith('Prop_') ? propeller : model, key = parent.uuid + c.material.uuid;
-                if (!batches.has(key)) batches.set(key, { parent, mat: c.material, geos: [] });
-                const geo = c.geometry.clone().applyMatrix4(c.matrixWorld).translate(0, -ALBATROS_AXIS_Y, 0);
-                geo.deleteAttribute('uv'); batches.get(key).geos.push(geo);
+        let albatros = null;
+        new GLTFLoader().load('albatrosd1.glb', (gltf) => {
+            const plane = createAlbatros(gltf.scene, {
+                preserveEmbedded: true, decals: { cross: false }, environmentTarget // the embedded fuselage texture already has a cross
             });
-            // The Blender paint of these two materials is not in the file (they arrive plain white), so tint them here
-            const paint = { Wood_Doped: 0x9c6b3c, Wing_Camo: 0x66704f };
-            for (const { parent, mat, geos } of batches.values()) {
-                if (paint[mat.name] && !mat.map && mat.color.getHex() === 0xffffff) mat.color.setHex(paint[mat.name]);
-                const mesh = new THREE.Mesh(mergeGeometries(geos), mat); mesh.castShadow = true; parent.add(mesh);
-            }
-            model.add(propeller); model.rotation.y = -Math.PI / 2;
-            model.scale.setScalar(ALBATROS_SPAN / new THREE.Box3().setFromObject(src).getSize(new THREE.Vector3()).z);
-            biplane.clear(); biplane.add(model);
-            spinProp = (a) => { propeller.rotation.x += a; };
-        }, undefined, () => console.warn('albatrosd1.glb could not be loaded, keeping the box biplane.'));
+            plane.root.rotation.y = -Math.PI / 2; // the model's nose is +X, the flight direction here is +Z
+            biplane.clear(); biplane.add(plane.root);
+            albatros = window.albatros = plane; // for the console: albatros.applyPalette(albatros.root, 'YELLOW_ACE')
+        }, undefined, (err) => console.warn('albatrosd1.glb could not be used, keeping the box biplane.', err));
 
         // Snow
         const SNOW_COUNT = 1600, snowPos = new Float32Array(SNOW_COUNT * 3), snowSpd = new Float32Array(SNOW_COUNT);
@@ -2037,7 +2247,7 @@
             balloonGroup.position.y = balloonAnchor.y + 21 + Math.cos(state.time * 0.9) * 0.6;
             tetherLine.geometry.setFromPoints([balloonAnchor, balloonGroup.position.clone().add(new THREE.Vector3(0, -4, 0))]);
 
-            biplane.position.x += 11 * dt; biplane.position.z += 3 * dt; spinProp(30 * dt);
+            biplane.position.x += 11 * dt; biplane.position.z += 3 * dt; if (albatros) albatros.update(dt, 1); else prop.rotation.z += 30 * dt;
             if (biplane.position.x > 85) biplane.position.set(-85, 26 + Math.random() * 5, -24 + Math.random() * 24);
             const planeDist = biplane.position.distanceTo(state.camTarget), planeProx = Math.max(0, 1 - planeDist / 75);
             const planeClosing = (11 * (state.camTarget.x - biplane.position.x) + 3 * (state.camTarget.z - biplane.position.z)) / (Math.hypot(11, 3) * planeDist);
