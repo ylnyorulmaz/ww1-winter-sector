@@ -22,7 +22,7 @@ Bir savaş şöyle akar: hazırlık (1 dakika) → hücum → mevziyi çevirme (
 | 7 | **Emirler yeni duruma uyar:** `SPACE` savunmaya geçirir, geri çekil ikinci hatta alır, eve girenler kuzey pencerelerine geçer. | ✅ **DONE** |
 | 8 | **Ruh hali:** mektup yazan, son sigarasını içen, kazan, çiftliği aldığına inanamayan, karşı taarruzu gören asker. Kartında kendi cümlesi ve nedeni yazar. | ✅ **DONE** |
 | 9 | **Tankın duvara sıkıştırdığı asker:** eski hata, düzelt. | ✅ **DONE** |
-| 10 | **Denge ve süre:** savaşlar otomatik oynatılıp ölçülür. | ⏳ |
+| 10 | **Denge ve süre:** savaşlar otomatik oynatılıp ölçülür. | ✅ **DONE** |
 | 11 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | ⏳ |
 
 ## Adım 3: Yaralılar ve sefer (sırada)
@@ -67,6 +67,15 @@ Tankı avlayan bir Alman sahra topu ve savaş başına bir iki kez çağrılan k
 | Yalnız taarruz tuşu | %45 (40 savaş) | %53 (60 savaş) | 27 / 30 |
 | Taarruz, arada bomba | %98 (40 savaş) | %90 (20 savaş) | 19 / 30 |
 | Mangaları ayrı yürüt, siper aldır, bomba at | yoktu | %98 (40 savaş) | 12 / 30 |
+
+### Adım 2 denge ölçümü
+
+Hazırlık hariç, biten savaşlar ortalama 3 dakika sürüyor. Savunma emri ve kuzey mevzisi kazanınca kayıp düşüyor.
+
+| Oynayış | Kazanma | Ortalama kayıp | Ortalama süre |
+|---|---|---|---|
+| Hücum, sonra kendi haline bırak | %63 (16 savaş) | 29 | 173 sn |
+| Hücum, kuzeye mevzi, savunma | %81 (16 savaş) | 23 | 174 sn |
 
 ### Denenmeyenler
 
