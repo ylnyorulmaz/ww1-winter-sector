@@ -261,6 +261,8 @@
         class SoundFX {
             constructor() {
                 this.ctx = null;
+                this.out = null;
+                this.lastRifle = 0;
                 this.muted = false;
                 this.noiseBuffer = null;
                 this.engineOsc = null;
@@ -305,6 +307,10 @@
                 const AudioCtx = window.AudioContext || window.webkitAudioContext;
                 if (!AudioCtx) return;
                 this.ctx = new AudioCtx();
+                // Everything goes through one limiter: forty rifles and a machine gun at once would clip otherwise
+                this.out = this.ctx.createDynamicsCompressor();
+                this.out.threshold.value = -14; this.out.knee.value = 12; this.out.ratio.value = 7; this.out.attack.value = 0.002; this.out.release.value = 0.16;
+                this.out.connect(this.ctx.destination);
 
                 // 2.0s white noise buffer
                 const len = Math.floor(this.ctx.sampleRate * 2.0);
@@ -322,7 +328,7 @@
                 windFilt.Q.value = 1.8;
                 this.windGain = this.ctx.createGain();
                 this.windGain.gain.value = 0.035;
-                windSrc.connect(windFilt); windFilt.connect(this.windGain); this.windGain.connect(this.ctx.destination);
+                windSrc.connect(windFilt); windFilt.connect(this.windGain); this.windGain.connect(this.out);
                 windSrc.start();
 
                 // 2) Tank Engine Rumble
@@ -333,7 +339,7 @@
                 eFilt.type = 'lowpass'; eFilt.frequency.value = 92;
                 this.engineGain = this.ctx.createGain();
                 this.engineGain.gain.value = 0.0;
-                this.engineOsc.connect(eFilt); eFilt.connect(this.engineGain); this.engineGain.connect(this.ctx.destination);
+                this.engineOsc.connect(eFilt); eFilt.connect(this.engineGain); this.engineGain.connect(this.out);
                 this.engineOsc.start();
 
                 // 3) Overhead Albatros D.I: one looping buffer, duller when far
@@ -344,7 +350,7 @@
                 this.planeTone.type = 'lowpass'; this.planeTone.frequency.value = 400; this.planeTone.Q.value = 0.5;
                 this.planeGain = this.ctx.createGain();
                 this.planeGain.gain.value = 0.0;
-                this.planeSrc.connect(this.planeTone); this.planeTone.connect(this.planeGain); this.planeGain.connect(this.ctx.destination);
+                this.planeSrc.connect(this.planeTone); this.planeTone.connect(this.planeGain); this.planeGain.connect(this.out);
                 this.planeSrc.start();
             }
             updateContinuous(tankSpeedRatio, planeProximity, planeClosing = 0) {
@@ -371,19 +377,21 @@
                 g.gain.setValueAtTime(0.001, now);
                 g.gain.linearRampToValueAtTime(0.14, now + 0.18);
                 g.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
-                src.connect(filt); filt.connect(g); g.connect(this.ctx.destination);
+                src.connect(filt); filt.connect(g); g.connect(this.out);
                 src.start(now); src.stop(now + 1.45);
             }
             playRifle(vol = 0.13) {
                 if (!this.ctx || this.muted) return;
                 const now = this.ctx.currentTime;
+                if (now - this.lastRifle < 0.022) return; // two shots this close together sound like one
+                this.lastRifle = now;
                 const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer;
                 const filt = this.ctx.createBiquadFilter();
                 filt.type = 'bandpass'; filt.frequency.value = 1350 + Math.random() * 650; filt.Q.value = 1.1;
                 const g = this.ctx.createGain();
                 g.gain.setValueAtTime(vol, now);
                 g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-                src.connect(filt); filt.connect(g); g.connect(this.ctx.destination);
+                src.connect(filt); filt.connect(g); g.connect(this.out);
                 src.start(now); src.stop(now + 0.12);
             }
             playCannon() {
@@ -393,14 +401,14 @@
                 osc.frequency.setValueAtTime(140, now); osc.frequency.exponentialRampToValueAtTime(26, now + 0.36);
                 const og = this.ctx.createGain();
                 og.gain.setValueAtTime(0.46, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-                osc.connect(og); og.connect(this.ctx.destination); osc.start(now); osc.stop(now + 0.4);
+                osc.connect(og); og.connect(this.out); osc.start(now); osc.stop(now + 0.4);
 
                 const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer;
                 const filt = this.ctx.createBiquadFilter(); filt.type = 'lowpass';
                 filt.frequency.setValueAtTime(920, now); filt.frequency.exponentialRampToValueAtTime(130, now + 0.45);
                 const ng = this.ctx.createGain();
                 ng.gain.setValueAtTime(0.38, now); ng.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
-                src.connect(filt); filt.connect(ng); ng.connect(this.ctx.destination); src.start(now); src.stop(now + 0.5);
+                src.connect(filt); filt.connect(ng); ng.connect(this.out); src.start(now); src.stop(now + 0.5);
             }
             playExplosion() {
                 if (!this.ctx || this.muted) return;
@@ -409,14 +417,14 @@
                 osc.frequency.setValueAtTime(88, now); osc.frequency.exponentialRampToValueAtTime(20, now + 0.65);
                 const og = this.ctx.createGain();
                 og.gain.setValueAtTime(0.5, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
-                osc.connect(og); og.connect(this.ctx.destination); osc.start(now); osc.stop(now + 0.72);
+                osc.connect(og); og.connect(this.out); osc.start(now); osc.stop(now + 0.72);
 
                 const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuffer;
                 const filt = this.ctx.createBiquadFilter(); filt.type = 'lowpass';
                 filt.frequency.setValueAtTime(640, now); filt.frequency.exponentialRampToValueAtTime(85, now + 0.85);
                 const ng = this.ctx.createGain();
                 ng.gain.setValueAtTime(0.42, now); ng.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
-                src.connect(filt); filt.connect(ng); ng.connect(this.ctx.destination); src.start(now); src.stop(now + 0.95);
+                src.connect(filt); filt.connect(ng); ng.connect(this.out); src.start(now); src.stop(now + 0.95);
             }
             playRicochet() {
                 if (!this.ctx || this.muted) return;
@@ -426,7 +434,7 @@
                 osc.frequency.setValueAtTime(f, now); osc.frequency.exponentialRampToValueAtTime(f * 0.3, now + 0.14);
                 const g = this.ctx.createGain();
                 g.gain.setValueAtTime(0.11, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-                osc.connect(g); g.connect(this.ctx.destination); osc.start(now); osc.stop(now + 0.16);
+                osc.connect(g); g.connect(this.out); osc.start(now); osc.stop(now + 0.16);
             }
             playTrenchWhistle() {
                 if (!this.ctx || this.muted) return;
@@ -442,7 +450,7 @@
                 g.gain.linearRampToValueAtTime(0.22, now + 0.05);
                 g.gain.setValueAtTime(0.2, now + 0.65);
                 g.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
-                osc.connect(g); g.connect(this.ctx.destination);
+                osc.connect(g); g.connect(this.out);
                 osc.start(now); lfo.start(now);
                 osc.stop(now + 0.98); lfo.stop(now + 0.98);
             }
@@ -455,7 +463,7 @@
                     osc.frequency.exponentialRampToValueAtTime(freq * 0.65, now + 0.16);
                     const g = this.ctx.createGain();
                     g.gain.setValueAtTime(0.14, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-                    osc.connect(g); g.connect(this.ctx.destination);
+                    osc.connect(g); g.connect(this.out);
                     osc.start(now); osc.stop(now + 0.19);
                 }
             }
@@ -472,7 +480,7 @@
                     g.gain.setValueAtTime(0.001, t);
                     g.gain.linearRampToValueAtTime(0.14, t + 0.02);
                     g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-                    osc.connect(filt); filt.connect(g); g.connect(this.ctx.destination);
+                    osc.connect(filt); filt.connect(g); g.connect(this.out);
                     osc.start(t); osc.stop(t + 0.36);
                 });
             }
@@ -484,7 +492,11 @@
         // =========================================================================
         const ALLIED_NAMES = [
             'Arthur Pendelton', 'Thomas Miller', 'George Davies', 'William Evans', 'Harry Wright',
-            'Jack Roberts', 'Edward Walker', 'Charles Hughes', 'Albert Green', 'Frederick Hall'
+            'Jack Roberts', 'Edward Walker', 'Charles Hughes', 'Albert Green', 'Frederick Hall',
+            'Ernest Cooper', 'Joseph Turner', 'Percy Bennett', 'Alfred Shaw', 'Sidney Clarke',
+            'Herbert Lloyd', 'Walter Price', 'Leonard Foster', 'Stanley Morgan', 'Reginald Barker',
+            'Cecil Ward', 'Norman Hughes', 'Ralph Jenkins', 'Archie Bell', 'Wilfred Carter',
+            'Bertie Simmons', 'Frank Gibson', 'Hugh Collins', 'Cyril Watts', 'Robert Fletcher'
         ];
         const ENEMY_NAMES = [
             'Hans Weber', 'Otto Meyer', 'Fritz Wagner', 'Karl Becker', 'Heinrich Schulz',
@@ -1539,9 +1551,30 @@
         // A bullet that misses throws up snow
         function spawnImpact(x, z) { const y = getTerrainHeight(x, z); for (let i = 0; i < 2; i++) smoke.add(x, y + 0.1, z, { vx: around(0.5), vy: 1.6 + Math.random(), vz: around(0.5), gravity: -4, size: 0.22, grow: 0.7, life: 0.5, alpha: 0.55, color: DUST }); }
 
-        function spawnTracer(from, to, color = 0xfef08a) {
-            const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending }));
-            scene.add(line); tracers.push({ line, life: 0, maxLife: 0.085 });
+        // All tracers are one set of line segments: with forty rifles a line object per shot would be a draw call per shot
+        const TRACER_MAX = 160, tracerPos = new THREE.BufferAttribute(new Float32Array(TRACER_MAX * 6), 3), tracerCol = new THREE.BufferAttribute(new Float32Array(TRACER_MAX * 6), 3);
+        const tracerLines = (() => {
+            const g = new THREE.BufferGeometry(); tracerPos.setUsage(THREE.DynamicDrawUsage); tracerCol.setUsage(THREE.DynamicDrawUsage);
+            g.setAttribute('position', tracerPos); g.setAttribute('color', tracerCol); g.setDrawRange(0, 0);
+            const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+            m.frustumCulled = false; scene.add(m); return m;
+        })();
+        const tracerTints = new Map();
+        function spawnTracer(from, to, color = 0xfef08a, maxLife = 0.085) {
+            if (tracers.length >= TRACER_MAX) tracers.shift();
+            if (!tracerTints.has(color)) tracerTints.set(color, new THREE.Color(color));
+            tracers.push({ from: from.clone(), to: to.clone(), tint: tracerTints.get(color), life: 0, maxLife });
+        }
+        function updateTracers(dt) {
+            let n = 0;
+            for (const t of tracers) {
+                t.life += dt; if (t.life >= t.maxLife) continue;
+                const k = 1 - t.life / t.maxLife;
+                tracerPos.setXYZ(n * 2, t.from.x, t.from.y, t.from.z); tracerPos.setXYZ(n * 2 + 1, t.to.x, t.to.y, t.to.z);
+                for (const i of [0, 1]) tracerCol.setXYZ(n * 2 + i, t.tint.r * k, t.tint.g * k, t.tint.b * k);
+                tracers[n++] = t;
+            }
+            tracers.length = n; tracerLines.geometry.setDrawRange(0, n * 2); tracerPos.needsUpdate = tracerCol.needsUpdate = true;
         }
 
         // Marks left on the ground
@@ -1642,12 +1675,28 @@
         const units = [], unitHitboxes = [];
         let tankUnit = null;
 
-        function createHealthBar(width = 1.0) {
-            const g = new THREE.Group();
-            const bg = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.14), new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide }));
-            const fill = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.06, 0.09), new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide }));
-            fill.position.z = 0.01; g.add(bg, fill); g.visible = false;
-            return { group: g, fill, maxW: width - 0.06 };
+        // Bars over the men and rings under them: one draw call per kind however many men there are. Filled again every frame.
+        class InstancedOverlay {
+            constructor(geometry, material, max) {
+                this.max = max; this.n = 0; this.dummy = new THREE.Object3D(); this.tint = new THREE.Color();
+                this.mesh = new THREE.InstancedMesh(geometry, material, max); this.mesh.frustumCulled = false; this.mesh.count = 0;
+                this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.setColorAt(0, this.tint); scene.add(this.mesh);
+            }
+            begin() { this.n = 0; }
+            add(x, y, z, sx, sy, sz, hex, quaternion = null) {
+                if (this.n >= this.max) return;
+                const d = this.dummy; d.position.set(x, y, z); d.scale.set(sx, sy, sz); if (quaternion) d.quaternion.copy(quaternion); else d.quaternion.identity();
+                d.updateMatrix(); this.mesh.setMatrixAt(this.n, d.matrix); this.mesh.setColorAt(this.n++, this.tint.setHex(hex));
+            }
+            end() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true; }
+        }
+        const barField = new InstancedOverlay(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 260);
+        const ringField = new InstancedOverlay(new THREE.RingGeometry(0.42, 0.56, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), 120);
+        const camRight = new THREE.Vector3(), camBack = new THREE.Vector3();
+        function drawBar(pos, y, height, ratio, hex) {
+            const w = 0.95, full = w - 0.06, part = Math.max(0.01, ratio) * full, off = (part - full) / 2;
+            barField.add(pos.x, pos.y + y, pos.z, w, 0.14 * height, 1, 0x0f172a, camera.quaternion);
+            barField.add(pos.x + camRight.x * off + camBack.x * 0.02, pos.y + y + camBack.y * 0.02, pos.z + camRight.z * off + camBack.z * 0.02, part, 0.09 * height, 1, hex, camera.quaternion);
         }
 
         // The Mark I model (mark1.glb). The box tank built in code stays as the placeholder until it loads, and as the fallback.
@@ -2111,6 +2160,25 @@
         }
         const SOLDIER_PARTS = { friendly: buildSoldierParts('friendly'), enemy: buildSoldierParts('enemy') };
 
+        // All soldiers of a side are drawn together, one instanced mesh per body part. The bones of each man are plain objects outside the scene;
+        // once a frame their places are copied here. Forty men cost fewer draw calls this way than ten did as separate meshes.
+        const SQUAD_MAX = { friendly: 32, enemy: 16 }, GONE = new THREE.Matrix4().makeScale(0, 0, 0);
+        const bayonetGeo = new THREE.BoxGeometry(0.025, 0.04, 0.48);
+        class SoldierCrowd {
+            constructor(team) {
+                const p = SOLDIER_PARTS[team]; this.size = SQUAD_MAX[team]; this.used = 0; this.meshes = {};
+                for (const [key, geometry, copies, material] of [['torso', p.torso, 1], ['head', p.head, 1], ['upperArm', p.upperArm, 2], ['foreArm', p.foreArm, 2], ['thigh', p.thigh, 2], ['shin', p.shin, 2], ['rifle', p.rifle, 1], ['bayonet', bayonetGeo, 1, bayonetSteelMat]]) {
+                    const m = new THREE.InstancedMesh(geometry, material || soldierMat, this.size * copies);
+                    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = true; m.frustumCulled = false; m.count = 0; m.userData.copies = copies; scene.add(m); this.meshes[key] = m;
+                }
+            }
+            take() { const slot = this.used++; for (const m of Object.values(this.meshes)) m.count = this.used * m.userData.copies; return slot; }
+            place(slot, key, copy, matrix) { const m = this.meshes[key]; m.setMatrixAt(slot * m.userData.copies + copy, matrix); m.instanceMatrix.needsUpdate = true; }
+            reset() { this.used = 0; for (const m of Object.values(this.meshes)) m.count = 0; }
+        }
+        const crowds = { friendly: new SoldierCrowd('friendly'), enemy: new SoldierCrowd('enemy') };
+        const SOLDIER_HITBOX = new THREE.BoxGeometry(0.9, 1.8, 0.9), HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
+
         // A pose is a row of numbers, so two poses can be blended. Lengths in world units, angles in radians, hands relative to the torso.
         // Legs: negative thigh swings forward, positive shin folds back. grip 1: the hand holds the rifle, 0: it goes to (hx, hy, hz).
         const POSE_KEYS = ['hip', 'torso', 'head', 'thL', 'thR', 'shL', 'shR', 'rx', 'ry', 'rz', 'rPitch', 'rYaw', 'gripL', 'gripR', 'hLx', 'hLy', 'hLz', 'hRx', 'hRy', 'hRz'];
@@ -2158,15 +2226,7 @@
                 scene.add(this.root);
                 this.buildBody();
 
-                // Selection Ring
-                const rg = new THREE.RingGeometry(0.42, 0.56, 20); rg.rotateX(-Math.PI / 2);
-                this.selRing = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: team === 'friendly' ? 0x34d399 : 0xfb7185, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
-                this.selRing.position.y = 0.08; this.selRing.visible = false; this.root.add(this.selRing);
-
-                // Command Aura Ring (Visible when promoted)
-                const auraGeo = new THREE.RingGeometry(0.62, 0.74, 24); auraGeo.rotateX(-Math.PI / 2);
-                this.auraRing = new THREE.Mesh(auraGeo, new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
-                this.auraRing.position.y = 0.06; this.auraRing.visible = false; this.root.add(this.auraRing);
+                this.auraColor = 0; // ring of a promoted soldier
 
                 // Floating Rank Chevron Badge, and the badge that shows how a shaken soldier is doing
                 this.rankSprite = new THREE.Sprite(cplBadgeMat);
@@ -2178,10 +2238,7 @@
                 this.moraleSprite.scale.set(0.62, 0.62, 1); this.moraleSprite.visible = false;
                 this.root.add(this.moraleSprite);
 
-                this.hpBar = createHealthBar(0.95); this.hpBar.group.position.y = 1.85; this.root.add(this.hpBar.group);
-                this.moraleBar = createHealthBar(0.95); this.moraleBar.group.position.y = 1.72; this.moraleBar.group.scale.y = 0.7; this.root.add(this.moraleBar.group);
-
-                this.hitbox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 0.9), new THREE.MeshBasicMaterial({ visible: false }));
+                this.hitbox = new THREE.Mesh(SOLDIER_HITBOX, HIDDEN);
                 this.hitbox.position.y = 0.9; this.hitbox.userData.unit = this;
                 this.root.add(this.hitbox); unitHitboxes.push(this.hitbox);
 
@@ -2194,27 +2251,34 @@
             }
 
             buildBody() {
-                const parts = SOLDIER_PARTS[this.team];
-                const mesh = (geometry, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, soldierMat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-                this.bodyRig = new THREE.Group(); this.root.add(this.bodyRig);
+                this.crowd = crowds[this.team]; this.slot = this.crowd.take(); this.bones = []; this.settled = 0;
+                const bone = (key, copy, parent, x = 0, y = 0, z = 0) => { const o = new THREE.Object3D(); o.position.set(x, y, z); parent.add(o); this.bones.push([key, copy, o]); return o; };
+                this.frame = new THREE.Object3D(); // stands where the root stands, but outside the scene
+                this.bodyRig = new THREE.Group(); this.frame.add(this.bodyRig);
                 this.hips = new THREE.Group(); this.bodyRig.add(this.hips);
-                this.torso = mesh(parts.torso, this.hips);
-                this.head = mesh(parts.head, this.torso, 0, 0.58, 0.01);
-                this.armL = [mesh(parts.upperArm, this.torso), mesh(parts.foreArm, this.torso)];
-                this.armR = [mesh(parts.upperArm, this.torso), mesh(parts.foreArm, this.torso)];
-                this.legL = mesh(parts.thigh, this.hips, 0.105, 0.0, 0); this.shinL = mesh(parts.shin, this.legL, 0, -0.30, 0);
-                this.legR = mesh(parts.thigh, this.hips, -0.105, 0.0, 0); this.shinR = mesh(parts.shin, this.legR, 0, -0.30, 0);
+                this.torso = bone('torso', 0, this.hips);
+                this.head = bone('head', 0, this.torso, 0, 0.58, 0.01);
+                this.armL = [bone('upperArm', 0, this.torso), bone('foreArm', 0, this.torso)];
+                this.armR = [bone('upperArm', 1, this.torso), bone('foreArm', 1, this.torso)];
+                this.legL = bone('thigh', 0, this.hips, 0.105, 0.0, 0); this.shinL = bone('shin', 0, this.legL, 0, -0.30, 0);
+                this.legR = bone('thigh', 1, this.hips, -0.105, 0.0, 0); this.shinR = bone('shin', 1, this.legR, 0, -0.30, 0);
 
                 // Articulated Rifle + Gleaming Steel Bayonet
-                this.rifleGroup = new THREE.Group(); mesh(parts.rifle, this.rifleGroup);
-                this.bayonetBlade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.04, 0.48), bayonetSteelMat);
-                this.bayonetBlade.position.set(0, 0.01, 1.06); this.bayonetBlade.visible = false;
-                this.rifleGroup.add(this.bayonetBlade);
+                this.rifleGroup = new THREE.Group(); bone('rifle', 0, this.rifleGroup);
+                this.bayonetBlade = bone('bayonet', 0, this.rifleGroup, 0, 0.01, 1.06); this.bayonetBlade.visible = false;
                 this.bodyRig.add(this.rifleGroup);
 
                 this.poseName = 'stand'; this.poseNow = POSES.stand.slice(); this.gait = 0; this.tremble = 0;
                 this.stridePhase = Math.random() * 6.28; this.idlePhase = Math.random() * 6.28;
                 this.fall = null;
+            }
+
+            // Copies the bones into the crowd. A man who has lain still for a while keeps the place he has.
+            drawBody() {
+                if (this.settled > 1.5) return;
+                this.frame.position.copy(this.root.position); this.frame.rotation.y = this.root.rotation.y; this.frame.updateMatrixWorld(true);
+                for (const [key, copy, o] of this.bones) this.crowd.place(this.slot, key, copy, this.root.visible && o.visible ? o.matrixWorld : GONE);
+                if (!this.root.visible) this.settled = 9;
             }
 
             // Two-bone arm: shoulder, elbow bent down and outwards, hand on the target (all in torso space)
@@ -2277,8 +2341,7 @@
                 this.hp = Math.min(this.maxHp, this.hp + hpBonus);
                 this.rankSprite.material = this.rankLevel === 2 ? sgtBadgeMat : cplBadgeMat;
                 this.rankSprite.visible = true;
-                this.auraRing.visible = true;
-                this.auraRing.material.color.setHex(this.rankLevel === 2 ? 0xfbbf24 : 0x38bdf8);
+                this.auraColor = this.rankLevel === 2 ? 0xfbbf24 : 0x38bdf8;
                 this.cheer(35); this.rallyCD = Math.min(this.rallyCD, 1);
                 for (const u of squadOf(this.team)) if (u !== this && u.alive && u.root.position.distanceTo(this.root.position) < 9) u.cheer(8);
                 sfx.playPromotionChime();
@@ -2318,8 +2381,7 @@
                 this.alive = false; this.selected = false; this.panic = null; this.tremble = 0;
                 this.stopBayonetCharge();
                 state.selectedUnits.delete(this);
-                this.selRing.visible = false; this.auraRing.visible = false; this.moraleSprite.visible = false;
-                this.rankSprite.visible = false; this.hpBar.group.visible = false; this.moraleBar.group.visible = false;
+                this.moraleSprite.visible = this.rankSprite.visible = false;
                 onSquadLoss(this, this.fled ? 6 : 9);
                 updateHUD();
                 checkBattleOutcome();
@@ -2489,13 +2551,11 @@
 
             updateBars() {
                 const shaken = this.morale < MORALE_SHAKEN, showHp = this.selected || this.hp < this.maxHp, showMorale = this.selected || shaken || !!this.panic;
-                const set = (bar, show, ratio, hex) => {
-                    bar.group.visible = show; if (!show) return;
-                    bar.group.lookAt(camera.position); ratio = Math.max(0.01, ratio);
-                    bar.fill.scale.x = ratio; bar.fill.position.x = -(1 - ratio) * (bar.maxW / 2); bar.fill.material.color.setHex(hex);
-                };
-                set(this.hpBar, showHp, this.hp / this.maxHp, this.team === 'friendly' ? (this.hp / this.maxHp > 0.4 ? 0x34d399 : 0xfbbf24) : 0xfb7185);
-                set(this.moraleBar, showMorale, this.morale / 100, this.panic ? 0xef4444 : shaken ? 0xf59e0b : 0x60a5fa);
+                const at = this.root.position;
+                if (this.selected) ringField.add(at.x, at.y + 0.08, at.z, 1, 1, 1, this.team === 'friendly' ? 0x34d399 : 0xfb7185);
+                if (this.auraColor) { const s = 1.34 + Math.sin(state.time * 3.5) * 0.08; ringField.add(at.x, at.y + 0.06, at.z, s, 1, s, this.auraColor); }
+                if (showHp) drawBar(at, 1.85, 1, this.hp / this.maxHp, this.team === 'friendly' ? (this.hp / this.maxHp > 0.4 ? 0x34d399 : 0xfbbf24) : 0xfb7185);
+                if (showMorale) drawBar(at, 1.72, 0.7, this.morale / 100, this.panic ? 0xef4444 : shaken ? 0xf59e0b : 0x60a5fa);
                 this.moraleSprite.visible = shaken || !!this.panic;
                 if (this.moraleSprite.visible) {
                     this.moraleSprite.material = moraleBadgeMats[this.panic || 'shaken'];
@@ -2528,6 +2588,7 @@
             update(dt) {
                 if (!this.alive) {
                     if (this.fled || !this.fall) return;
+                    if (this.deathProgress === 1) this.settled += dt;
                     if (this.deathProgress < 1) {
                         this.deathProgress = Math.min(1, this.deathProgress + dt * 2.1);
                         const t = this.deathProgress * this.deathProgress * (1 + 0.12 * Math.sin(this.deathProgress * Math.PI));
@@ -2541,8 +2602,6 @@
                 }
                 if (this.surrendered) { this.updateBars(); this.applyPose(dt, 'surrender'); return; }
 
-                this.selRing.visible = this.selected;
-                if (this.auraRing.visible) this.auraRing.scale.setScalar(1 + Math.sin(state.time * 3.5) * 0.06);
                 this.updateBars();
 
                 // Bayonet timer
@@ -2635,16 +2694,16 @@
         // 9. SPAWN SKIRMISH, PROMOTION LIMITS & BAYONET CHARGE
         // =========================================================================
         function clearUnits() {
-            for (const u of units) { // free what the last battle put on the graphics card (shared parts are simply uploaded again)
-                scene.remove(u.root); u.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+            for (const u of units) { // free what the last battle put on the graphics card (the soldiers' parts are shared and stay)
+                scene.remove(u.root); if (u.type === 'tank') u.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
                 if (u.type === 'tank') { u.leftTreadTex.dispose(); u.rightTreadTex.dispose(); u.root.traverse((o) => { if (o.isMesh && o.material.map && o.material.userData.snowAmount) o.material.map.dispose(); }); }
             }
-            units.length = 0; unitHitboxes.length = 0; state.selectedUnits.clear();
+            units.length = 0; unitHitboxes.length = 0; state.selectedUnits.clear(); for (const crowd of Object.values(crowds)) crowd.reset();
             for (const marks of [scorches, stains, footprints, tracks]) marks.clear();
             smoke.items.length = glow.items.length = 0; wreckLight.intensity = 0; for (let i = fires.length - 1; i >= 0; i--) if (tankUnit && fires[i] === tankUnit.fire) fires.splice(i, 1);
             for (const b of barks) b.el.remove(); barks.length = 0;
             for (const g of grenades) scene.remove(g.mesh); grenades.length = 0;
-            for (const sh of shells) scene.remove(sh.mesh); shells.length = 0;
+            for (const sh of shells) scene.remove(sh.mesh); shells.length = tracers.length = 0;
         }
 
         function spawnSkirmish() {
@@ -2657,11 +2716,12 @@
             tankUnit = new MarkITank(getRoadCenterX(startZ), startZ);
             units.push(tankUnit);
 
-            const friendlyOffsets = [
-                [-6.5, 22], [-4.5, 21.5], [-8.5, 23], [-5.2, 24.5], [-3.2, 25],
-                [5.5, 22],  [7.5, 21.8],  [9.2, 23.2], [6.2, 24.8],  [4.0, 25.2]
+            const friendlyOffsets = [ // three sections of ten: left of the road, behind the tank, right
+                [-6.5, 21], [-4.5, 20.5], [-8.3, 22], [-5.2, 24.5], [-3.2, 25], [5.5, 21], [7.3, 20.8], [3.4, 23.4], [6.2, 24.4], [4.0, 25.4],
+                [-10.4, 20.4], [-12.2, 19.6], [-14, 20.6], [-11.2, 22.6], [-13, 23.4], [-15, 22.6], [-10, 24.6], [-12, 25.2], [-14.2, 25], [-16, 20],
+                [9.6, 20.2], [11.4, 19.6], [13.2, 20.4], [10.4, 22.4], [12.2, 22.8], [14.2, 22.4], [9, 24.6], [11, 25], [13.2, 24.8], [15.4, 20.4]
             ];
-            friendlyOffsets.forEach(([ox, oz], idx) => units.push(new InfantrySoldier(`allied_${idx}`, 'friendly', ALLIED_NAMES[idx], ox, oz, SQUAD_EXPERIENCE[idx])));
+            friendlyOffsets.forEach(([ox, oz], idx) => units.push(new InfantrySoldier(`allied_${idx}`, 'friendly', ALLIED_NAMES[idx], ox, oz, SQUAD_EXPERIENCE[idx % 10])));
 
             const enemyPositions = [
                 [-2.6, -22.4], [-1.0, -22.4], [-4.2, -25.2], [3.0, -22.7], [4.6, -22.7], // behind the sandbags, walls and crates
@@ -2810,8 +2870,8 @@
         function updateHUD() {
             const alliedAlive = units.filter(u => u.team === 'friendly' && u.type === 'infantry' && u.alive).length;
             const enemyAlive = units.filter(u => u.team === 'enemy' && u.alive).length;
-            hudFriendlyInf.textContent = `${alliedAlive} / 10`;
-            hudEnemyInf.textContent = `${enemyAlive} / 10`;
+            hudFriendlyInf.textContent = `${alliedAlive} / ${squadOf('friendly').length}`;
+            hudEnemyInf.textContent = `${enemyAlive} / ${squadOf('enemy').length}`;
 
             const { cpls, sgts } = getPromotionCounts();
             hudCplSlots.textContent = `${cpls} / ${MAX_CORPORALS}`;
@@ -2874,6 +2934,29 @@
             updateHUD();
         }
 
+        // Where each man of a group goes: a few men make a loose half circle, a bigger group advances in open ranks facing the way it walks
+        function formation(men, point) {
+            const keep = (x, z) => {
+                for (const c of CRATERS) if (c.burning) { const d = Math.hypot(x - c.x, z - c.z); if (d < 2.2) { x = c.x + (x - c.x || 0.1) / (d || 0.1) * 2.4; z = c.z + (z - c.z) / (d || 0.1) * 2.4; } }
+                x = THREE.MathUtils.clamp(x, -HALF_MAP + 4, HALF_MAP - 4); z = THREE.MathUtils.clamp(z, -HALF_MAP + 4, HALF_MAP - 4);
+                return new THREE.Vector3(x, getTerrainHeight(x, z), z);
+            };
+            const goals = new Map();
+            if (men.length <= 10) {
+                men.forEach((u, i) => { const angle = (i / Math.max(1, men.length - 1)) * Math.PI * 1.4 - Math.PI * 0.7, rad = 2.8 + (i % 2) * 1.8; goals.set(u, keep(point.x + Math.sin(angle) * rad, point.z + Math.cos(angle) * rad)); });
+                return goals;
+            }
+            const cx = men.reduce((s, u) => s + u.root.position.x, 0) / men.length, cz = men.reduce((s, u) => s + u.root.position.z, 0) / men.length;
+            let fx = point.x - cx, fz = point.z - cz; const len = Math.hypot(fx, fz); if (len < 5) { fx = 0; fz = -1; } else { fx /= len; fz /= len; }
+            const along = (u) => u.root.position.x * fx + u.root.position.z * fz, across = (u) => -u.root.position.x * fz + u.root.position.z * fx;
+            const width = Math.min(13, Math.ceil(men.length / 2)), order = [...men].sort((a, b) => along(b) - along(a));
+            for (let row = 0; row * width < order.length; row++) {
+                const rank = order.slice(row * width, (row + 1) * width).sort((a, b) => across(a) - across(b));
+                rank.forEach((u, i) => { const side = (i - (rank.length - 1) / 2) * 2.3 + (row % 2) * 1.1 + around(0.4), back = row * 3 + around(0.6); goals.set(u, keep(point.x - fz * side - fx * back, point.z + fx * side - fz * back)); });
+            }
+            return goals;
+        }
+
         function issueGroupOrder(point, focusEnemy = null) {
             const sel = Array.from(state.selectedUnits).filter(u => u.alive);
             if (sel.length === 0) return;
@@ -2881,7 +2964,8 @@
             wpRing.position.set(point.x, getTerrainHeight(point.x, point.z) + 0.14, point.z);
             wpRing.visible = true;
 
-            let infIdx = 0, refused = 0;
+            const goals = focusEnemy ? null : formation(sel.filter(u => u.type === 'infantry' && !u.panic), point);
+            let refused = 0;
             for (const u of sel) {
                 if (u.panic) { if (refused++ === 0) shoutFrom(u, SHOUTS.refuse, 'panic'); continue; } // a man in panic does not hear orders
                 u.focusTarget = focusEnemy;
@@ -2889,12 +2973,7 @@
                     u.targetPos = focusEnemy ? null : point.clone();
                     spawnBark(u.root.position, 'Tank ilerliyor!', 'friendly');
                 } else {
-                    const angle = (infIdx / Math.max(1, sel.length - 1)) * Math.PI * 1.4 - Math.PI * 0.7;
-                    const rad = 2.8 + (infIdx % 2) * 1.8;
-                    const fx = THREE.MathUtils.clamp(point.x + Math.sin(angle) * rad, -HALF_MAP + 4, HALF_MAP - 4);
-                    const fz = THREE.MathUtils.clamp(point.z + Math.cos(angle) * rad, -HALF_MAP + 4, HALF_MAP - 4);
-                    u.targetPos = focusEnemy ? null : new THREE.Vector3(fx, getTerrainHeight(fx, fz), fz);
-                    infIdx++;
+                    u.targetPos = focusEnemy ? null : goals.get(u);
                 }
             }
             if (tankUnit && tankUnit.selected && !focusEnemy) {
@@ -3098,7 +3177,9 @@
                 updateCamera();
             }
 
-            for (const u of units) u.update(dt);
+            barField.begin(); ringField.begin(); camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camBack.setFromMatrixColumn(camera.matrixWorld, 2);
+            for (const u of units) { u.update(dt); if (u.drawBody) u.drawBody(); }
+            barField.end(); ringField.end();
             state.grenadeGap -= dt; updateGrenades(dt); checkRout(dt);
             state.moraleHudTimer -= dt; if (state.moraleHudTimer <= 0) { state.moraleHudTimer = 0.3; updateMoraleHUD(); }
 
@@ -3108,12 +3189,7 @@
                 if (s.t >= 1) { scene.remove(s.mesh); spawnExplosion(s.target, s.attacker, SHELL.radius, SHELL.damage); shells.splice(i, 1); }
                 else { s.mesh.position.lerpVectors(s.start, s.target, s.t); s.mesh.position.y += Math.sin(s.t * Math.PI) * 1.4; }
             }
-            // Tracers
-            for (let i = tracers.length - 1; i >= 0; i--) {
-                const tr = tracers[i]; tr.life += dt;
-                if (tr.life >= tr.maxLife) { scene.remove(tr.line); tr.line.geometry.dispose(); tr.line.material.dispose(); tracers.splice(i, 1); }
-                else tr.line.material.opacity = 1 - tr.life / tr.maxLife;
-            }
+            updateTracers(dt);
             updateFires(dt); updateFlare(dt); updateFlashLights(dt);
             for (const field of [smoke, glow, glowStatic, mist]) field.update(dt);
             for (const m of mist.items) if (m.x > 58) { m.x = -58; m.z = (Math.random() - 0.5) * 104; }
