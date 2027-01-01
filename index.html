@@ -204,6 +204,7 @@
             <button id="btn-sel-all" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-semibold"><span class="key">[5] </span>HEPSİ</button>
             <button id="btn-charge" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[SPACE] </span>TAARRUZ</button>
             <button id="btn-cover" class="btn-mil rounded-lg px-2.5 py-1.5 text-sky-200 font-bold"><span class="key">[C] </span>SİPER AL</button>
+            <button id="btn-retreat" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold"><span class="key">[R] </span>GERİ ÇEKİL</button>
             <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-rose-50 font-bold"><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
             <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[G] </span><span id="bomb-count">BOMBA</span></button>
             <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled><span class="key">[P] </span>KOMUTAN SEÇ</button>
@@ -2307,6 +2308,7 @@
             blaze: ['Gelin lan, gelin!', 'Hepinizi gömeceğim!', 'Ateş! Ateş! Ateş!'],
             alone: ['Kimse yok mu?!', 'Tek kaldım lan!', 'Beni bırakmayın!'],
             loss: [['Yarımız gitti lan!', 'Yarımız yok!'], ['Birer birer gidiyoruz!', 'Böyle giderse biteriz!'], ['Bittik biz, bittik!', 'Kimse kalmadı!']],
+            orderRetreat: ['Geri çekilin! Sipere dönün!', 'Geri, geri, geri!', 'Arkana bakma, koş!'],
             orderCover: ['Siper al!', 'Herkes siper alsın!', 'Yatın, siper!'],
             orderMove: ['Manga, beni takip et!', 'İleri, aralıklı gidin!', 'Haydi, yürüyün!'], orderFire: ['Şuna ateş edin!', 'Hedef karşıda, ateş!'],
             takeCommand: ['Komuta bende, beni dinleyin!', 'Artık ben varım, toplanın!'],
@@ -2540,6 +2542,7 @@
                 scene.add(this.root);
                 this.buildBody();
 
+                this.fallingBack = false; // running back to his own trench on the player's order
                 this.post = null; this.orderLag = 0; // his place in the last order, and how long before he moves
                 this.squad = null;  // one of the three squads, for the attackers
                 this.auraColor = 0; // ring of a squad leader
@@ -2674,7 +2677,7 @@
                 if (!this.alive) return false;
                 this.cheer(16); // the whistle carries everyone a little
                 if (this.panic) { if (Math.random() < 0.5) shoutFrom(this, SHOUTS.refuse, 'panic'); return false; }
-                this.bayonetActive = true; this.drill = this.bombOrder = null; this.hunt = false; this.release();
+                this.bayonetActive = true; this.drill = this.bombOrder = null; this.hunt = this.fallingBack = false; this.release();
                 this.bayonetTimer = 9.0; this.post = null;
                 this.bayonetBlade.visible = true;
                 this.targetPos = null;
@@ -2739,6 +2742,7 @@
                 if (this.alone) add('Tek başına', -26); else add('Birliğiyle birlikte', Math.min(4, friends) * 4);
                 if (this.cover) add(this.cover.label, this.cover.bonus);
                 if (this.nearLeader) add('Komutanı yanında', 10);
+                this.resting = this.team === 'friendly' && !!this.cover && this.root.position.z > 24; if (this.resting) add('Kendi siperinde, nefes alıyor', 14);
                 const stage = lossStage(lossShare(this.team)); if (stage) add(`Kayıp %${Math.round(lossShare(this.team) * 100)}`, LOSS_STAGES[stage - 1].pressure);
                 add('Yaralı', -(1 - this.hp / this.maxHp) * 18);
                 if (tankUnit) {
@@ -2758,7 +2762,7 @@
                 this.thinkTimer -= dt; this.aloneShoutCD -= dt;
                 if (this.thinkTimer <= 0) { this.thinkTimer = 0.4; this.think(); }
                 const exp = EXPERIENCE[this.experience], diff = this.moraleTarget - this.morale;
-                this.morale += diff > 0 ? Math.min(diff, 2.6 * exp.recover * (this.nearLeader ? 1.5 : 1) * dt) : Math.max(diff, -3 * exp.nerve * (this.alone ? 2 : 1) * dt);
+                this.morale += diff > 0 ? Math.min(diff, 2.6 * exp.recover * (this.nearLeader ? 1.5 : 1) * (this.resting ? 2 : 1) * dt) : Math.max(diff, -3 * exp.nerve * (this.alone ? 2 : 1) * dt);
 
                 if (!this.panic && this.morale < MORALE_BREAK) this.startPanic();
                 else if (this.panic) {
@@ -2774,7 +2778,7 @@
                 const weights = kinds.map((k) => PANIC[k].weights[this.experience] * (k === 'flee' ? 1 + stage * 0.5 + (this.alone ? 0.6 : 0) : k === 'cower' && this.cover ? 1.5 : 1));
                 let roll = Math.random() * weights.reduce((a, b) => a + b, 0), kind = 'cower';
                 for (let i = 0; i < kinds.length; i++) { roll -= weights[i]; if (roll <= 0) { kind = kinds[i]; break; } }
-                this.panic = kind; this.panicTime = 0; this.panicGoal = null; this.stopBayonetCharge(); this.targetPos = null; this.focusTarget = null; this.drill = this.bombOrder = null; this.atGun = false; if (kind === 'flee') this.release();
+                this.panic = kind; this.panicTime = 0; this.panicGoal = null; this.fallingBack = false; this.stopBayonetCharge(); this.targetPos = null; this.focusTarget = null; this.drill = this.bombOrder = null; this.atGun = false; if (kind === 'flee') this.release();
                 if (kind === 'cower' && !this.cover) this.panicGoal = findCoverSpot(this, 9);
                 if (kind === 'flee') this.panicGoal = this.fleeGoal();
                 shoutFrom(this, SHOUTS[kind], 'panic');
@@ -2862,7 +2866,7 @@
             goTo(spot) { this.release(); if (spot.level !== undefined) { this.claim = spot; spot.user = this; } this.targetPos = Object.assign(new THREE.Vector3(spot.x, 0, spot.z), { spot }); }
             moveIn(spot) { this.release(); this.claim = this.atPost = spot; spot.user = this; this.indoors = true; this.level = spot.level; this.root.position.set(spot.x, this.groundY(), spot.z); this.root.rotation.y = spot.yaw; }
             takeOrderForBomb(order) { this.release(); this.drill = null; this.bombOrder = order; this.path = null; }
-            takeOrder() { this.release(); this.hunt = false; this.bombOrder = null; this.drill = null; this.drillGrace = Math.max(this.drillGrace, 1.4); this.path = null; }
+            takeOrder() { this.release(); this.hunt = this.fallingBack = false; this.bombOrder = null; this.drill = null; this.drillGrace = Math.max(this.drillGrace, 1.4); this.path = null; }
 
             floorOf(u) { return u.indoors ? (u.level ? 1 : 0) : null; }
             reaches(u, dist) { return !!this.indoors === !!u.indoors && Math.abs(this.root.position.y - u.root.position.y) < 1.4 && this.root.position.distanceTo(u.root.position) <= dist; }
@@ -2883,7 +2887,7 @@
                 if (this.suppression > 0.28) this.react();
             }
             react() {
-                if (this.drill || this.drillGrace > 0 || this.bayonetActive || (this.bombOrder && this.bombOrder.wind !== undefined) || this.panic || this.indoors || (this.cover && !this.targetPos)) return;
+                if (this.drill || this.fallingBack || this.drillGrace > 0 || this.bayonetActive || (this.bombOrder && this.bombOrder.wind !== undefined) || this.panic || this.indoors || (this.cover && !this.targetPos)) return;
                 const p = this.root.position, tank = tankUnit && tankUnit.alive && tankUnit.hasShelter() ? p.distanceTo(tankUnit.root.position) : Infinity, spot = findCoverSpot(this, 7);
                 const odds = [['prone', 0.5], ['cover', spot ? 0.45 + this.experience * 0.15 : 0], ['tank', tank < 15 ? (tank < 9 ? 0.75 : 0.4) + this.experience * 0.12 : 0]];
                 let roll = Math.random() * odds.reduce((n, o) => n + o[1], 0), kind = 'prone'; for (const [k, v] of odds) { roll -= v; if (roll <= 0) { kind = k; break; } }
@@ -3089,13 +3093,13 @@
                     if (this.team === 'friendly' && heavyGun.firing(1.3) && !heavyGun.behindSteel(this) && this.root.position.z > GUN_NEST.z) this.underFire(dt * 0.85); }
                 else if (drill && drill.kind === 'tank') { const slot = tankUnit.shelterSlot(this); if (slot) { goal = slot; const d = Math.hypot(slot.x - this.root.position.x, slot.z - this.root.position.z); speed = d > 2 ? 4.5 : Math.max(1.3, tankUnit.speed + 0.5); stop = 0.3; walk = d > 2.5 ? 'run' : 'sneak'; stride = d > 2.5 ? 0.65 : 0.42; } else this.drill = null; }
                 else if (drill && drill.kind === 'cover') { goal = drill.spot; speed = 5; }
-                else if (order) { goal = order; level = order.spot && order.spot.level !== undefined ? order.spot.level : null; if (drill) speed = 0.95; }
+                else if (order) { if (this.fallingBack) speed = 5.3; goal = order; level = order.spot && order.spot.level !== undefined ? order.spot.level : null; if (drill) speed = 0.95; }
                 else if (focus && (!seesFocus || this.root.position.distanceTo(focus.root.position) > 19)) { towards(focus, 1.4); if (drill) speed = 0.95; }
                 else if (this.hunt && this.nearestEnemy && (!target || nearestDist > 9)) { towards(this.nearestEnemy, 1.4); speed = drill ? 0.95 : 4.4; }
                 const moving = goal ? this.navTo(goal, level, speed, stop, dt) : false, prone = this.isProne();
                 if (goal && !moving) {
                     if (drill && drill.kind === 'cover') drill.there = true;
-                    else if (goal === order) { if (order.spot && order.spot.level !== undefined) this.atPost = order.spot; this.targetPos = null; }
+                    else if (goal === order) { this.fallingBack = false; if (order.spot && order.spot.level !== undefined) this.atPost = order.spot; this.targetPos = null; }
                 }
                 this.keepClearOfTank(dt);
                 if (this.atPost && !target) { let t = this.atPost.yaw - this.root.rotation.y; while (t > Math.PI) t -= Math.PI * 2; while (t < -Math.PI) t += Math.PI * 2; this.root.rotation.y += t * Math.min(1, dt * 6); }
@@ -3103,6 +3107,7 @@
                 // State Label for Dossier
                 if (this.bayonetActive) this.stateLabel = (target && nearestDist < 2.2) ? 'Göğüs göğüse!' : 'Süngü hücumu!';
                 else if (drill) this.stateLabel = drill.kind === 'prone' ? (moving ? 'Sürünerek ilerliyor' : target ? 'Yere yattı, ateş ediyor' : 'Yerde yatıyor') : drill.kind === 'cover' ? (drill.there ? 'Siper aldı, ateş ediyor' : 'Sipere koşuyor') : 'Tankın arkasında ilerliyor';
+                else if (this.fallingBack) this.stateLabel = 'Geri çekiliyor';
                 else if (moving) this.stateLabel = order && order.spot && order.spot.level !== undefined ? 'Eve giriyor' : 'İlerliyor';
                 else if (target) this.stateLabel = this.morale < MORALE_SHAKEN ? 'Sarsıldı, zor ateş ediyor' : this.atPost ? 'Pencereden ateş ediyor' : 'Ateş ediyor';
                 else this.stateLabel = this.cover ? this.cover.label : 'Bekliyor';
@@ -3141,7 +3146,7 @@
 
                 if (this.team === 'enemy' && tankUnit && tankUnit.alive && this.throwCD <= 0 && state.grenadeGap <= 0 && this.experience > 0 && (!this.indoors || this.atPost && sees(this, tankUnit)) && !this.role && this.root.position.distanceTo(tankUnit.root.position) < GRENADE_RANGE) { this.faceTarget(tankUnit, 1); this.throwGrenades(tankUnit); return; }
 
-                if (target && !this.bayonetActive && this.throwTimer <= 0 && this.gestureTimer <= 0 && !(this.drill && this.drill.kind === 'tank' && moving && this.experience === 0) && (!this.indoors || this.atPost || target.indoors)) {
+                if (target && !this.bayonetActive && !this.fallingBack && this.throwTimer <= 0 && this.gestureTimer <= 0 && !(this.drill && this.drill.kind === 'tank' && moving && this.experience === 0) && (!this.indoors || this.atPost || target.indoors)) {
                     const d = this.root.position.distanceTo(target.root.position);
                     if (d <= RIFLE_RANGE + (this.level === 1 ? 4 : 0)) {
                         if (!moving) this.faceTarget(target, dt);
@@ -3584,6 +3589,7 @@
             if (!men.length) return ['Kimse kalmadı', true];
             if (!squad.leader) return ['Komutansız!', true];
             if (afraid > men.length * 0.3) return [`${afraid} asker panikte`, true];
+            if (n((u) => u.fallingBack || u.panic === 'flee') >= half) return ['Geri çekiliyor', false];
             if (n((u) => u.bayonetActive) >= half) return ['Süngü hücumunda', false];
             if (n((u) => u.drill && !u.drill.ordered) >= half) return ['Ateş altında', true];
             if (n((u) => u.targetPos) >= half) return ['İlerliyor', false];
@@ -3677,6 +3683,22 @@
             }
             for (const s of new Set(men.map((u) => u.squad))) lead(s, SHOUTS.orderCover);
             wpRing.visible = false; showToast('Siper al! Siper bulamayan yere yatıyor.', 2200);
+        }
+
+        // [R]: the picked squads run back to their own trench and catch their breath there. Even men in panic do this one, except those who cannot move at all.
+        function orderRetreat() {
+            sfx.init(); const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive), withTank = tankUnit && tankUnit.alive && tankUnit.selected;
+            if (!men.length && !withTank) { showToast('Önce bir manga seç.', 2000); return; }
+            const home = coverSpots.filter((s) => s.z > 24 && s.kind === COVER_KIND.trench), taken = new Set();
+            for (const s of new Set(men.map((u) => u.squad))) { lead(s, SHOUTS.orderRetreat); if (s.leader) sfx.playTrenchWhistle(s.leader.root.position); }
+            for (const u of men) {
+                const p = u.root.position; let spot = null, best = Infinity; for (const s of home) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < best && !taken.has(s)) { best = d; spot = s; } } if (!spot) continue;
+                taken.add(spot); u.post = new THREE.Vector3(spot.x, 0, spot.z);
+                if (u.panic) { if (u.panic !== 'freeze') { u.panic = 'flee'; u.panicTime = 0; u.panicGoal = u.post.clone(); u.release(); u.cheer(6); } continue; }
+                u.stopBayonetCharge(); u.takeOrder(); hearOrder(u); u.focusTarget = null; u.targetPos = u.post.clone(); u.fallingBack = true;
+            }
+            if (withTank) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(getRoadCenterX(19), 0, 19); }
+            wpRing.visible = false; showToast(men.length ? 'Geri çekil! Siperde toparlanıyorlar.' : 'Tank geri çekiliyor.', 2400);
         }
 
         // First press: everyone advances on the strongpoint. Once the line is close, the next press sends them in: trenches, nest and house, room by room.
@@ -3861,6 +3883,7 @@
             if (e.code === 'KeyP') appointLeader();
             if (e.code === 'KeyB') triggerBayonetCharge();
             if (e.code === 'KeyC') orderCover();
+            if (e.code === 'KeyR') orderRetreat();
             if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
             if (e.code === 'Escape') setBombAim(false);
             if (e.code === 'Space') { e.preventDefault(); triggerGeneralAssault(); }
@@ -3872,7 +3895,7 @@
         document.getElementById('btn-sel-all').addEventListener('click', () => selectByFilter('all'));
         document.getElementById('btn-charge').addEventListener('click', triggerGeneralAssault);
         btnBayonet.addEventListener('click', triggerBayonetCharge);
-        document.getElementById('btn-cover').addEventListener('click', orderCover);
+        document.getElementById('btn-cover').addEventListener('click', orderCover); document.getElementById('btn-retreat').addEventListener('click', orderRetreat);
         btnBomb.addEventListener('click', () => setBombAim(!state.aimingBomb));
         btnPromote.addEventListener('click', appointLeader);
         document.getElementById('btn-restart').addEventListener('click', spawnSkirmish);

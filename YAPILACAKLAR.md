@@ -13,7 +13,7 @@ Branch: `feat/mangalar` · Oyun tek dosya: `index.html`
 | 2 | **Manga seçme:** askere tıklayınca bütün mangası seçilir. `1` `2` `3` mangalar, `4` tank, `5` hepsi. Altta her manganın kartı: komutanı, kaç kişi kaldığı, morali, ne yaptığı. | ✅ **DONE** |
 | 3 | **Yürü:** emir mangaya verilir. Mangalar yan yana gider, askerler vardıkları yerde siperi kendi bulur. Panikten çıkan asker mangasının peşinden koşar. | ✅ **DONE** |
 | 4 | **Siper al (`C`):** herkes en yakın sipere girer, siper bulamayan yere yatar ve oradan ateş eder. | ✅ **DONE** |
-| 5 | **Geri çekil (`R`):** manga kendi siperine koşar, orada toparlanır. Korkanlar da bu emri dinler. | bekliyor |
+| 5 | **Geri çekil (`R`):** manga kendi siperine koşar, orada toparlanır. Korkanlar da bu emri dinler. | ✅ **DONE** |
 | 6 | **Komutan vurulursa:** manga sarsılır, emirleri geç uygular. `P` ile yerine birini seçersin, seçmezsen bir süre sonra en kıdemli asker komutayı alır. | bekliyor |
 | 7 | **Telefon:** dokun = seç ya da yürü, parmakla kaydır = harita, iki parmak = yakınlaştır ve döndür, askere basılı tut = kartı. Küçük ekrana sığan düğmeler. | bekliyor |
 | 8 | **Asker kartı, kimlik:** adı soyadı, rütbesi, birliği ve mangası, yaşı, nereli olduğu, sivildeki işi, en yakın arkadaşı. | bekliyor |
