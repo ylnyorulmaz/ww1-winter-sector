@@ -549,7 +549,8 @@
             'Herbert Lloyd', 'Walter Price', 'Leonard Foster', 'Stanley Morgan', 'Reginald Barker',
             'Cecil Ward', 'Norman Hughes', 'Ralph Jenkins', 'Archie Bell', 'Wilfred Carter',
             'Bertie Simmons', 'Frank Gibson', 'Hugh Collins', 'Cyril Watts', 'Robert Fletcher',
-            'Oliver Hart', 'Samuel Briggs', 'Ned Palmer', 'Victor Shaw', 'Maurice Quinn', 'Lionel Drake'
+            'Oliver Hart', 'Samuel Briggs', 'Ned Palmer', 'Victor Shaw', 'Maurice Quinn', 'Lionel Drake',
+            'Arthur Cole', 'Henry Nash', 'Philip Dunn', 'Walter Ames'
         ];
         const ENEMY_NAMES = [
             'Hans Weber', 'Otto Meyer', 'Fritz Wagner', 'Karl Becker', 'Heinrich Schulz',
@@ -568,7 +569,8 @@
             [35, 'Stepney', 'eski denizci'], [19, 'Shoreditch', 'ayakkabı boyacısı'], [21, 'Shoreditch', 'mobilyacı'], [19, 'Southwark', 'bahçıvan yamağı'], [27, 'Southwark', 'bira fabrikası işçisi'],
             [30, 'Battersea', 'demiryolu makasçısı'], [20, 'Fulham', 'postacı'], [24, 'Fulham', 'bakkal'], [19, 'Deptford', 'tornacı çırağı'], [23, 'Deptford', 'kazancı'],
             [36, 'Battersea', 'boksör'], [19, 'Peckham', 'kitapçı çırağı'], [25, 'Peckham', 'duvarcı'], [20, 'Whitechapel', 'berber çırağı'], [22, 'Whitechapel', 'kemancı'],
-            [28, 'Islington', 'fırıncı'], [21, 'Camden', 'kasap'], [23, 'Hackney', 'arabacı'], [19, 'Poplar', 'liman işçisi'], [26, 'Stepney', 'marangoz'], [32, 'Lambeth', 'postacı']
+            [28, 'Islington', 'fırıncı'], [21, 'Camden', 'kasap'], [23, 'Hackney', 'arabacı'], [19, 'Poplar', 'liman işçisi'], [26, 'Stepney', 'marangoz'], [32, 'Lambeth', 'postacı'],
+            [27, 'Hackney', 'tornacı'], [20, 'Bethnal Green', 'çırak'], [24, 'Poplar', 'dok işçisi'], [33, 'Camden', 'arabacı']
         ];
         const ENEMY_LIVES = [
             [34, 'Karlsruhe', 'ormancı'], [19, 'Freiburg', 'saatçi çırağı'], [23, 'Freiburg', 'dülger'], [20, 'Mannheim', 'fabrika işçisi'], [25, 'Mannheim', 'vinççi'],
@@ -3170,8 +3172,8 @@
                 if (this.leap > 0 && this.targetPos) return;
                 if (this.leap > 0) return;
                 if (this.suppression > 0.7 || (close < 14 && Math.random() < 0.28)) { this.leap = 1.2 + Math.random(); this.targetPos = null; this.startDrill('prone', null, this.leap); return; }
-                const goalZ = house > 12 ? Math.min(this.root.position.z + 8, HOUSE.z - 6) : HOUSE.z + 0.4, goalX = THREE.MathUtils.lerp(this.root.position.x, HOUSE.x, 0.45);
-                this.targetPos = standable(goalX, goalZ); this.leap = 2.4 + Math.random(); this.drill = null;
+                const goalZ = house > 12 ? Math.min(this.root.position.z + 6, HOUSE.z - 6) : HOUSE.z + 0.4, goalX = THREE.MathUtils.lerp(this.root.position.x, HOUSE.x, 0.4);
+                this.targetPos = standable(goalX, goalZ); this.leap = 3.1 + Math.random(); this.drill = null;
             }
 
             // Nobody gets run over or stands inside the hull: men in its way are pushed aside
@@ -3208,7 +3210,7 @@
                 spawnTracer(muzzle, dest, this.team === 'friendly' ? 0xfef08a : 0xfda4af);
                 spawnMuzzleFlash(muzzle, 0.85); this.boltTimer = 0.75;
                 if (this.isProne()) this.fireCD *= 1.3; else if (this.drill && this.drill.kind === 'tank') this.fireCD *= 1.5;
-                const hitChance = (this.team === 'friendly' ? RIFLE_HIT.friendly + this.rankLevel * 0.12 : RIFLE_HIT.enemy) * exp.aim * (this.root.position.distanceTo(target.root.position) < 8 ? 1.45 : 1) * (wild ? 0.25 : shaken ? 0.65 : 1) * (target.exposure ? target.exposure(this) : 1) * (this.attacker ? 0.58 : 1);
+                const hitChance = (this.team === 'friendly' ? RIFLE_HIT.friendly + this.rankLevel * 0.12 : RIFLE_HIT.enemy) * exp.aim * (this.root.position.distanceTo(target.root.position) < 8 ? 1.45 : 1) * (wild ? 0.25 : shaken ? 0.65 : 1) * (target.exposure ? target.exposure(this) : 1) * (this.attacker ? 1 : 1);
                 if (Math.random() < hitChance) target.takeDamage(RIFLE_DAMAGE + this.rankLevel * 6 + Math.random() * 8, this);
                 else { if (target.scare) target.scare(1.5); spawnImpact(dest.x + around(0.6), dest.z + around(0.6)); } // it cracked past their ear
             }
@@ -3611,7 +3613,7 @@
         function spawnSkirmish() {
             clearUnits();
             state.time = 0; state.battleEnded = false; state.endWhy = null; state.stats.shellsFired = 0; state.stats.rallies = 0; state.bayonetCooldown = 0;
-            state.houseOurs = false; state.wave = 0; state.waveDue = 0; state.reservesIn = false; state.farmLost = 0; state.turnedAt = 0;
+            state.houseOurs = false; state.wave = 0; state.waveDue = 0; state.reservesIn = false; state.farmLost = 0; state.turnedAt = 0; state.lull = 0;
             state.lossStage = { friendly: 0, enemy: 0 }; state.routTimer = { friendly: 0, enemy: 0 };
             outcomeModal.classList.add('hidden'); outcomeModal.classList.remove('flex'); clearWorks();
 
@@ -3880,14 +3882,14 @@
         function bringReserves() {
             if (state.reservesIn) return; state.reservesIn = true;
             const born = [];
-            for (let i = 0; i < 6; i++) {
+            for (let i = 0; i < 10; i++) {
                 const squad = squads.slice().sort((a, b) => a.men.filter((u) => u.alive).length - b.men.filter((u) => u.alive).length)[0];
-                const x = -8 + i * 3.1, z = 29.5 + (i % 2) * 1.4, u = new InfantrySoldier(`reserve_${i}`, 'friendly', ALLIED_NAMES[30 + i], x, z, i === 0 ? 2 : i < 3 ? 1 : 0);
+                const x = -12 + i * 2.6, z = 29.5 + (i % 2) * 1.4, u = new InfantrySoldier(`reserve_${i}`, 'friendly', ALLIED_NAMES[30 + i], x, z, i === 0 ? 2 : i < 4 ? 1 : 0);
                 [u.age, u.home, u.trade] = ALLIED_LIVES[30 + i]; u.squad = squad; squad.men.push(u); units.push(u); born.push(u);
                 u.targetPos = new THREE.Vector3(x * 0.4, 0, -18 - (i % 3));
             }
             born.forEach((u, i) => { u.friend = born[i ^ 1]; });
-            showToast('Geriden altı kişilik takviye geldi. Mangalara dağıldılar, eve doğru yürüyorlar.', 4200);
+            showToast('Geriden on kişilik takviye geldi. Mangalara dağıldılar, eve doğru yürüyorlar.', 4200);
         }
         function beginTurn() {
             if (state.phase !== 'assault' || state.battleEnded || state.houseOurs) return;
@@ -3896,37 +3898,40 @@
             if (heavyGun && heavyGun.ready) heavyGun.wreck('Makineli yuvası sustu');
             enterPhase('turn', 60); state.turnedAt = state.time; state.supply += SUPPLY.turn; bringReserves(); openBuilding(true);
             state.camTarget.set(HOUSE.x, 0, HOUSE.z - 4); updateCamera();
-            let slot = 0; for (const u of squadOf('friendly')) if (u.alive && !u.surrendered) { const s = HOUSE.windows.filter((w) => w.nz < -0.2)[slot]; if (s && !s.user) { u.goTo(s); slot++; } else u.targetPos = standable(HOUSE.x + ((slot++ % 7) - 3) * 1.6, HOUSE.z - 6.5); }
             const lead = squads.map((s) => s.leader).find(Boolean); if (lead) shoutFrom(lead, ['Ev bizim! Kuzeye dönün, kazın!', 'Çiftlik alındı, mevziyi çevirin!'], 'gold', true);
             showToast('Çiftlik alındı. Takviye ve ikmal geldi. Bir dakikan var: mevziyi kuzeye çevir.', 7000);
         }
-        const WAVES = [5, 5, 6];
+        const WAVES = [7, 8, 8];
         function spawnWave() {
             const n = WAVES[state.wave]; if (!n) return;
             for (let i = 0; i < n; i++) {
                 const idx = 13 + WAVES.slice(0, state.wave).reduce((n, v) => n + v, 0) + i, x = -14 + i * 4.6 + (state.wave % 2) * 1.2, z = -50 - (i % 3) * 1.3;
-                const u = new InfantrySoldier(`wave_${state.wave}_${i}`, 'enemy', ENEMY_NAMES[idx], x, z, i === 0 ? 2 : i < 4 ? 1 : 0);
+                const u = new InfantrySoldier(`wave_${state.wave}_${i}`, 'enemy', ENEMY_NAMES[idx], x, z + 8, i === 0 ? 2 : i < 4 ? 1 : 0);
                 [u.age, u.home, u.trade] = ENEMY_LIVES[idx]; u.attacker = true; u.bombs = i % 3 === 0 ? 1 : 0; u.leap = 0; u.friend = null;
                 u.targetPos = new THREE.Vector3(x * 0.35, 0, -36); units.push(u);
             }
-            state.wave++; state.waveDue = 16; state.phaseLeft = 0;
+            state.wave++; state.waveDue = 34; state.waveAt = state.time; state.phaseLeft = 0;
             showToast(`${state.wave}. dalga kuzeyden geliyor.`, 3200);
         }
         function startCounter() {
             if (state.phase !== 'turn') return; openBuilding(false); enterPhase('counter');
-            state.wave = 0; state.waveDue = 4; orderDefend();
+            state.wave = 0; state.waveDue = 12;
             showToast('Kuzeyden Almanlar geliyor. Çiftliği tut.', 4200);
         }
         function updateCounter(dt) {
             if (state.phase !== 'counter' || state.battleEnded) return;
             const coming = squadOf('enemy').filter((u) => u.alive && !u.surrendered && !u.fled && u.panic !== 'flee');
             const rushers = coming.filter((u) => u.attacker);
-            if (state.wave < WAVES.length && (state.wave === 0 || rushers.length <= 3)) { state.waveDue -= dt; if (state.waveDue <= 0) spawnWave(); }
-            const taken = units.filter((u) => u.team === 'enemy' && u.attacker && u.alive && !u.surrendered && (u.indoors || Math.hypot(u.root.position.x - HOUSE.x, u.root.position.z - HOUSE.z) < 5.5)).length;
-            const held = units.some((u) => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.surrendered && u.panic !== 'flee' && (u.indoors || Math.hypot(u.root.position.x - HOUSE.x, u.root.position.z - HOUSE.z) < 10));
-            state.farmLost = taken >= 2 && !held ? (state.farmLost || 0) + dt : 0;
+            if (state.wave < WAVES.length) { state.waveDue -= dt; if (state.waveDue <= 0) spawnWave(); }
+            const taken = units.filter((u) => u.team === 'enemy' && u.attacker && u.alive && !u.surrendered && u.panic !== 'flee' && (u.indoors || Math.hypot(u.root.position.x - HOUSE.x, u.root.position.z - HOUSE.z) < 6)).length;
+            const held = units.filter((u) => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.surrendered && u.panic !== 'flee' && (u.indoors || u.cover) && Math.hypot(u.root.position.x - HOUSE.x, u.root.position.z - HOUSE.z) < 12).length;
+            state.farmLost = taken >= 3 && taken >= held ? (state.farmLost || 0) + dt : 0;
             if (state.wave > 0 && state.farmLost > 2.2) { endBattle(false); return; }
             if (state.wave >= WAVES.length && !coming.length) endBattle(true);
+            if (state.wave >= WAVES.length && state.time - (state.waveAt || 0) > 48) {
+                const ours = units.filter((u) => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.surrendered && u.panic !== 'flee' && nearHouse(u, 10)).length;
+                endBattle(ours >= 2 && taken < 2);
+            }
         }
         function startPrep() {
             state.supply = SUPPLY.start; enterPhase('prep'); openBuilding(true);
@@ -3941,6 +3946,11 @@
             showPhase(); updateSites(dt);
             if (state.battleEnded) return;
             if (state.phase === 'assault' && (houseHeldBy('friendly') || !squadOf('enemy').some((u) => u.alive && !u.surrendered && !u.fled))) beginTurn();
+            if (state.phase === 'assault') {
+                const fit = squadOf('friendly').filter((u) => u.alive && !u.surrendered && u.panic !== 'flee' && u.panic !== 'freeze').length;
+                state.assaultStuck = fit < 4 ? (state.assaultStuck || 0) + dt : 0;
+                if (state.assaultStuck > 18) { endBattle(false, true); return; }
+            }
             if (state.phase === 'turn') { state.phaseLeft = Math.max(0, state.phaseLeft - dt); if (state.phaseLeft <= 0) startCounter(); }
             updateCounter(dt);
         }
@@ -4215,7 +4225,7 @@
                 if (u.panic) continue; u.takeOrder(); u.focusTarget = null;
                 if (u.indoors) { const s = northWindow(u); if (s) u.goTo(s); continue; }
                 const north = coverSpots.filter((s) => (!s.side || s.side === 'friendly') && s.z < -30).sort((a, b) => Math.hypot(a.x - u.root.position.x, a.z - u.root.position.z) - Math.hypot(b.x - u.root.position.x, b.z - u.root.position.z))[0];
-                const spot = north ? new THREE.Vector3(north.x, 0, north.z) : findCoverSpot(u, 16); if (spot) u.targetPos = spot; else u.targetPos = standable(HOUSE.x + around(6), HOUSE.z - 6);
+                const spot = north ? new THREE.Vector3(north.x, 0, north.z) : null; if (spot) u.targetPos = spot; else u.targetPos = standable(HOUSE.x + around(6), HOUSE.z - 6);
             }
             showToast('Savunma! Siperdekiler kuzeye bakıyor, evdekiler kuzey pencerelerine geçiyor.', 3200);
         }
