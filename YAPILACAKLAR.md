@@ -25,9 +25,15 @@ Bir savaş şöyle akar: hazırlık (1 dakika) → hücum → mevziyi çevirme (
 | 10 | **Denge ve süre:** savaşlar otomatik oynatılıp ölçülür. | ✅ **DONE** |
 | 11 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | ✅ **DONE** |
 
-## Adım 3: Yaralılar ve sefer (sırada)
+## Adım 3: Yaralılar ve sefer ✅ bitti, main'de
 
 Vurulanların çoğu ölmez, yaralanır. Arkadaşı sürükleyip getirir. Sağ kalanlar sonraki savaşa geçer, sefer beş savaş sürer.
+
+| # | İş | Durum |
+|---|---|---|
+| 1 | **Yara:** vurulanların çoğu ölmez, yaralanır ve yerde kalır. | ✅ **DONE** |
+| 2 | **Arkadaş:** sağ kalan arkadaşı yaralıyı sürükleyip geri hatta getirir. | ✅ **DONE** |
+| 3 | **Sefer:** sağ kalanlar ve geri getirilenler sonraki savaşa geçer. Sefer beş savaş sürer. | ✅ **DONE** |
 
 ## Adım 4: Sahra topu ve topçu desteği (sırada)
 

@@ -606,6 +606,8 @@
         const ZOOM_NEAR = 0.42, ZOOM_FAR = 1.85;
         const state = {
             time: 0,
+            battleNo: 1,
+            pending: null,
             weatherEnabled: true,
             keys: {},
             camTarget: new THREE.Vector3(viewStart().x, 0, viewStart().z),
@@ -2884,10 +2886,17 @@
                 this.flinchTimer = 0.16;
                 if (this.hp > 0) { this.scare(5 + dmg * 0.12); return; }
                 this.hp = 0;
+                if (Math.random() < 0.72) { this.wound(); return; }
                 if (attacker) { attacker.kills = (attacker.kills || 0) + 1; attacker.lastKillAt = state.time; if (attacker.cheer) attacker.cheer(5); }
                 if (this.team === 'enemy' && attacker && attacker.type === 'infantry' && Math.random() < 0.3) shoutFrom(attacker, SHOUTS.kill);
                 this.fall = pick([[-1, 0], [1, 0], [-0.9, 0.5], [0.3, 1], [0.3, -1]]); // which way the body drops: pitch, roll
                 this.leaveFight();
+            }
+
+            wound() {
+                this.wounded = true; this.rescued = false; this.carrier = null;
+                this.fall = pick([[-1, 0], [1, 0], [-0.9, 0.5], [0.3, 1], [0.3, -1]]);
+                this.leaveFight(); this.stateLabel = 'Yaralı';
             }
 
             // Dead or gone: out of the selection and the count, then the others react
@@ -3610,7 +3619,37 @@
             for (const sh of shells) scene.remove(sh.mesh); shells.length = tracers.length = 0;
         }
 
+        function updateRescue(dt) {
+            if (state.battleEnded) return;
+            for (const u of units) {
+                if (u.type !== 'infantry' || u.team !== 'friendly' || !u.alive || u.surrendered || u.panic || u.role || u.dragged || u.wounded) continue;
+                const pal = u.friend && u.friend.wounded && !u.friend.rescued && !u.friend.carrier ? u.friend : null;
+                if (!pal) continue;
+                pal.carrier = u; u.dragged = pal; u.takeOrder();
+            }
+            for (const u of units) {
+                if (!u.dragged) continue;
+                const pal = u.dragged;
+                if (!u.alive || u.panic || u.surrendered) { pal.carrier = null; u.dragged = null; continue; }
+                const gap = Math.hypot(pal.root.position.x - u.root.position.x, pal.root.position.z - u.root.position.z);
+                if (gap > 1.4) { u.targetPos = pal.root.position.clone(); u.stateLabel = 'Yaralıya gidiyor'; continue; }
+                u.targetPos = null; u.stateLabel = 'Yaralıyı sürüklüyor';
+                const step = 1.7 * dt, back = Math.min(1, step / Math.max(0.2, 26 - u.root.position.z));
+                u.root.position.z += step; pal.root.position.z += step;
+                u.root.position.x += (0 - u.root.position.x) * back * 0.15; pal.root.position.x = u.root.position.x + 0.6;
+                pal.root.position.y = getTerrainHeight(pal.root.position.x, pal.root.position.z);
+                u.root.position.y = getTerrainHeight(u.root.position.x, u.root.position.z);
+                if (u.root.position.z >= 24) { pal.rescued = true; pal.carrier = null; u.dragged = null; pal.stateLabel = 'Geri getirildi'; showToast(`${u.name.split(' ').slice(-1)[0]}, ${pal.name.split(' ').slice(-1)[0]} adlı arkadaşını geri getirdi.`, 2800); }
+            }
+        }
+        function rememberSurvivors() {
+            return units.filter((u) => u.team === 'friendly' && u.type === 'infantry' && (u.alive && !u.surrendered || u.wounded && u.rescued)).map((u) => ({
+                name: u.name, exp: u.experience, rank: u.rankLevel, age: u.age, home: u.home, trade: u.trade, squad: Math.max(0, squads.indexOf(u.squad)), hp: u.wounded ? 48 : Math.max(55, u.hp)
+            }));
+        }
         function spawnSkirmish() {
+            const carry = state.pending; state.pending = null;
+            state.battleNo = carry ? Math.min(5, (state.battleNo || 1) + 1) : 1;
             clearUnits();
             state.time = 0; state.battleEnded = false; state.endWhy = null; state.stats.shellsFired = 0; state.stats.rallies = 0; state.bayonetCooldown = 0;
             state.houseOurs = false; state.wave = 0; state.waveDue = 0; state.reservesIn = false; state.farmLost = 0; state.turnedAt = 0; state.lull = 0;
@@ -3629,7 +3668,14 @@
                 [9.6, 20.2], [11.4, 19.6], [13.2, 20.4], [10.4, 22.4], [12.2, 22.8], [14.2, 22.4], [9, 24.6], [11, 25], [13.2, 24.8], [15.4, 20.4]
             ];
             for (const s of SQUADS) squads.push({ ...s, men: [], leader: null, leaderless: 0, lost: null, loseLeader });
-            friendlyOffsets.forEach(([ox, oz], idx) => {
+            if (carry && carry.length) {
+                carry.forEach((man, idx) => {
+                    const [ox, oz] = friendlyOffsets[idx % friendlyOffsets.length], u = new InfantrySoldier(`allied_${idx}`, 'friendly', man.name, ox, oz, man.exp); units.push(u);
+                    u.hp = man.hp; u.age = man.age; u.home = man.home; u.trade = man.trade;
+                    u.squad = squads[man.squad] || squads[0]; u.squad.men.push(u);
+                });
+                for (const s of squads) { const lead = s.men.find((u) => u.rankLevel > 0) || s.men[0]; if (lead) lead.takeCommand(lead.rankLevel > 0 ? s.rank : 'Er', false); }
+            } else friendlyOffsets.forEach(([ox, oz], idx) => {
                 const u = new InfantrySoldier(`allied_${idx}`, 'friendly', ALLIED_NAMES[idx], ox, oz, SQUAD_EXPERIENCE[idx % 10]); units.push(u);
                 u.squad = squads[[1, 0, 2][Math.floor(idx / 10)]]; u.squad.men.push(u); if (idx % 10 === 0) u.takeCommand(u.squad.rank, false);
             });
@@ -3649,7 +3695,7 @@
             });
 
             const men = units.filter((u) => u.type === 'infantry'), ours = men.filter((u) => u.team === 'friendly'), theirs = men.filter((u) => u.team === 'enemy');
-            for (const [list, lives] of [[ours, ALLIED_LIVES], [theirs, ENEMY_LIVES]]) list.forEach((u, i) => { [u.age, u.home, u.trade] = lives[i]; u.friend = list[Math.floor(i / 10) * 10 + FRIENDS[i % 10]] || null; });
+            for (const [list, lives] of [[ours, ALLIED_LIVES], [theirs, ENEMY_LIVES]]) list.forEach((u, i) => { if (!carry || u.team !== 'friendly') [u.age, u.home, u.trade] = lives[i] || lives[i % lives.length]; u.friend = list[Math.floor(i / 10) * 10 + FRIENDS[i % 10]] || list[(i + 1) % list.length] || null; });
             theirs[10].friend = theirs[11]; theirs[11].friend = theirs[10]; theirs[12].friend = null; // the machine gunner and his loader
             selectByFilter('all'); updateBombButton(); startPrep();
         }
@@ -3865,7 +3911,7 @@
         function enterPhase(phase, seconds = 0) { state.phase = phase; state.phaseLeft = seconds; for (const p of ['prep', 'turn']) document.body.classList.toggle(p, phase === p); showPhase(); }
         function showPhase() {
             const left = state.phaseLeft > 0 ? ` · ${Math.ceil(state.phaseLeft)} sn` : '';
-            const title = { prep: 'HAZIRLIK', assault: 'HÜCUM', turn: 'MEVZİYİ ÇEVİR', counter: 'KARŞI TAARRUZ' }[state.phase];
+            const title = `${{ prep: 'HAZIRLIK', assault: 'HÜCUM', turn: 'MEVZİYİ ÇEVİR', counter: 'KARŞI TAARRUZ' }[state.phase]} · ${state.battleNo || 1}/5`;
             const note = { prep: 'Mevzini kur, mangaları yerleştir', assault: 'Kuzeydeki çiftlik evini al', turn: `Almanlar dönmeden kuzeye mevzi kur${left}`, counter: 'Çiftliği tut, dalgaları kır' }[state.phase];
             if (phaseTitle.textContent !== title) phaseTitle.textContent = title; if (phaseNote.textContent !== note) phaseNote.textContent = note;
             const charge = document.getElementById('btn-charge'); if (charge) charge.innerHTML = state.phase === 'turn' || state.phase === 'counter' ? '<span class="key">[SPACE] </span>SAVUNMA' : '<span class="key">[SPACE] </span>TAARRUZ';
@@ -4082,6 +4128,12 @@
             if (gone(garrison)) notes.push(`${gone(garrison)} düşman kaçtı ya da teslim oldu.`);
             if (!tankUnit.alive) notes.push('Mark I sahada kaldı.');
             if (state.stats.rallies) notes.push(`Korkan askerlere ${state.stats.rallies} kez cesaret verildi.`);
+            const saved = allies.filter((u) => u.wounded && u.rescued).length, hurt = allies.filter((u) => u.wounded).length;
+            if (hurt) notes.push(`${hurt} kişi yaralandı, ${saved} tanesi geri getirildi.`);
+            const survivors = rememberSurvivors();
+            if (victory && state.battleNo < 5 && survivors.length) { state.pending = survivors; notes.push(`Sefer sürüyor. Sonraki savaşa ${survivors.length} kişi geçecek.`); }
+            else { state.pending = null; notes.push(victory && state.battleNo >= 5 ? 'Beş savaş bitti, sefer tamam.' : 'Sefer burada bitti.'); }
+            document.getElementById('btn-restart').textContent = state.pending ? 'SONRAKİ SAVAŞ' : 'YENİ SEFER';
             document.getElementById('outcome-sub').textContent = notes.join(' ');
             document.getElementById('stat-allied-lost').textContent = dead(allies);
             document.getElementById('stat-enemy-lost').textContent = dead(garrison);
@@ -4564,7 +4616,7 @@
             if (state.bayonetCooldown > 0) state.bayonetCooldown = Math.max(0, state.bayonetCooldown - dt);
             tickBombs(dt);
             heavyGun.update(dt); if (ownGun) ownGun.update(dt); state.houseGap -= dt;
-            updateSquads(dt); updatePhase(dt);
+            updateSquads(dt); updatePhase(dt); updateRescue(dt);
             for (const u of units) u.update(dt);
             state.grenadeGap -= dt; updateGrenades(dt); checkRout(dt);
             for (let i = shells.length - 1; i >= 0; i--) {
