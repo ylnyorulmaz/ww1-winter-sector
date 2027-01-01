@@ -5,7 +5,7 @@ Bu dosya nerede kaldığımızı gösterir. Her madde bitince yanına **DONE** y
 
 Oyun tek dosya: `index.html` · Adım 1 main'de · Adım 2, 3 ve 4 sormadan peş peşe yapılıyor, her biri kendi branch'inde ve kendi PR'ında.
 
-## Adım 2: Hazırlık ve Alman karşı taarruzu (şimdi)
+## Adım 2: Hazırlık ve Alman karşı taarruzu ✅ bitti, main'de
 
 Branch: `feat/karsi-taarruz`
 
@@ -23,7 +23,7 @@ Bir savaş şöyle akar: hazırlık (1 dakika) → hücum → mevziyi çevirme (
 | 8 | **Ruh hali:** mektup yazan, son sigarasını içen, kazan, çiftliği aldığına inanamayan, karşı taarruzu gören asker. Kartında kendi cümlesi ve nedeni yazar. | ✅ **DONE** |
 | 9 | **Tankın duvara sıkıştırdığı asker:** eski hata, düzelt. | ✅ **DONE** |
 | 10 | **Denge ve süre:** savaşlar otomatik oynatılıp ölçülür. | ✅ **DONE** |
-| 11 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | ⏳ |
+| 11 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | ✅ **DONE** |
 
 ## Adım 3: Yaralılar ve sefer (sırada)
 
