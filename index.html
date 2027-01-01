@@ -3162,7 +3162,7 @@
                 const house = Math.hypot(this.root.position.x - HOUSE.x, this.root.position.z - HOUSE.z);
                 const foe = this.nearestEnemy, close = foe ? this.root.position.distanceTo(foe.root.position) : Infinity;
                 if (this.bombs > 0 && this.throwCD <= 0 && foe && close < MILLS.range[this.experience] && close > 6) {
-                    this.takeOrderForBomb({ point: foe.root.position.clone(), spot: null, gun: false, t: 0 }); this.bombs = Math.max(this.bombs, 1); return;
+                    this.takeOrderForBomb({ point: foe.root.position.clone(), spot: null, gun: false, t: 0 }); return;
                 }
                 if (house < 7 && close < 9 && !this.bayonetActive) { this.startBayonetCharge(); return; }
                 this.stuck = (this.stuck || 0) + dt; if (this._z !== undefined && Math.abs(this.root.position.z - this._z) > 0.4) this.stuck = 0; this._z = this.root.position.z;
