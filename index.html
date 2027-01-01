@@ -84,7 +84,7 @@
         /* Hover Dossier Card */
         #dossier-tooltip {
             position: fixed; display: none; pointer-events: none; z-index: 35;
-            min-width: 230px; max-width: 280px;
+            width: 290px;
             background: rgba(9, 14, 24, 0.94);
             backdrop-filter: blur(10px);
             border: 1px solid rgba(148, 163, 184, 0.35);
@@ -527,6 +527,21 @@
             'Wilhelm Hoffmann', 'Ernst Koch', 'Paul Richter', 'Max Klein', 'Lukas Wolf',
             'Josef Brandt', 'Anton Krüger', 'Emil Vogt' // the machine gun team
         ];
+        // Who they were before the war: [age, where from, trade]. The 4th Royal Fusiliers were Londoners, the 112th came from Baden. Friends (see FRIENDS) come from the same street.
+        const ALLIED_LIVES = [
+            [31, 'Hackney', 'matbaacı'], [19, 'Bethnal Green', 'fırıncı çırağı'], [20, 'Bethnal Green', 'gazete satıcısı'], [24, 'Poplar', 'liman işçisi'], [22, 'Poplar', 'halatçı'],
+            [34, 'Hackney', 'polis memuru'], [19, 'Camden', 'kasap çırağı'], [23, 'Camden', 'arabacı'], [20, 'Lambeth', 'tiyatro ışıkçısı'], [25, 'Lambeth', 'marangoz'],
+            [33, 'Stepney', 'liman ustabaşısı'], [19, 'Hoxton', 'terzi çırağı'], [22, 'Hoxton', 'terzi'], [20, 'Islington', 'sütçü'], [26, 'Islington', 'öğretmen'],
+            [35, 'Stepney', 'eski denizci'], [19, 'Shoreditch', 'ayakkabı boyacısı'], [21, 'Shoreditch', 'mobilyacı'], [19, 'Southwark', 'bahçıvan yamağı'], [27, 'Southwark', 'bira fabrikası işçisi'],
+            [30, 'Battersea', 'demiryolu makasçısı'], [20, 'Fulham', 'postacı'], [24, 'Fulham', 'bakkal'], [19, 'Deptford', 'tornacı çırağı'], [23, 'Deptford', 'kazancı'],
+            [36, 'Battersea', 'boksör'], [19, 'Peckham', 'kitapçı çırağı'], [25, 'Peckham', 'duvarcı'], [20, 'Whitechapel', 'berber çırağı'], [22, 'Whitechapel', 'kemancı']
+        ];
+        const ENEMY_LIVES = [
+            [34, 'Karlsruhe', 'ormancı'], [19, 'Freiburg', 'saatçi çırağı'], [23, 'Freiburg', 'dülger'], [20, 'Mannheim', 'fabrika işçisi'], [25, 'Mannheim', 'vinççi'],
+            [32, 'Karlsruhe', 'bağcı'], [19, 'Lörrach', 'dokumacı'], [24, 'Lörrach', 'çiftçi'], [20, 'Donaueschingen', 'öğrenci'], [26, 'Donaueschingen', 'biracı'],
+            [29, 'Heidelberg', 'demirci'], [22, 'Heidelberg', 'kilitçi'], [21, 'Offenburg', 'değirmenci']
+        ];
+        const FRIENDS = [5, 2, 1, 4, 3, 0, 7, 6, 9, 8]; // within a squad of ten: who grew up with whom
         const TANK_CREW = [
             { role: 'Commander', rank: 'Lt.', name: 'Reginald Vance' },
             { role: 'Driver', rank: 'Cpl.', name: 'Samuel Briggs' },
@@ -539,7 +554,7 @@
         const HALF_MAP = MAP_SIZE / 2;
         // Three squads of ten, numbered from the left. The middle one has the sergeant, the other two a corporal (rank 2 and 1).
         const SQUADS = [{ no: 1, place: 'Sol kanat', rank: 1, color: 0x60a5fa, css: '#93c5fd' }, { no: 2, place: 'Merkez', rank: 2, color: 0x34d399, css: '#6ee7b7' }, { no: 3, place: 'Sağ kanat', rank: 1, color: 0xfbbf24, css: '#fcd34d' }];
-        const RANK_BONUS = [0, 35, 45]; // extra strength of a corporal and a sergeant
+        const RANK_BONUS = [0, 15, 25]; // extra strength of a corporal and a sergeant
         const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.34, enemy: 0.6 };
         const SHELL = { radius: 4.6, damage: 105, spread: 3.2, reload: 6.2 }, TANK_MG = { hit: 0.2, damage: 14 };
         const GRENADE_RANGE = 13;
@@ -2331,6 +2346,8 @@
             blaze: ['Gelin lan, gelin!', 'Hepinizi gömeceğim!', 'Ateş! Ateş! Ateş!'],
             alone: ['Kimse yok mu?!', 'Tek kaldım lan!', 'Beni bırakmayın!'],
             loss: [['Yarımız gitti lan!', 'Yarımız yok!'], ['Birer birer gidiyoruz!', 'Böyle giderse biteriz!'], ['Bittik biz, bittik!', 'Kimse kalmadı!']],
+            unfinished: ['İşim bitmedi benim!', 'Onu orada bırakmam!'],
+            stubborn: ['Daha yeni başladık!', 'Dönmem lan, bırakın!'],
             orderRetreat: ['Geri çekilin! Sipere dönün!', 'Geri, geri, geri!', 'Arkana bakma, koş!'],
             orderCover: ['Siper al!', 'Herkes siper alsın!', 'Yatın, siper!'],
             orderMove: ['Manga, beni takip et!', 'İleri, aralıklı gidin!', 'Haydi, yürüyün!'], orderFire: ['Şuna ateş edin!', 'Hedef karşıda, ateş!'],
@@ -2357,6 +2374,67 @@
             tankAlone: ['Tank yalnız kaldı, bombayla gidin!', 'Piyadesi yok bunun, yürüyün!'], intoHouse: ['Eve girin, eve!', 'Pencerelere geçin!'], outOfHouse: ['Ev başımıza yıkılıyor, çıkın!'],
             bombThrow: ['Bomba gidiyor!', 'Al bunu, sıcak sıcak!', 'Yatın, bomba!'], bombSeen: ['Bomba! Bomba!', 'El bombası lan!']
         };
+        // ---- What goes on in a man's head -------------------------------------------------------------------------
+        // A mood is never rolled: it follows from what happened to this man. short: on the squad card, lines: in his own words, why: the event behind it.
+        const MOOD_TONE = { calm: '#6ee7b7', hot: '#fb923c', rage: '#f87171', fear: '#fcd34d', sad: '#93c5fd' };
+        const firstName = (u) => u.name.split(' ')[0], ago = (t) => { const s = Math.max(1, Math.round(state.time - t)); return s < 60 ? `${s} saniye önce` : `${Math.floor(s / 60)} dakika önce`; };
+        const MOODS = {
+            revenge: { tone: 'rage', title: 'Arkadaşının öcünü istiyor', short: 'öç istiyor', lines: (u) => [`${firstName(u.friend)} gitti. Bunun hesabını soracağım.`, `${firstName(u.friend)} için. Hepsi için.`] },
+            grief: { tone: 'sad', title: 'Arkadaşını kaybetti', short: 'yas tutuyor', lines: (u) => [`${firstName(u.friend)}... kalk oğlum, kalk...`, `Annesine ne diyeceğim ben şimdi?`] },
+            blood: { tone: 'hot', title: 'Kana susamış', short: 'kana susamış', lines: () => ['Sıradaki kim lan, sıradaki!', 'Durdurmayın beni, yeni ısındım.'] },
+            winning: { tone: 'hot', title: 'Zaferin kokusunu aldı', short: 'kazanıyoruz diyor', lines: (u) => u.team === 'friendly' ? ['Çözülüyorlar, bastıralım!', 'Bu gece o evde uyuruz.'] : ['Kırıldılar, geri püskürttük!', 'Bu kapıdan kimse giremez.'] },
+            ready: { tone: 'calm', title: 'Cenge hazır', short: 'cenge hazır', lines: () => ['Düdük çalsın yeter.', 'Tüfeğim temiz, ben hazırım.', 'Haydi, bitirelim şu işi.'] },
+            tank: { tone: 'calm', title: 'Tanka güveniyor', short: 'tanka güveniyor', lines: () => ['Bu canavar yanımızdayken bize bir şey olmaz.', 'Önümde yirmi sekiz ton demir var, rahatım.'] },
+            rallied: { tone: 'calm', title: 'Kendine geldi', short: 'toparlandı', lines: () => ['Tamam, geçti. Ellerim duruldu.', 'Bir daha öyle donup kalmam.'] },
+            rest: { tone: 'calm', title: 'Nefes alıyor', short: 'nefes alıyor', lines: () => ['İki dakika ver, yine çıkarım.', 'Siperin çamuruna hasret kalmışım.'] },
+            tense: { tone: 'calm', title: 'Gergin, bekliyor', short: 'gergin', lines: () => ['Bu sessizliği hiç sevmedim.', 'Beklemek vurulmaktan beter.'] },
+            green: { tone: 'fear', title: 'Acemi, eli ayağı titriyor', short: 'eli titriyor', lines: () => ['Tüfeği doldurdum mu ben? Doldurdum... doldurdum mu?', 'Talimde böyle değildi bu.', 'Dizlerim beni dinlemiyor.'] },
+            fire: { tone: 'fear', title: 'Mermi yağmuru altında', short: 'ateş altında', lines: () => ['Kafamı kaldırsam gidecek.', 'Vız vız geçiyor, duyuyor musun?'] },
+            hurt: { tone: 'fear', title: 'Yaralı, dişini sıkıyor', short: 'yaralı', lines: () => ['Bir şeyim yok... bir şeyim yok.', 'Kanıyor ama yürürüm.'] },
+            lost: { tone: 'fear', title: 'Başsız kaldı', short: 'komutanını arıyor', lines: () => ['Şimdi kim ne yapacağımızı söyleyecek?', 'Komutan olmadan nereye gidiyoruz?'] },
+            losing: { tone: 'fear', title: 'Kaybediyoruz diyor', short: 'kaybediyoruz diyor', lines: (u) => u.team === 'friendly' ? ['Bu evi alamayız biz.', 'Kaç kişi kaldık ki?'] : ['Bu evi tutamayız artık.', 'Destek gelmeyecek, biliyorum.'] },
+            alone: { tone: 'fear', title: 'Tek başına kaldı', short: 'tek kaldı', lines: () => ['Herkes nerede?', 'Ses verin lan, biri ses versin!'] },
+            scared: { tone: 'fear', title: 'Korkmuş', short: 'korkuyor', lines: () => ['Eve dönmek istiyorum.', 'Bir daha çıkmam o çukurdan.'] },
+            freeze: { tone: 'fear', title: 'Korkudan donup kaldı', short: 'donup kaldı', lines: () => ['...', 'Kıpırdayamıyorum.'] },
+            cower: { tone: 'fear', title: 'Sindi, duymuyor', short: 'sindi', lines: () => ['Bitsin, bitsin, bitsin...', 'Görmezlerse vuramazlar.'] },
+            flee: { tone: 'fear', title: 'Kaçıyor', short: 'kaçıyor', lines: () => ['Ben bu işte yokum!', 'Canımı kurtarayım, gerisi boş.'] },
+            blaze: { tone: 'rage', title: 'Gözü döndü', short: 'gözü döndü', lines: () => ['Gelin lan! Hepiniz gelin!', 'Öldüreceğim, öldüreceğim...'] }
+        };
+        // The first thing on this list that is true for him is what he feels: [mood, why]
+        function readMood(u) {
+            const us = lossShare(u.team), them = lossShare(u.team === 'friendly' ? 'enemy' : 'friendly'), pal = u.friend, squadLeft = u.squad ? u.squad.men.filter((o) => o.alive).length : 10, percent = (v) => `%${Math.round(v * 100)}`;
+            const palWhy = pal && u.friendLostAt ? `${pal.name} ${ago(u.friendLostAt)} ${pal.fled ? 'kaçtı' : 'vuruldu'}` : '';
+            if (u.panic) return [u.panic, palWhy && state.time - u.friendLostAt < 60 ? palWhy : us >= 0.5 ? `Birliğin ${percent(us)} kadarı gitti` : u.alone ? 'Yanında kimse yok' : 'Gördükleri ağır geldi'];
+            if (u.vengeance > 0) return ['revenge', palWhy];
+            if (u.suppression > 0.35) return ['fire', 'Makineli onu tarıyor'];
+            if (u.hp < 50) return ['hurt', `Vuruldu, gücünün ${percent(u.hp / u.maxHp)} kadarı kaldı`];
+            if (u.friendLostAt && !pal.fled && state.time - u.friendLostAt < 45) return ['grief', palWhy];
+            if (u.kills >= 2 && state.time - u.lastKillAt < 30 && u.morale >= 55) return ['blood', `${u.kills} düşman vurdu, sonuncusu ${ago(u.lastKillAt)}`];
+            if (state.time - u.ralliedAt < 15 && u.ralliedBy && u.morale >= MORALE_SHAKEN) return ['rallied', `${u.ralliedBy.name} onu ayağa kaldırdı`];
+            if (u.alone) return ['alone', 'En yakın arkadaşı 11 metreden uzakta'];
+            if (u.morale < 78 && (us >= 0.5 && us > them || u.squad && squadLeft <= 4)) return ['losing', u.squad && squadLeft <= 4 ? `Mangasından ${squadLeft} kişi kaldı` : `Birliğin ${percent(us)} kadarı gitti`];
+            if (u.squad && !u.squad.leader && u !== u.squad.leader) return ['lost', u.squad.lost ? `${u.squad.lost.name} vuruldu, yerine geçen yok` : 'Başında komutan yok'];
+            if (u.experience === 0 && (u.morale < 62 || u.firedAt < 0)) return ['green', u.firedAt < 0 ? 'İlk çatışması, daha hiç ateş etmedi' : 'İlk çatışması'];
+            if (u.morale < MORALE_SHAKEN) return ['scared', u.cover ? 'Siperde ama siniri bozuk' : 'Açıkta kaldı'];
+            if (them >= 0.5 && them > us) return ['winning', `Karşı tarafın ${percent(them)} kadarı gitti`];
+            if (u.resting && u.firedAt > 0) return ['rest', 'Kendi siperinde'];
+            if (u.team === 'friendly' && tankUnit && tankUnit.alive && u.root.position.distanceTo(tankUnit.root.position) < 7) return ['tank', 'Mark I hemen yanında'];
+            if (u.morale >= 74) return ['ready', u.experience === 2 ? 'Kıdemli, bunu çok gördü' : u.nearLeader ? 'Komutanı yanında' : 'Arkadaşları yanında'];
+            return ['tense', u.team === 'enemy' ? 'Sisin içinden ne çıkacağını bilmiyor' : 'Ne zaman emir gelecek diye bekliyor'];
+        }
+        // The mood most of a squad shares, if at least a third of it does
+        function squadMood(squad) {
+            const count = new Map(); for (const u of squad.men) if (u.alive && u.mood) count.set(u.mood[0], (count.get(u.mood[0]) || 0) + 1);
+            const top = [...count].sort((a, b) => b[1] - a[1])[0], alive = squad.men.filter((u) => u.alive).length; return top && top[1] * 3 >= alive ? { ...MOODS[top[0]], n: top[1], alive } : null;
+        }
+
+        // His best friend fell. Those who still have their nerve want blood for it, the others go to pieces a little.
+        function friendLost(u, lost) {
+            u.friendLostAt = state.time; if (lost.fled) return;
+            if (!u.panic && u.morale >= [86, 68, 45][u.experience]) { u.vengeance = 25; u.cheer(12); shoutFrom(u, [`${firstName(lost)}! Ulan sizi...`, `${firstName(lost)} gitti lan! Geberteceğim sizi!`], 'gold', true); }
+            else { u.scare(14); shoutFrom(u, [`${firstName(lost)}! Hayır, hayır...`, `${firstName(lost)} vuruldu! Kalk oğlum!`], 'panic', true); }
+        }
+
         const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
         // What a soldier can hide behind right now: { label, bonus, hit } where hit is the share of shots that still find them
@@ -2426,6 +2504,7 @@
             }
             for (const u of units) if (u.alive && u.type === 'infantry' && u.team !== lost.team && u.root.position.distanceTo(lost.root.position) < 27) u.cheer(1.6);
             if (wasLeader && mates.length) shoutFrom(pick(mates), SHOUTS.leaderLost);
+            if (lost.friend && lost.friend.alive && !lost.friend.surrendered) friendLost(lost.friend, lost);
             const stage = lossStage(lossShare(lost.team));
             if (stage > state.lossStage[lost.team]) {
                 state.lossStage[lost.team] = stage;
@@ -2566,6 +2645,8 @@
                 this.buildBody();
 
                 this.fallingBack = false; // running back to his own trench on the player's order
+                [this.age, this.home, this.trade] = [25, '', '']; this.friend = null; // the man he joined up with
+                this.mood = null; this.friendLostAt = 0; this.vengeance = 0; this.lastKillAt = -99; this.ralliedBy = null;
                 this.post = null; this.orderLag = 0; // his place in the last order, and how long before he moves
                 this.squad = null;  // one of the three squads, for the attackers
                 this.auraColor = 0; // ring of a squad leader
@@ -2676,10 +2757,10 @@
             getRankTitle() {
                 const exp = EXPERIENCE[this.experience].label;
                 if (this.role) return `${{ gunner: 'Makineli nişancısı', loader: 'Şeritçi', carrier: 'Cephaneci' }[this.role]} · ${exp}`;
-                if (this.team === 'enemy') return this.isLeader ? 'Çavuş / Unteroffizier' : `Er / Schütze · ${exp}`;
-                if (this.rankLevel === 2) return `Çavuş / Sergeant · ${exp}`;
-                if (this.rankLevel === 1) return `Onbaşı / Corporal · ${exp}`;
-                return `Er / Private · ${exp}`;
+                if (this.team === 'enemy') return this.isLeader ? 'Çavuş (Unteroffizier)' : `Er (Schütze) · ${exp}`;
+                if (this.rankLevel === 2) return `Çavuş (Sergeant) · ${exp}`;
+                if (this.rankLevel === 1) return `Onbaşı (Corporal) · ${exp}`;
+                return `Er (Private) · ${exp}`;
             }
 
             // Puts him at the head of his squad. At the start of a battle it is simply so; in battle the others see it happen.
@@ -2716,7 +2797,7 @@
                 this.flinchTimer = 0.16;
                 if (this.hp > 0) { this.scare(5 + dmg * 0.12); return; }
                 this.hp = 0;
-                if (attacker) { attacker.kills = (attacker.kills || 0) + 1; if (attacker.cheer) attacker.cheer(5); }
+                if (attacker) { attacker.kills = (attacker.kills || 0) + 1; attacker.lastKillAt = state.time; if (attacker.cheer) attacker.cheer(5); }
                 if (this.team === 'enemy' && attacker && attacker.type === 'infantry' && Math.random() < 0.3) shoutFrom(attacker, SHOUTS.kill);
                 this.fall = pick([[-1, 0], [1, 0], [-0.9, 0.5], [0.3, 1], [0.3, -1]]); // which way the body drops: pitch, roll
                 this.leaveFight();
@@ -2744,7 +2825,7 @@
 
             scare(amount) {
                 if (!this.alive || this.surrendered) return;
-                const steel = (this.cover ? 0.75 : 1) * (this.bayonetActive ? 0.5 : 1) * (this.nearLeader ? 0.85 : 1) * (1 - this.rankLevel * 0.15);
+                const steel = (this.vengeance > 0 ? 0.6 : this.mood && this.mood[0] === 'blood' ? 0.75 : 1) * (this.cover ? 0.75 : 1) * (this.bayonetActive ? 0.5 : 1) * (this.nearLeader ? 0.85 : 1) * (1 - this.rankLevel * 0.15);
                 this.morale = Math.max(0, this.morale - amount * EXPERIENCE[this.experience].nerve * steel * (0.7 + Math.random() * 0.6));
             }
             cheer(amount) { if (this.alive) this.morale = Math.min(100, this.morale + amount); }
@@ -2765,7 +2846,7 @@
                 if (this.squad && !this.squad.leader) add('Mangası komutansız', -12);
                 if (this.alone) add('Tek başına', -26); else add('Birliğiyle birlikte', Math.min(4, friends) * 4);
                 if (this.cover) add(this.cover.label, this.cover.bonus);
-                if (this.nearLeader) add('Komutanı yanında', 10);
+                if (this.nearLeader) add('Komutanı yanında', 7);
                 this.resting = this.team === 'friendly' && !!this.cover && this.root.position.z > 24; if (this.resting) add('Kendi siperinde, nefes alıyor', 14);
                 const stage = lossStage(lossShare(this.team)); if (stage) add(`Kayıp %${Math.round(lossShare(this.team) * 100)}`, LOSS_STAGES[stage - 1].pressure);
                 add('Yaralı', -(1 - this.hp / this.maxHp) * 18);
@@ -2779,11 +2860,12 @@
                 }
                 this.moraleTarget = THREE.MathUtils.clamp(goal, 0, 100);
                 this.moraleFactors = f.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+                this.mood = readMood(this);
                 if (this.alone && this.morale < 60 && this.aloneShoutCD <= 0) { this.aloneShoutCD = 14; shoutFrom(this, SHOUTS.alone, 'panic'); }
             }
 
             updateMorale(dt) {
-                this.thinkTimer -= dt; this.aloneShoutCD -= dt;
+                this.thinkTimer -= dt; this.aloneShoutCD -= dt; if (this.vengeance > 0) this.vengeance -= dt;
                 if (this.thinkTimer <= 0) { this.thinkTimer = 0.4; this.think(); }
                 const exp = EXPERIENCE[this.experience], diff = this.moraleTarget - this.morale;
                 this.morale += diff > 0 ? Math.min(diff, 2.6 * exp.recover * (this.nearLeader ? 1.5 : 1) * (this.resting ? 2 : 1) * dt) : Math.max(diff, -3 * exp.nerve * (this.alone ? 2 : 1) * dt);
@@ -2839,7 +2921,7 @@
                 this.root.rotation.y = Math.atan2(worst.root.position.x - this.root.position.x, worst.root.position.z - this.root.position.z);
                 shoutFrom(this, SHOUTS.rally, 'gold'); state.stats.rallies++;
                 const wasPanicking = worst.panic;
-                worst.cheer(this.rankLevel === 2 || this.isLeader ? 38 : nco ? 32 : 25); worst.ralliedAt = state.time;
+                worst.cheer(this.rankLevel === 2 || this.isLeader ? 38 : nco ? 32 : 25); worst.ralliedAt = state.time; worst.ralliedBy = this;
                 if (wasPanicking && worst.morale > MORALE_RECOVER) worst.endPanic();
             }
 
@@ -2988,8 +3070,8 @@
 
             fireAt(target, moving, wild = false) {
                 const shaken = this.morale < MORALE_SHAKEN, exp = EXPERIENCE[this.experience];
-                const auraBoost = this.hasNearbyOfficer() ? 0.8 : 1.0, rankBoost = 1 - this.rankLevel * 0.15;
-                this.fireCD = wild ? 0.45 + Math.random() * 0.4 : ((this.team === 'friendly' ? 1.15 : 1.3) + Math.random() * 0.65) * auraBoost * rankBoost * (shaken ? 1.35 : 1);
+                const auraBoost = this.hasNearbyOfficer() ? 0.93 : 1.0, rankBoost = 1 - this.rankLevel * 0.15;
+                this.fireCD = wild ? 0.45 + Math.random() * 0.4 : ((this.team === 'friendly' ? 1.15 : 1.3) + Math.random() * 0.65) * auraBoost * rankBoost * (shaken ? 1.35 : 1) * (this.vengeance > 0 ? 0.85 : 1);
                 this.recoilTimer = 0.1; this.firedAt = state.time;
                 const muzzle = new THREE.Vector3(0, 0.03, 0.9).applyMatrix4(this.rifleGroup.matrixWorld); sfx.playRifle(muzzle, this.team === 'enemy', this.indoors);
                 const spread = wild ? 3.4 : moving ? 1.3 : shaken ? 1.0 : 0.6;
@@ -3424,6 +3506,9 @@
                 const at = heavyGun.station(role), u = new InfantrySoldier(`enemy_mg_${role}`, 'enemy', ENEMY_NAMES[10 + i], at.x, at.z, i === 0 ? 2 : 1); u.regiment = '112th Baden, MG Kompanie'; u.role = role; u.atGun = true; units.push(u); heavyGun.crew.push(u);
             });
 
+            const men = units.filter((u) => u.type === 'infantry'), ours = men.filter((u) => u.team === 'friendly'), theirs = men.filter((u) => u.team === 'enemy');
+            for (const [list, lives] of [[ours, ALLIED_LIVES], [theirs, ENEMY_LIVES]]) list.forEach((u, i) => { [u.age, u.home, u.trade] = lives[i]; u.friend = list[Math.floor(i / 10) * 10 + FRIENDS[i % 10]] || null; });
+            theirs[10].friend = theirs[11]; theirs[11].friend = theirs[10]; theirs[12].friend = null; // the machine gunner and his loader
             selectByFilter('all'); updateBombButton();
             showToast(onTouch() ? 'Mangaya dokun, sonra gideceği yere dokun. Askere basılı tutarsan kartı açılır.' : 'Bir manga seç ([1] [2] [3]), sağ tıkla yürüt. Ateş altında [C] ile siper aldır, makineli yuvasına [G] ile bomba attır.', 8000);
         }
@@ -3490,6 +3575,7 @@
             hudGun.style.color = !g.ready || !manned ? '#94a3b8' : g.reloading > 0 ? '#fde68a' : '#fb7185';
         }
 
+        let cardShown = '';
         function updateDossierTooltip() {
             const u = state.hoveredUnit;
             if (!u || !u.alive) { dossierTooltip.style.display = 'none'; dossierTooltip.classList.remove('pinned'); state.pinned = false; state.hoveredUnit = null; return; }
@@ -3511,38 +3597,39 @@
                     </div>
                 `;
             } else {
-                const isF = u.team === 'friendly';
-                const hpPct = Math.round((u.hp / u.maxHp) * 100);
+                const isF = u.team === 'friendly', hpPct = Math.round((u.hp / u.maxHp) * 100), pal = u.friend;
+                const unit = u.squad ? `<span style="color:${u.squad.css}">${u.squad.no}. Manga</span> · 4. Royal Fusiliers` : u.role ? '112. Baden Alayı, makineli bölüğü' : '112. Baden Piyade Alayı';
+                const mood = u.mood && MOODS[u.mood[0]], lines = mood && mood.lines(u), line = lines && lines[(u.age + u.name.length) % lines.length]; // the same man says the same thing, it does not flicker
+                const friendLine = !pal ? '' : `<div class="text-slate-400">Arkadaşı: <span class="${pal.alive ? 'text-slate-200' : 'text-rose-300'}">${pal.name}${pal.fled ? ' (kaçtı)' : pal.alive ? '' : ' †'}</span></div>`;
                 html = `
-                    <div class="flex items-center justify-between border-b border-slate-700/80 pb-1.5 mb-2">
+                    <div class="flex items-start justify-between gap-2 border-b border-slate-700/80 pb-1.5 mb-1.5">
                         <div>
-                            <div class="${isF ? 'text-emerald-300' : 'text-rose-300'} font-bold text-xs">${u.name}</div>
+                            <div class="${isF ? 'text-emerald-300' : 'text-rose-300'} font-bold text-[13px]">${u.name}</div>
                             <div class="text-[10px] text-amber-300">${u.getRankTitle()}</div>
+                            <div class="text-[10px] text-slate-400">${unit}</div>
                         </div>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded ${isF ? 'bg-emerald-900/70 text-emerald-200' : 'bg-rose-900/70 text-rose-200'}">${isF ? 'ALLIED' : 'ENEMY'}</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded ${isF ? 'bg-emerald-900/70 text-emerald-200' : 'bg-rose-900/70 text-rose-200'}">${isF ? 'BİZDEN' : 'DÜŞMAN'}</span>
                     </div>
-                    <div class="text-[10px] text-slate-400 mb-1.5">${u.regiment}</div>
-                    <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden mb-2">
-                        <div class="h-full ${isF ? 'bg-emerald-400' : 'bg-rose-400'}" style="width:${hpPct}%"></div>
-                    </div>
+                    <div class="text-[10px] mb-2"><div class="text-slate-400">${u.age} yaşında, ${u.home}, ${u.trade}</div>${friendLine}</div>
+                    ${mood ? `<div class="rounded-md px-2 py-1.5 mb-2" style="background:rgba(30,41,59,0.75);border-left:3px solid ${MOOD_TONE[mood.tone]}"><div class="text-[11px] font-bold" style="color:${MOOD_TONE[mood.tone]}">${mood.title}</div><div class="text-[11px] text-slate-100 italic my-0.5">“${line}”</div><div class="text-[10px] text-slate-400">${u.mood[1]}</div></div>` : ''}
+                    <div class="flex justify-between text-[10px]"><span class="text-slate-400">Sağlık</span><span class="text-slate-400">Vurduğu: <strong class="text-amber-300">${u.kills}</strong></span></div>
+                    <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full ${isF ? 'bg-emerald-400' : 'bg-rose-400'}" style="width:${hpPct}%"></div></div>
                     <div class="flex justify-between text-[10px]">
-                        <span class="text-slate-400">Status: <strong class="text-slate-100">${u.stateLabel}</strong></span>
-                        <span class="text-slate-400">Kills: <strong class="text-amber-300">${u.kills}</strong></span>
-                    </div>
-                    <div class="mt-2 pt-1.5 border-t border-slate-700/60 flex justify-between text-[10px]">
                         <span class="text-slate-400">Moral</span><strong style="color:${moraleColor(u.morale, u.panic)}">${Math.round(u.morale)} · ${moraleWord(u.morale, u.panic)}</strong>
                     </div>
                     <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full" style="width:${Math.round(u.morale)}%;background:${moraleColor(u.morale, u.panic)}"></div></div>
-                    ${u.moraleFactors.slice(0, 4).map(([label, v]) => `<div class="flex justify-between text-[10px]"><span class="text-slate-400">${label}</span><span class="${v > 0 ? 'text-emerald-300' : 'text-rose-300'}">${v > 0 ? '+' : ''}${v}</span></div>`).join('')}
+                    ${u.moraleFactors.slice(0, 3).map(([label, v]) => `<div class="flex justify-between text-[10px]"><span class="text-slate-400">${label}</span><span class="${v > 0 ? 'text-emerald-300' : 'text-rose-300'}">${v > 0 ? '+' : ''}${v}</span></div>`).join('')}
+                    <div class="mt-1.5 pt-1.5 border-t border-slate-700/60 text-[10px] text-slate-400">Şu an: <strong class="text-slate-100">${u.stateLabel}</strong></div>
                 `;
             }
 
-            dossierTooltip.innerHTML = html;
+            if (html !== cardShown) dossierTooltip.innerHTML = cardShown = html;
             dossierTooltip.style.display = 'block';
             const pad = 16;
+            const w = dossierTooltip.offsetWidth, h = dossierTooltip.offsetHeight;
             let lx = state.mouseScreen.x + pad, ly = state.mouseScreen.y + pad;
-            if (lx + 270 > window.innerWidth) lx = state.mouseScreen.x - 275;
-            if (ly + 240 > window.innerHeight) ly = state.mouseScreen.y - 235;
+            if (lx + w > window.innerWidth - 6) lx = state.mouseScreen.x - w - pad;
+            ly = Math.max(6, Math.min(ly, window.innerHeight - h - 6));
             dossierTooltip.style.left = `${lx}px`;
             dossierTooltip.style.top = `${ly}px`;
         }
@@ -3641,7 +3728,7 @@
                 el('-count').textContent = `${alive}/${s.men.length}`;
                 el('-pips').innerHTML = s.men.map((u) => `<i style="background:${u.alive ? moraleColor(u.morale, u.panic) : '#334155'}"></i>`).join(''); // one dot for each man, in the colour of his morale
                 el('-leader').textContent = s.leader ? `${s.leader.rankLevel === 2 ? 'Çvş.' : 'Onb.'} ${s.leader.name}` : s.lost ? `† ${s.lost.name}` : '—';
-                el('-doing').textContent = doing; el('-doing').className = `text-[10px] ${alarm ? 'alarm' : 'text-slate-400'}`;
+                const mood = alarm ? null : squadMood(s); el('-doing').innerHTML = mood ? `${doing} · <span style="color:${MOOD_TONE[mood.tone]}">${mood.short}</span>` : doing; el('-doing').className = `text-[10px] ${alarm ? 'alarm' : 'text-slate-400'}`;
             }
         }
 
@@ -3727,13 +3814,14 @@
         function orderRetreat() {
             sfx.init(); const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive), withTank = tankUnit && tankUnit.alive && tankUnit.selected;
             if (!men.length && !withTank) { showToast('Önce bir manga seç.', 2000); return; }
-            const home = coverSpots.filter((s) => s.z > 24 && s.kind === COVER_KIND.trench), taken = new Set();
+            const home = coverSpots.filter((s) => s.z > 24 && s.kind === COVER_KIND.trench), taken = new Set(); let stubborn = 0;
             for (const s of new Set(men.map((u) => u.squad))) { lead(s, SHOUTS.orderRetreat); if (s.leader) sfx.playTrenchWhistle(s.leader.root.position); }
             for (const u of men) {
                 const p = u.root.position; let spot = null, best = Infinity; for (const s of home) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < best && !taken.has(s)) { best = d; spot = s; } } if (!spot) continue;
                 taken.add(spot); u.post = new THREE.Vector3(spot.x, 0, spot.z);
                 if (u.panic) { if (u.panic !== 'freeze') { u.panic = 'flee'; u.panicTime = 0; u.panicGoal = u.post.clone(); u.release(); u.cheer(6); } continue; }
                 u.stopBayonetCharge(); u.takeOrder(); hearOrder(u); u.focusTarget = null; u.targetPos = u.post.clone(); u.fallingBack = true;
+                if (u.vengeance > 0 || u.mood && u.mood[0] === 'blood') { u.orderLag += 2 + Math.random() * 1.5; if (stubborn++ < 2) shoutFrom(u, u.vengeance > 0 ? SHOUTS.unfinished : SHOUTS.stubborn, 'gold'); } // he does not want to go
             }
             if (withTank) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(getRoadCenterX(19), 0, 19); }
             wpRing.visible = false; showToast(men.length ? 'Geri çekil! Siperde toparlanıyorlar.' : 'Tank geri çekiliyor.', 2400);
@@ -3829,14 +3917,14 @@
         // The soldier or tank under the pointer, or failing that the closest one within a few pixels: from above a man is only a dozen pixels wide
         const onScreen = new THREE.Vector3();
         function unitNear(x, y, reach, fits = () => true) {
-            const hit = raycastAt(x, y).unitHits.map((h) => h.object.userData.unit).find((u) => u && u.alive && fits(u)); if (hit) return hit;
+            const hits = raycastAt(x, y).unitHits.map((h) => h.object.userData.unit).filter((u) => u && u.alive && fits(u)), man = hits.find((u) => u.type === 'infantry'); if (man) return man;
             let best = null, bestD = reach;
             for (const u of units) {
-                if (!u.alive || !fits(u) || !u.root.visible) continue;
+                if (!u.alive || !fits(u) || !u.root.visible || u.type === 'tank') continue;
                 onScreen.copy(u.root.position); onScreen.y += 0.9; onScreen.project(camera); const d = Math.hypot((onScreen.x * 0.5 + 0.5) * window.innerWidth - x, (-onScreen.y * 0.5 + 0.5) * window.innerHeight - y);
                 if (d < bestD) { best = u; bestD = d; }
             }
-            return best;
+            return best || hits[0] || null; // men walking beside the tank come before the tank
         }
 
         renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());

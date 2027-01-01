@@ -16,9 +16,9 @@ Branch: `feat/mangalar` · Oyun tek dosya: `index.html`
 | 5 | **Geri çekil (`R`):** manga kendi siperine koşar, orada toparlanır. Korkanlar da bu emri dinler. | ✅ **DONE** |
 | 6 | **Komutan vurulursa:** manga sarsılır, emirleri geç uygular. `P` ile yerine birini seçersin, seçmezsen bir süre sonra en kıdemli asker komutayı alır. | ✅ **DONE** |
 | 7 | **Telefon:** dokun = seç ya da yürü, parmakla kaydır = harita, iki parmak = yakınlaştır ve döndür, askere basılı tut = kartı. Küçük ekrana sığan düğmeler. | ✅ **DONE** |
-| 8 | **Asker kartı, kimlik:** adı soyadı, rütbesi, birliği ve mangası, yaşı, nereli olduğu, sivildeki işi, en yakın arkadaşı. | bekliyor |
-| 9 | **Asker kartı, ruh hali:** başına gerçekten ne geldiyse o. Örnek: cenge hazır, kana susamış, arkadaşının öcünü istiyor, korkmuş, "kaybediyoruz" diyor, acemi ve eli ayağı titriyor. Kendi ağzından bir cümle ve nedeni yazar. | bekliyor |
-| 10 | **Ruh hali savaşa yansır:** öç isteyen ve kana susayan daha zor korkar ama geri çekilmeye ayak sürür. | bekliyor |
+| 8 | **Asker kartı, kimlik:** adı soyadı, rütbesi, birliği ve mangası, yaşı, nereli olduğu, sivildeki işi, en yakın arkadaşı. | ✅ **DONE** |
+| 9 | **Asker kartı, ruh hali:** başına gerçekten ne geldiyse o. Örnek: cenge hazır, kana susamış, arkadaşının öcünü istiyor, korkmuş, "kaybediyoruz" diyor, acemi ve eli ayağı titriyor. Kendi ağzından bir cümle ve nedeni yazar. | ✅ **DONE** |
+| 10 | **Ruh hali savaşa yansır:** öç isteyen ve kana susayan daha zor korkar ama geri çekilmeye ayak sürür. | ✅ **DONE** |
 | 11 | **Denge:** savaşlar otomatik oynatılıp ölçülür. Önceki ölçüm: yalnız taarruz tuşu %47, bombayla oynayan %93 kazanıyor, 30 askerin 18'i gidiyor. | bekliyor |
 | 12 | **Son kontrol ve main'e alma:** bilgisayar ve telefon boyutunda deneme, sonra merge. | bekliyor |
 
