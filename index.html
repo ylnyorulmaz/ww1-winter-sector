@@ -84,12 +84,42 @@
         /* Hover Dossier Card */
         #dossier-tooltip {
             position: fixed; display: none; pointer-events: none; z-index: 35;
-            min-width: 230px; max-width: 280px;
+            width: 290px;
             background: rgba(9, 14, 24, 0.94);
             backdrop-filter: blur(10px);
             border: 1px solid rgba(148, 163, 184, 0.35);
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.78);
         }
+        /* Squad cards */
+        .squad-card {
+            background: linear-gradient(180deg, rgba(30, 41, 59, 0.88) 0%, rgba(15, 23, 42, 0.94) 100%);
+            border: 1px solid rgba(148, 163, 184, 0.28); border-left: 4px solid var(--squad); border-radius: 9px; padding: 6px 9px;
+            text-align: left; min-width: 0; flex: 1 1 0; cursor: pointer; transition: border-color 0.14s ease, background 0.14s ease; font-family: 'JetBrains Mono', monospace;
+        }
+        .squad-card:hover { background: rgba(51, 65, 85, 0.9); }
+        .squad-card.on { border-color: var(--squad); background: linear-gradient(180deg, rgba(51, 65, 85, 0.95) 0%, rgba(30, 41, 59, 0.97) 100%); }
+        .squad-card.gone { opacity: 0.4; cursor: default; }
+        .squad-card > * { pointer-events: none; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .squad-card .pips { display: flex; gap: 3px; margin: 4px 0; overflow: visible; }
+        .squad-card .pips i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+        .squad-card .alarm { color: #fca5a5; }
+        #dossier-tooltip.pinned { left: 50% !important; transform: translateX(-50%); top: 74px !important; bottom: auto; width: min(330px, calc(100vw - 16px)); max-width: none; }
+        #help-touch { display: none !important; }
+        @media (pointer: coarse) { .key, #help-mouse { display: none !important; } #help-touch { display: flex !important; } #orders button { min-height: 38px; } }
+        /* Phones: everything the thumb needs at the bottom, a thin line of numbers at the top */
+        @media (max-width: 640px), (max-height: 480px) {
+            .key, .roomy, #help-touch { display: none !important; }
+            #top-bar { top: 6px; left: 6px; right: 6px; flex-wrap: nowrap; } #forces { padding: 5px 9px; gap: 10px; flex-wrap: nowrap; }
+            #tools button { padding: 6px 8px; font-size: 10px; } #tools { flex-wrap: nowrap; }
+            #deck { left: 6px; right: 6px; bottom: 6px; width: auto !important; padding: 6px; border-radius: 10px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+            .squad-card { padding: 4px 7px; } .squad-card .pips { gap: 2px; margin: 3px 0; } .squad-card .pips i { width: 6px; height: 6px; }
+            #orders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 6px; font-size: 10px; } #orders button { padding: 3px 2px; min-height: 38px; white-space: nowrap; }
+            #toast { top: 76px !important; left: 6px; max-width: calc(100vw - 12px); }
+        }
+        @media (max-height: 480px) {
+            #deck { display: flex; gap: 6px; align-items: stretch; } #squad-cards { flex: 1 1 0; min-width: 0; } #orders { flex: 1 1 0; min-width: 0; margin-top: 0; } #orders button { min-height: 32px; }
+        }
+        @media (max-width: 400px) { #forces .narrow { display: none; } }
         #drop-overlay { pointer-events: none; opacity: 0; transition: opacity 0.2s ease; }
         #drop-overlay.active { opacity: 1; }
     </style>
@@ -123,9 +153,9 @@
     </div>
 
     <!-- Top Tactical Bar: Forces Status + Promotion Slots + Utility Controls -->
-    <div class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
-        <div class="hud-panel rounded-xl px-4 py-2.5 pointer-events-auto flex flex-wrap items-center gap-4">
-            <div>
+    <div id="top-bar" class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+        <div id="forces" class="hud-panel rounded-xl px-4 py-2.5 pointer-events-auto flex flex-wrap items-center gap-4">
+            <div class="roomy">
                 <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
                     <span class="font-mono-tech text-xs sm:text-sm font-bold tracking-wider text-slate-100">1916 // WINTER SECTOR</span>
@@ -133,7 +163,7 @@
                 <div class="text-[10px] font-mono-tech text-slate-400 mt-0.5">ASSAULT ON THE NORTHERN FARMHOUSE</div>
             </div>
 
-            <div class="h-7 w-px bg-slate-700/80 hidden sm:block"></div>
+            <div class="roomy h-7 w-px bg-slate-700/80"></div>
 
             <!-- Friendly Forces -->
             <div class="flex items-center gap-3 font-mono-tech text-xs">
@@ -153,21 +183,7 @@
                 </div>
             </div>
 
-            <div class="h-7 w-px bg-slate-700/80 hidden sm:block"></div>
-
-            <!-- Promotion Slot Tracker -->
-            <div class="flex items-center gap-2.5 font-mono-tech text-xs">
-                <div class="flex flex-col">
-                    <span class="text-[9px] text-amber-400/90 uppercase">Çavuş (SGT)</span>
-                    <span id="hud-sgt-slots" class="font-bold text-amber-300">0 / 1</span>
-                </div>
-                <div class="flex flex-col">
-                    <span class="text-[9px] text-sky-300/90 uppercase">Onbaşı (CPL)</span>
-                    <span id="hud-cpl-slots" class="font-bold text-sky-200">0 / 2</span>
-                </div>
-            </div>
-
-            <div class="h-7 w-px bg-slate-700/80 hidden sm:block"></div>
+            <div class="roomy h-7 w-px bg-slate-700/80"></div>
 
             <!-- Enemy Forces -->
             <div class="font-mono-tech text-xs">
@@ -181,43 +197,45 @@
         </div>
 
         <!-- Right: Utility Buttons -->
-        <div class="flex flex-wrap justify-end gap-1.5 pointer-events-auto">
-            <label for="glb-input" class="btn-mil cursor-pointer rounded-lg px-2.5 py-2 text-[11px] font-mono-tech font-semibold text-amber-300 flex items-center gap-1.5">
+        <div id="tools" class="flex flex-wrap justify-end gap-1.5 pointer-events-auto">
+            <label for="glb-input" class="roomy btn-mil cursor-pointer rounded-lg px-2.5 py-2 text-[11px] font-mono-tech font-semibold text-amber-300 flex items-center gap-1.5">
                 <span>Load Mark 1.glb</span>
             </label>
             <input id="glb-input" type="file" accept=".glb,.gltf" class="hidden" />
             <button id="btn-audio" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-emerald-300">Audio: ON</button>
-            <button id="btn-weather" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-sky-200">Snow: ON</button>
-            <button id="btn-reset-cam" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-slate-200">Reset Cam</button>
+            <button id="btn-weather" class="roomy btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-sky-200">Snow: ON</button>
+            <button id="btn-reset-cam" class="roomy btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-slate-200">Reset Cam</button>
         </div>
     </div>
 
     <!-- Toast Notification -->
-    <div id="toast" class="fixed top-24 left-4 z-20 hud-panel rounded-lg px-3.5 py-2 text-xs font-mono-tech text-amber-200 border-amber-500/40 opacity-0 transition-opacity duration-300 pointer-events-none">
+    <div id="toast" style="top:110px" class="fixed left-4 z-20 hud-panel rounded-lg px-3.5 py-2 text-xs font-mono-tech text-amber-200 border-amber-500/40 opacity-0 transition-opacity duration-300 pointer-events-none">
         Ready.
     </div>
 
-    <!-- Bottom-Left: Tactical Command Deck -->
-    <div class="fixed bottom-3 left-3 z-20 hud-panel rounded-xl p-3 max-w-xl pointer-events-auto">
-        <div class="flex flex-wrap items-center gap-1.5">
-            <button id="btn-sel-tank" class="btn-mil rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-amber-200 font-semibold">[1] Mark I</button>
-            <button id="btn-sel-inf" class="btn-mil rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-emerald-200 font-semibold">[2] Infantry</button>
-            <button id="btn-sel-all" class="btn-mil rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-slate-100 font-semibold">[3] All</button>
-            <div class="h-5 w-px bg-slate-700 mx-0.5"></div>
-            <button id="btn-charge" class="btn-charge rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-amber-50 font-bold tracking-wide">[SPACE] ASSAULT</button>
-            <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-rose-50 font-bold tracking-wide">[B] BAYONET</button>
-            <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-amber-50 font-bold tracking-wide">[G] EL BOMBASI</button>
-            <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-[11px] font-mono-tech text-emerald-50 font-bold tracking-wide" disabled>[P] PROMOTE</button>
+    <!-- Bottom-Left: squads and orders -->
+    <div id="deck" class="fixed bottom-3 left-3 z-20 hud-panel rounded-xl p-3 pointer-events-auto" style="width:min(640px, calc(100vw - 24px))">
+        <div id="squad-cards" class="flex gap-1.5"></div>
+        <div id="orders" class="mt-2 flex flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
+            <button id="btn-sel-tank" class="btn-mil rounded-lg px-2.5 py-1.5 text-amber-200 font-semibold"><span class="key">[4] </span>TANK</button>
+            <button id="btn-sel-all" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-semibold"><span class="key">[5] </span>HEPSİ</button>
+            <button id="btn-charge" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[SPACE] </span>TAARRUZ</button>
+            <button id="btn-cover" class="btn-mil rounded-lg px-2.5 py-1.5 text-sky-200 font-bold"><span class="key">[C] </span>SİPER AL</button>
+            <button id="btn-retreat" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold"><span class="key">[R] </span>GERİ ÇEKİL</button>
+            <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-rose-50 font-bold"><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
+            <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[G] </span><span id="bomb-count">BOMBA</span></button>
+            <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled><span class="key">[P] </span>KOMUTAN SEÇ</button>
         </div>
-        <div id="sel-summary" class="mt-2 text-[11px] font-mono-tech text-emerald-300">
-            Selected: None — Hover any unit to inspect Dossier
+        <div id="sel-summary" class="roomy mt-2 text-[11px] font-mono-tech text-emerald-300"></div>
+        <div id="help-mouse" class="roomy mt-1.5 pt-1.5 border-t border-slate-700/60 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
+            <span><strong class="text-slate-200">1 2 3 / tıkla:</strong> manga seç</span>
+            <span><strong class="text-slate-200">Shift+1 2 3:</strong> ekle</span>
+            <span><strong class="text-slate-200">Sağ tık:</strong> yürü, ateş et, eve gir</span>
+            <span><strong class="text-slate-200">Üstüne gel:</strong> asker kartı</span>
+            <span><strong class="text-slate-200">WASD Q E:</strong> kamera</span>
         </div>
-        <div class="mt-1.5 pt-1.5 border-t border-slate-700/60 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
-            <span><strong class="text-slate-200">Hover:</strong> Dossier</span>
-            <span><strong class="text-slate-200">LMB/Drag:</strong> Select</span>
-            <span><strong class="text-slate-200">RMB:</strong> Move/Attack</span>
-            <span><strong class="text-slate-200">WASD:</strong> Pan</span>
-            <span><strong class="text-slate-200">Q/E:</strong> Rotate</span>
+        <div id="help-touch" class="roomy mt-1.5 pt-1.5 border-t border-slate-700/60 flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
+            <span><strong class="text-slate-200">Mangaya dokun:</strong> seç</span><span><strong class="text-slate-200">Yere dokun:</strong> yürüsünler</span><span><strong class="text-slate-200">Düşmana dokun:</strong> ateş</span><span><strong class="text-slate-200">Basılı tut:</strong> asker kartı</span><span><strong class="text-slate-200">Kaydır, iki parmak:</strong> kamera</span>
         </div>
     </div>
 
@@ -509,6 +527,21 @@
             'Wilhelm Hoffmann', 'Ernst Koch', 'Paul Richter', 'Max Klein', 'Lukas Wolf',
             'Josef Brandt', 'Anton Krüger', 'Emil Vogt' // the machine gun team
         ];
+        // Who they were before the war: [age, where from, trade]. The 4th Royal Fusiliers were Londoners, the 112th came from Baden. Friends (see FRIENDS) come from the same street.
+        const ALLIED_LIVES = [
+            [31, 'Hackney', 'matbaacı'], [19, 'Bethnal Green', 'fırıncı çırağı'], [20, 'Bethnal Green', 'gazete satıcısı'], [24, 'Poplar', 'liman işçisi'], [22, 'Poplar', 'halatçı'],
+            [34, 'Hackney', 'polis memuru'], [19, 'Camden', 'kasap çırağı'], [23, 'Camden', 'arabacı'], [20, 'Lambeth', 'tiyatro ışıkçısı'], [25, 'Lambeth', 'marangoz'],
+            [33, 'Stepney', 'liman ustabaşısı'], [19, 'Hoxton', 'terzi çırağı'], [22, 'Hoxton', 'terzi'], [20, 'Islington', 'sütçü'], [26, 'Islington', 'öğretmen'],
+            [35, 'Stepney', 'eski denizci'], [19, 'Shoreditch', 'ayakkabı boyacısı'], [21, 'Shoreditch', 'mobilyacı'], [19, 'Southwark', 'bahçıvan yamağı'], [27, 'Southwark', 'bira fabrikası işçisi'],
+            [30, 'Battersea', 'demiryolu makasçısı'], [20, 'Fulham', 'postacı'], [24, 'Fulham', 'bakkal'], [19, 'Deptford', 'tornacı çırağı'], [23, 'Deptford', 'kazancı'],
+            [36, 'Battersea', 'boksör'], [19, 'Peckham', 'kitapçı çırağı'], [25, 'Peckham', 'duvarcı'], [20, 'Whitechapel', 'berber çırağı'], [22, 'Whitechapel', 'kemancı']
+        ];
+        const ENEMY_LIVES = [
+            [34, 'Karlsruhe', 'ormancı'], [19, 'Freiburg', 'saatçi çırağı'], [23, 'Freiburg', 'dülger'], [20, 'Mannheim', 'fabrika işçisi'], [25, 'Mannheim', 'vinççi'],
+            [32, 'Karlsruhe', 'bağcı'], [19, 'Lörrach', 'dokumacı'], [24, 'Lörrach', 'çiftçi'], [20, 'Donaueschingen', 'öğrenci'], [26, 'Donaueschingen', 'biracı'],
+            [29, 'Heidelberg', 'demirci'], [22, 'Heidelberg', 'kilitçi'], [21, 'Offenburg', 'değirmenci']
+        ];
+        const FRIENDS = [5, 2, 1, 4, 3, 0, 7, 6, 9, 8]; // within a squad of ten: who grew up with whom
         const TANK_CREW = [
             { role: 'Commander', rank: 'Lt.', name: 'Reginald Vance' },
             { role: 'Driver', rank: 'Cpl.', name: 'Samuel Briggs' },
@@ -519,28 +552,32 @@
 
         const MAP_SIZE = 120;
         const HALF_MAP = MAP_SIZE / 2;
-        const MAX_CORPORALS = 2;
-        const MAX_SERGEANTS = 1;
-        const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.34, enemy: 0.6 };
+        // Three squads of ten, numbered from the left. The middle one has the sergeant, the other two a corporal (rank 2 and 1).
+        const SQUADS = [{ no: 1, place: 'Sol kanat', rank: 1, color: 0x60a5fa, css: '#93c5fd' }, { no: 2, place: 'Merkez', rank: 2, color: 0x34d399, css: '#6ee7b7' }, { no: 3, place: 'Sağ kanat', rank: 1, color: 0xfbbf24, css: '#fcd34d' }];
+        const RANK_BONUS = [0, 15, 25]; // extra strength of a corporal and a sergeant
+        const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.32, enemy: 0.66 };
         const SHELL = { radius: 4.6, damage: 105, spread: 3.2, reload: 6.2 }, TANK_MG = { hit: 0.2, damage: 14 };
         const GRENADE_RANGE = 13;
         // The attackers' hand grenades (No. 5 Mills). One unit is about a metre: an average soldier of 1916 threw it 15 to 20 m, and each man went over the top with two.
         const MILLS = { range: [15, 17, 20], radius: 4.4, damage: 125, carried: 2, throwers: 3, wait: 9, runUp: 11 };
 
+        // An upright phone sees a narrow strip of the field, so it starts from higher up
+        const viewStart = () => (window.innerWidth / window.innerHeight < 0.8 ? { x: -3, z: 13, zoom: 1.55 } : { x: 0, z: 12.5, zoom: 1.12 }), onTouch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        const ZOOM_NEAR = 0.42, ZOOM_FAR = 1.85;
         const state = {
             time: 0,
             weatherEnabled: true,
             keys: {},
-            camTarget: new THREE.Vector3(0, 0, 4),
+            camTarget: new THREE.Vector3(viewStart().x, 0, viewStart().z),
             camYaw: Math.PI * 0.22,
-            camZoom: 1.0,
+            camZoom: viewStart().zoom,
             isCamDrag: false,
             camDragMode: 'pan',
             dragStart: { x: 0, y: 0 },
             isMarquee: false,
             marqueeStart: { x: 0, y: 0 },
             selectedUnits: new Set(),
-            hoveredUnit: null,
+            hoveredUnit: null, pinned: false,      // pinned: a finger opened the card, it stays until the next tap
             mouseScreen: { x: 0, y: 0 },
             bayonetCooldown: 0,
             bombCooldown: 0, aimingBomb: false, aimDown: false,
@@ -567,10 +604,10 @@
         const hudEnemyInf = document.getElementById('hud-enemy-inf');
         const hudTankHpBar = document.getElementById('hud-tank-hp-bar');
         const hudTankHpTxt = document.getElementById('hud-tank-hp-txt');
-        const hudSgtSlots = document.getElementById('hud-sgt-slots');
-        const hudCplSlots = document.getElementById('hud-cpl-slots');
         const selSummaryEl = document.getElementById('sel-summary');
         const btnBayonet = document.getElementById('btn-bayonet');
+        const bayonetLabel = document.getElementById('bayonet-label'), bombCount = document.getElementById('bomb-count');
+        document.getElementById('squad-cards').innerHTML = SQUADS.map((s) => `<button id="squad-${s.no}" class="squad-card" style="--squad:${s.css}"><span class="text-[11px] font-bold"><span style="color:${s.css}">${s.no}. MANGA</span> <span id="squad-${s.no}-count" class="text-slate-100"></span></span><span id="squad-${s.no}-pips" class="pips"></span><span id="squad-${s.no}-leader" class="text-[10px] text-slate-300"></span><span id="squad-${s.no}-doing" class="text-[10px] text-slate-400"></span></button>`).join('');
         const btnBomb = document.getElementById('btn-bomb'), bombLabel = document.getElementById('bomb-label'), hudGun = document.getElementById('hud-mg');
         const btnPromote = document.getElementById('btn-promote');
         const outcomeModal = document.getElementById('outcome-modal');
@@ -986,29 +1023,18 @@
             return tex;
         }
 
-        function createRankBadgeTexture(rankLevel) {
-            const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+        // Badge over the head of a squad leader: the number of the squad, with his chevrons below
+        function createLeaderBadgeTexture(squad, rankLevel) {
+            const c = document.createElement('canvas'); c.width = 128; c.height = 160;
             const ctx = c.getContext('2d');
-            ctx.clearRect(0, 0, 128, 128);
-            // Shield backdrop
-            ctx.fillStyle = rankLevel === 2 ? 'rgba(120, 53, 15, 0.92)' : 'rgba(12, 74, 110, 0.92)';
-            ctx.strokeStyle = rankLevel === 2 ? '#fbbf24' : '#7dd3fc';
-            ctx.lineWidth = 6;
-            ctx.beginPath(); ctx.arc(64, 64, 48, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            // Chevrons
-            ctx.strokeStyle = rankLevel === 2 ? '#fde68a' : '#e0f2fe';
-            ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-            const count = rankLevel === 2 ? 3 : 2;
-            const startY = rankLevel === 2 ? 42 : 52;
-            for (let i = 0; i < count; i++) {
-                const y = startY + i * 20;
-                ctx.beginPath(); ctx.moveTo(36, y + 14); ctx.lineTo(64, y - 4); ctx.lineTo(92, y + 14); ctx.stroke();
-            }
+            ctx.fillStyle = 'rgba(9, 14, 24, 0.9)'; ctx.strokeStyle = squad.css; ctx.lineWidth = 7; ctx.lineJoin = ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(14, 12); ctx.lineTo(114, 12); ctx.lineTo(114, 108); ctx.lineTo(64, 150); ctx.lineTo(14, 108); ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = squad.css; ctx.font = 'bold 70px "JetBrains Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(squad.no), 64, 52);
+            ctx.lineWidth = 7; for (let i = 0; i <= rankLevel; i++) { const y = 88 + i * 13; ctx.beginPath(); ctx.moveTo(40, y + 11); ctx.lineTo(64, y); ctx.lineTo(88, y + 11); ctx.stroke(); }
             const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
             return tex;
         }
-        const cplBadgeMat = new THREE.SpriteMaterial({ map: createRankBadgeTexture(1), transparent: true, depthTest: false });
-        const sgtBadgeMat = new THREE.SpriteMaterial({ map: createRankBadgeTexture(2), transparent: true, depthTest: false });
+        const leaderBadgeMats = SQUADS.map((s) => [null, 1, 2].map((rank) => rank && new THREE.SpriteMaterial({ map: createLeaderBadgeTexture(s, rank), transparent: true, depthTest: false })));
 
         // Badge over a shaken soldier: one drawing per reaction
         function createMoraleBadgeTexture(kind) {
@@ -1249,6 +1275,7 @@
             barricade: { label: 'Barikatın arkasında', bonus: 15, hit: 0.45 }, window: { label: 'Evin penceresinde', bonus: 20, hit: 0.17 }, indoors: { label: 'Evin içinde', bonus: 16, hit: 0.6 }, nest: { label: 'Makineli yuvasında', bonus: 20, hit: 0.07, flank: 0.5 }
         };
         const coverSpots = [], buildings = []; // buildings: footprints nobody can walk or see through
+        for (const c of SHELL_HOLES) for (let i = 0; i < 3; i++) coverSpots.push({ x: c.x + Math.cos(i * 2.094 + 0.5) * c.r * 0.45, z: c.z + Math.sin(i * 2.094 + 0.5) * c.r * 0.45, side: 'friendly', kind: COVER_KIND.crater });
         for (const c of CRATERS) if (!c.burning) for (let i = 0; i < 5; i++) coverSpots.push({ x: c.x + Math.cos(i * 1.257) * c.r * 0.5, z: c.z + Math.sin(i * 1.257) * c.r * 0.5, kind: COVER_KIND.crater });
         const plain = (color, roughness = 0.95) => new THREE.MeshStandardMaterial({ color, roughness });
         const woodMat = withSnow(plain(0x54412f), 0.85), darkWoodMat = withSnow(plain(0x352a21), 0.7), bareWoodMat = plain(0x3b2e23);
@@ -1558,6 +1585,8 @@
             g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: 0x8795a8, transparent: true, opacity: 0.5 })));
             scene.add(g);
         })();
+        // The trench runs past the cottages: no hiding place inside a wall
+        for (let i = coverSpots.length - 1; i >= 0; i--) if (buildings.some((b) => insideBuilding(b, coverSpots[i].x, coverSpots[i].z, 0.55))) coverSpots.splice(i, 1);
 
         // Watchtower with Sweeping Volumetric Searchlight
         let searchlightPivot = null;
@@ -2317,6 +2346,12 @@
             blaze: ['Gelin lan, gelin!', 'Hepinizi gömeceğim!', 'Ateş! Ateş! Ateş!'],
             alone: ['Kimse yok mu?!', 'Tek kaldım lan!', 'Beni bırakmayın!'],
             loss: [['Yarımız gitti lan!', 'Yarımız yok!'], ['Birer birer gidiyoruz!', 'Böyle giderse biteriz!'], ['Bittik biz, bittik!', 'Kimse kalmadı!']],
+            unfinished: ['İşim bitmedi benim!', 'Onu orada bırakmam!'],
+            stubborn: ['Daha yeni başladık!', 'Dönmem lan, bırakın!'],
+            orderRetreat: ['Geri çekilin! Sipere dönün!', 'Geri, geri, geri!', 'Arkana bakma, koş!'],
+            orderCover: ['Siper al!', 'Herkes siper alsın!', 'Yatın, siper!'],
+            orderMove: ['Manga, beni takip et!', 'İleri, aralıklı gidin!', 'Haydi, yürüyün!'], orderFire: ['Şuna ateş edin!', 'Hedef karşıda, ateş!'],
+            takeCommand: ['Komuta bende, beni dinleyin!', 'Artık ben varım, toplanın!'],
             leaderLost: ['Çavuş vuruldu!', 'Komutan gitti!'],
             tankLost: ['Asiktir, tankımız devre dışı kaldı!', 'Şimdi bok yedik!'],
             tankCover: ['Tankın arkasına, siper al!', 'Enkaza sığının!'],
@@ -2339,6 +2374,67 @@
             tankAlone: ['Tank yalnız kaldı, bombayla gidin!', 'Piyadesi yok bunun, yürüyün!'], intoHouse: ['Eve girin, eve!', 'Pencerelere geçin!'], outOfHouse: ['Ev başımıza yıkılıyor, çıkın!'],
             bombThrow: ['Bomba gidiyor!', 'Al bunu, sıcak sıcak!', 'Yatın, bomba!'], bombSeen: ['Bomba! Bomba!', 'El bombası lan!']
         };
+        // ---- What goes on in a man's head -------------------------------------------------------------------------
+        // A mood is never rolled: it follows from what happened to this man. short: on the squad card, lines: in his own words, why: the event behind it.
+        const MOOD_TONE = { calm: '#6ee7b7', hot: '#fb923c', rage: '#f87171', fear: '#fcd34d', sad: '#93c5fd' };
+        const firstName = (u) => u.name.split(' ')[0], ago = (t) => { const s = Math.max(1, Math.round(state.time - t)); return s < 60 ? `${s} saniye önce` : `${Math.floor(s / 60)} dakika önce`; };
+        const MOODS = {
+            revenge: { tone: 'rage', title: 'Arkadaşının öcünü istiyor', short: 'öç istiyor', lines: (u) => [`${firstName(u.friend)} gitti. Bunun hesabını soracağım.`, `${firstName(u.friend)} için. Hepsi için.`] },
+            grief: { tone: 'sad', title: 'Arkadaşını kaybetti', short: 'yas tutuyor', lines: (u) => [`${firstName(u.friend)}... kalk oğlum, kalk...`, `Annesine ne diyeceğim ben şimdi?`] },
+            blood: { tone: 'hot', title: 'Kana susamış', short: 'kana susamış', lines: () => ['Sıradaki kim lan, sıradaki!', 'Durdurmayın beni, yeni ısındım.'] },
+            winning: { tone: 'hot', title: 'Zaferin kokusunu aldı', short: 'kazanıyoruz diyor', lines: (u) => u.team === 'friendly' ? ['Çözülüyorlar, bastıralım!', 'Bu gece o evde uyuruz.'] : ['Kırıldılar, geri püskürttük!', 'Bu kapıdan kimse giremez.'] },
+            ready: { tone: 'calm', title: 'Cenge hazır', short: 'cenge hazır', lines: () => ['Düdük çalsın yeter.', 'Tüfeğim temiz, ben hazırım.', 'Haydi, bitirelim şu işi.'] },
+            tank: { tone: 'calm', title: 'Tanka güveniyor', short: 'tanka güveniyor', lines: () => ['Bu canavar yanımızdayken bize bir şey olmaz.', 'Önümde yirmi sekiz ton demir var, rahatım.'] },
+            rallied: { tone: 'calm', title: 'Kendine geldi', short: 'toparlandı', lines: () => ['Tamam, geçti. Ellerim duruldu.', 'Bir daha öyle donup kalmam.'] },
+            rest: { tone: 'calm', title: 'Nefes alıyor', short: 'nefes alıyor', lines: () => ['İki dakika ver, yine çıkarım.', 'Siperin çamuruna hasret kalmışım.'] },
+            tense: { tone: 'calm', title: 'Gergin, bekliyor', short: 'gergin', lines: () => ['Bu sessizliği hiç sevmedim.', 'Beklemek vurulmaktan beter.'] },
+            green: { tone: 'fear', title: 'Acemi, eli ayağı titriyor', short: 'eli titriyor', lines: () => ['Tüfeği doldurdum mu ben? Doldurdum... doldurdum mu?', 'Talimde böyle değildi bu.', 'Dizlerim beni dinlemiyor.'] },
+            fire: { tone: 'fear', title: 'Mermi yağmuru altında', short: 'ateş altında', lines: () => ['Kafamı kaldırsam gidecek.', 'Vız vız geçiyor, duyuyor musun?'] },
+            hurt: { tone: 'fear', title: 'Yaralı, dişini sıkıyor', short: 'yaralı', lines: () => ['Bir şeyim yok... bir şeyim yok.', 'Kanıyor ama yürürüm.'] },
+            lost: { tone: 'fear', title: 'Başsız kaldı', short: 'komutanını arıyor', lines: () => ['Şimdi kim ne yapacağımızı söyleyecek?', 'Komutan olmadan nereye gidiyoruz?'] },
+            losing: { tone: 'fear', title: 'Kaybediyoruz diyor', short: 'kaybediyoruz diyor', lines: (u) => u.team === 'friendly' ? ['Bu evi alamayız biz.', 'Kaç kişi kaldık ki?'] : ['Bu evi tutamayız artık.', 'Destek gelmeyecek, biliyorum.'] },
+            alone: { tone: 'fear', title: 'Tek başına kaldı', short: 'tek kaldı', lines: () => ['Herkes nerede?', 'Ses verin lan, biri ses versin!'] },
+            scared: { tone: 'fear', title: 'Korkmuş', short: 'korkuyor', lines: () => ['Eve dönmek istiyorum.', 'Bir daha çıkmam o çukurdan.'] },
+            freeze: { tone: 'fear', title: 'Korkudan donup kaldı', short: 'donup kaldı', lines: () => ['...', 'Kıpırdayamıyorum.'] },
+            cower: { tone: 'fear', title: 'Sindi, duymuyor', short: 'sindi', lines: () => ['Bitsin, bitsin, bitsin...', 'Görmezlerse vuramazlar.'] },
+            flee: { tone: 'fear', title: 'Kaçıyor', short: 'kaçıyor', lines: () => ['Ben bu işte yokum!', 'Canımı kurtarayım, gerisi boş.'] },
+            blaze: { tone: 'rage', title: 'Gözü döndü', short: 'gözü döndü', lines: () => ['Gelin lan! Hepiniz gelin!', 'Öldüreceğim, öldüreceğim...'] }
+        };
+        // The first thing on this list that is true for him is what he feels: [mood, why]
+        function readMood(u) {
+            const us = lossShare(u.team), them = lossShare(u.team === 'friendly' ? 'enemy' : 'friendly'), pal = u.friend, squadLeft = u.squad ? u.squad.men.filter((o) => o.alive).length : 10, percent = (v) => `%${Math.round(v * 100)}`;
+            const palWhy = pal && u.friendLostAt ? `${pal.name} ${ago(u.friendLostAt)} ${pal.fled ? 'kaçtı' : 'vuruldu'}` : '';
+            if (u.panic) return [u.panic, palWhy && state.time - u.friendLostAt < 60 ? palWhy : us >= 0.5 ? `Birliğin ${percent(us)} kadarı gitti` : u.alone ? 'Yanında kimse yok' : 'Gördükleri ağır geldi'];
+            if (u.vengeance > 0) return ['revenge', palWhy];
+            if (u.suppression > 0.35) return ['fire', 'Makineli onu tarıyor'];
+            if (u.hp < 50) return ['hurt', `Vuruldu, gücünün ${percent(u.hp / u.maxHp)} kadarı kaldı`];
+            if (u.friendLostAt && !pal.fled && state.time - u.friendLostAt < 45) return ['grief', palWhy];
+            if (u.kills >= 2 && state.time - u.lastKillAt < 30 && u.morale >= 55) return ['blood', `${u.kills} düşman vurdu, sonuncusu ${ago(u.lastKillAt)}`];
+            if (state.time - u.ralliedAt < 15 && u.ralliedBy && u.morale >= MORALE_SHAKEN) return ['rallied', `${u.ralliedBy.name} onu ayağa kaldırdı`];
+            if (u.alone) return ['alone', 'En yakın arkadaşı 11 metreden uzakta'];
+            if (u.morale < 78 && (us >= 0.5 && us > them || u.squad && squadLeft <= 4)) return ['losing', u.squad && squadLeft <= 4 ? `Mangasından ${squadLeft} kişi kaldı` : `Birliğin ${percent(us)} kadarı gitti`];
+            if (u.squad && !u.squad.leader && u !== u.squad.leader) return ['lost', u.squad.lost ? `${u.squad.lost.name} vuruldu, yerine geçen yok` : 'Başında komutan yok'];
+            if (u.experience === 0 && (u.morale < 62 || u.firedAt < 0)) return ['green', u.firedAt < 0 ? 'İlk çatışması, daha hiç ateş etmedi' : 'İlk çatışması'];
+            if (u.morale < MORALE_SHAKEN) return ['scared', u.cover ? 'Siperde ama siniri bozuk' : 'Açıkta kaldı'];
+            if (them >= 0.5 && them > us) return ['winning', `Karşı tarafın ${percent(them)} kadarı gitti`];
+            if (u.resting && u.firedAt > 0) return ['rest', 'Kendi siperinde'];
+            if (u.team === 'friendly' && tankUnit && tankUnit.alive && u.root.position.distanceTo(tankUnit.root.position) < 7) return ['tank', 'Mark I hemen yanında'];
+            if (u.morale >= 74) return ['ready', u.experience === 2 ? 'Kıdemli, bunu çok gördü' : u.nearLeader ? 'Komutanı yanında' : 'Arkadaşları yanında'];
+            return ['tense', u.team === 'enemy' ? 'Sisin içinden ne çıkacağını bilmiyor' : 'Ne zaman emir gelecek diye bekliyor'];
+        }
+        // The mood most of a squad shares, if at least a third of it does
+        function squadMood(squad) {
+            const count = new Map(); for (const u of squad.men) if (u.alive && u.mood) count.set(u.mood[0], (count.get(u.mood[0]) || 0) + 1);
+            const top = [...count].sort((a, b) => b[1] - a[1])[0], alive = squad.men.filter((u) => u.alive).length; return top && top[1] * 3 >= alive ? { ...MOODS[top[0]], n: top[1], alive } : null;
+        }
+
+        // His best friend fell. Those who still have their nerve want blood for it, the others go to pieces a little.
+        function friendLost(u, lost) {
+            u.friendLostAt = state.time; if (lost.fled) return;
+            if (!u.panic && u.morale >= [86, 68, 45][u.experience]) { u.vengeance = 25; u.cheer(12); shoutFrom(u, [`${firstName(lost)}! Ulan sizi...`, `${firstName(lost)} gitti lan! Geberteceğim sizi!`], 'gold', true); }
+            else { u.scare(14); shoutFrom(u, [`${firstName(lost)}! Hayır, hayır...`, `${firstName(lost)} vuruldu! Kalk oğlum!`], 'panic', true); }
+        }
+
         const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
         // What a soldier can hide behind right now: { label, bonus, hit } where hit is the share of shots that still find them
@@ -2408,6 +2504,7 @@
             }
             for (const u of units) if (u.alive && u.type === 'infantry' && u.team !== lost.team && u.root.position.distanceTo(lost.root.position) < 27) u.cheer(1.6);
             if (wasLeader && mates.length) shoutFrom(pick(mates), SHOUTS.leaderLost);
+            if (lost.friend && lost.friend.alive && !lost.friend.surrendered) friendLost(lost.friend, lost);
             const stage = lossStage(lossShare(lost.team));
             if (stage > state.lossStage[lost.team]) {
                 state.lossStage[lost.team] = stage;
@@ -2547,12 +2644,17 @@
                 scene.add(this.root);
                 this.buildBody();
 
-                this.auraColor = 0; // ring of a promoted soldier
+                this.fallingBack = false; // running back to his own trench on the player's order
+                [this.age, this.home, this.trade] = [25, '', '']; this.friend = null; // the man he joined up with
+                this.mood = null; this.friendLostAt = 0; this.vengeance = 0; this.lastKillAt = -99; this.ralliedBy = null;
+                this.post = null; this.orderLag = 0; // his place in the last order, and how long before he moves
+                this.squad = null;  // one of the three squads, for the attackers
+                this.auraColor = 0; // ring of a squad leader
 
                 // Floating Rank Chevron Badge, and the badge that shows how a shaken soldier is doing
-                this.rankSprite = new THREE.Sprite(cplBadgeMat);
-                this.rankSprite.scale.set(0.52, 0.52, 1);
-                this.rankSprite.position.y = 2.25;
+                this.rankSprite = new THREE.Sprite(leaderBadgeMats[0][1]);
+                this.rankSprite.scale.set(1.2, 1.5, 1);
+                this.rankSprite.position.y = 2.9;
                 this.rankSprite.visible = false;
                 this.root.add(this.rankSprite);
                 this.moraleSprite = new THREE.Sprite(moraleBadgeMats.shaken);
@@ -2570,7 +2672,7 @@
                 this.bombs = team === 'friendly' ? MILLS.carried : 0; this.bombOrder = null;
                 this.targetPos = null; this.focusTarget = null;
                 this.fireCD = 0.5 + Math.random() * 1.2;
-                this.meleeCD = 0; this.recoilTimer = 0;
+                this.meleeCD = 0; this.recoilTimer = 0; this.firedAt = -99;
                 this.bayonetActive = false; this.bayonetTimer = 0;
                 this.flinchTimer = 0; this.deathProgress = 0;
                 this.barkCD = 2 + Math.random() * 16;
@@ -2655,25 +2757,22 @@
             getRankTitle() {
                 const exp = EXPERIENCE[this.experience].label;
                 if (this.role) return `${{ gunner: 'Makineli nişancısı', loader: 'Şeritçi', carrier: 'Cephaneci' }[this.role]} · ${exp}`;
-                if (this.team === 'enemy') return this.isLeader ? 'Çavuş / Unteroffizier' : `Er / Schütze · ${exp}`;
-                if (this.rankLevel === 2) return `Çavuş / Sergeant · ${exp}`;
-                if (this.rankLevel === 1) return `Onbaşı / Corporal · ${exp}`;
-                return `Er / Private · ${exp}`;
+                if (this.team === 'enemy') return this.isLeader ? 'Çavuş (Unteroffizier)' : `Er (Schütze) · ${exp}`;
+                if (this.rankLevel === 2) return `Çavuş (Sergeant) · ${exp}`;
+                if (this.rankLevel === 1) return `Onbaşı (Corporal) · ${exp}`;
+                return `Er (Private) · ${exp}`;
             }
 
-            promote() {
-                if (this.rankLevel >= 2 || !this.alive) return false;
-                this.rankLevel++;
-                const hpBonus = this.rankLevel === 2 ? 45 : 35;
-                this.maxHp += hpBonus;
-                this.hp = Math.min(this.maxHp, this.hp + hpBonus);
-                this.rankSprite.material = this.rankLevel === 2 ? sgtBadgeMat : cplBadgeMat;
-                this.rankSprite.visible = true;
-                this.auraColor = this.rankLevel === 2 ? 0xfbbf24 : 0x38bdf8;
+            // Puts him at the head of his squad. At the start of a battle it is simply so; in battle the others see it happen.
+            takeCommand(rank, inBattle = true) {
+                if (!this.alive || !this.squad) return false;
+                const more = RANK_BONUS[rank] - RANK_BONUS[this.rankLevel]; this.maxHp += more; this.hp = Math.min(this.maxHp, this.hp + more);
+                this.rankLevel = rank; this.squad.leader = this; this.squad.leaderless = 0;
+                this.rankSprite.material = leaderBadgeMats[this.squad.no - 1][rank]; this.rankSprite.visible = true; this.auraColor = this.squad.color;
+                if (!inBattle) return true;
                 this.cheer(35); this.rallyCD = Math.min(this.rallyCD, 1);
-                for (const u of squadOf(this.team)) if (u !== this && u.alive && u.root.position.distanceTo(this.root.position) < 9) u.cheer(8);
-                sfx.playPromotionChime();
-                spawnBark(this.root.position, this.rankLevel === 2 ? 'PROMOTED: ÇAVUŞ!' : 'PROMOTED: ONBAŞI!', 'gold');
+                for (const u of this.squad.men) if (u !== this && u.alive && u.root.position.distanceTo(this.root.position) < 14) u.cheer(8);
+                sfx.playPromotionChime(); shoutFrom(this, SHOUTS.takeCommand, 'gold', true);
                 updateHUD();
                 return true;
             }
@@ -2682,8 +2781,8 @@
                 if (!this.alive) return false;
                 this.cheer(16); // the whistle carries everyone a little
                 if (this.panic) { if (Math.random() < 0.5) shoutFrom(this, SHOUTS.refuse, 'panic'); return false; }
-                this.bayonetActive = true; this.drill = this.bombOrder = null; this.hunt = false; this.release();
-                this.bayonetTimer = 9.0;
+                this.bayonetActive = true; this.drill = this.bombOrder = null; this.hunt = this.fallingBack = false; this.release();
+                this.bayonetTimer = 9.0; this.post = null;
                 this.bayonetBlade.visible = true;
                 this.targetPos = null;
                 this.focusTarget = null;
@@ -2698,7 +2797,7 @@
                 this.flinchTimer = 0.16;
                 if (this.hp > 0) { this.scare(5 + dmg * 0.12); return; }
                 this.hp = 0;
-                if (attacker) { attacker.kills = (attacker.kills || 0) + 1; if (attacker.cheer) attacker.cheer(5); }
+                if (attacker) { attacker.kills = (attacker.kills || 0) + 1; attacker.lastKillAt = state.time; if (attacker.cheer) attacker.cheer(5); }
                 if (this.team === 'enemy' && attacker && attacker.type === 'infantry' && Math.random() < 0.3) shoutFrom(attacker, SHOUTS.kill);
                 this.fall = pick([[-1, 0], [1, 0], [-0.9, 0.5], [0.3, 1], [0.3, -1]]); // which way the body drops: pitch, roll
                 this.leaveFight();
@@ -2710,6 +2809,7 @@
                 this.stopBayonetCharge();
                 state.selectedUnits.delete(this);
                 this.moraleSprite.visible = this.rankSprite.visible = false;
+                if (this.squad && this.squad.leader === this) this.squad.loseLeader(this);
                 onSquadLoss(this, this.fled ? 6 : 9);
                 updateHUD();
                 checkBattleOutcome();
@@ -2725,7 +2825,7 @@
 
             scare(amount) {
                 if (!this.alive || this.surrendered) return;
-                const steel = (this.cover ? 0.75 : 1) * (this.bayonetActive ? 0.5 : 1) * (this.nearLeader ? 0.85 : 1) * (1 - this.rankLevel * 0.15);
+                const steel = (this.vengeance > 0 ? 0.6 : this.mood && this.mood[0] === 'blood' ? 0.75 : 1) * (this.cover ? 0.75 : 1) * (this.bayonetActive ? 0.5 : 1) * (this.nearLeader ? 0.85 : 1) * (1 - this.rankLevel * 0.15);
                 this.morale = Math.max(0, this.morale - amount * EXPERIENCE[this.experience].nerve * steel * (0.7 + Math.random() * 0.6));
             }
             cheer(amount) { if (this.alive) this.morale = Math.min(100, this.morale + amount); }
@@ -2743,9 +2843,12 @@
                 }
                 this.alone = nearest > 11; this.cover = coverAt(this);
                 if (this.rankLevel || this.isLeader) add('Rütbesinin sorumluluğu', 8);
+                if (this.squad && !this.squad.leader) add('Mangası komutansız', -12);
+                if (this.vengeance > 0) add('Öç ateşi', 10); else if (this.friendLostAt && !this.friend.fled && state.time - this.friendLostAt < 45) add('Arkadaşı vuruldu', -22);
                 if (this.alone) add('Tek başına', -26); else add('Birliğiyle birlikte', Math.min(4, friends) * 4);
                 if (this.cover) add(this.cover.label, this.cover.bonus);
-                if (this.nearLeader) add('Komutanı yanında', 10);
+                if (this.nearLeader) add('Komutanı yanında', 7);
+                this.resting = this.team === 'friendly' && !!this.cover && this.root.position.z > 24; if (this.resting) add('Kendi siperinde, nefes alıyor', 14);
                 const stage = lossStage(lossShare(this.team)); if (stage) add(`Kayıp %${Math.round(lossShare(this.team) * 100)}`, LOSS_STAGES[stage - 1].pressure);
                 add('Yaralı', -(1 - this.hp / this.maxHp) * 18);
                 if (tankUnit) {
@@ -2758,14 +2861,15 @@
                 }
                 this.moraleTarget = THREE.MathUtils.clamp(goal, 0, 100);
                 this.moraleFactors = f.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+                this.mood = readMood(this);
                 if (this.alone && this.morale < 60 && this.aloneShoutCD <= 0) { this.aloneShoutCD = 14; shoutFrom(this, SHOUTS.alone, 'panic'); }
             }
 
             updateMorale(dt) {
-                this.thinkTimer -= dt; this.aloneShoutCD -= dt;
+                this.thinkTimer -= dt; this.aloneShoutCD -= dt; if (this.vengeance > 0) this.vengeance -= dt;
                 if (this.thinkTimer <= 0) { this.thinkTimer = 0.4; this.think(); }
                 const exp = EXPERIENCE[this.experience], diff = this.moraleTarget - this.morale;
-                this.morale += diff > 0 ? Math.min(diff, 2.6 * exp.recover * (this.nearLeader ? 1.5 : 1) * dt) : Math.max(diff, -3 * exp.nerve * (this.alone ? 2 : 1) * dt);
+                this.morale += diff > 0 ? Math.min(diff, 2.6 * exp.recover * (this.nearLeader ? 1.5 : 1) * (this.resting ? 2 : 1) * dt) : Math.max(diff, -3 * exp.nerve * (this.alone ? 2 : 1) * dt);
 
                 if (!this.panic && this.morale < MORALE_BREAK) this.startPanic();
                 else if (this.panic) {
@@ -2781,7 +2885,7 @@
                 const weights = kinds.map((k) => PANIC[k].weights[this.experience] * (k === 'flee' ? 1 + stage * 0.5 + (this.alone ? 0.6 : 0) : k === 'cower' && this.cover ? 1.5 : 1));
                 let roll = Math.random() * weights.reduce((a, b) => a + b, 0), kind = 'cower';
                 for (let i = 0; i < kinds.length; i++) { roll -= weights[i]; if (roll <= 0) { kind = kinds[i]; break; } }
-                this.panic = kind; this.panicTime = 0; this.panicGoal = null; this.stopBayonetCharge(); this.targetPos = null; this.focusTarget = null; this.drill = this.bombOrder = null; this.atGun = false; if (kind === 'flee') this.release();
+                this.panic = kind; this.panicTime = 0; this.panicGoal = null; this.fallingBack = false; this.stopBayonetCharge(); this.targetPos = null; this.focusTarget = null; this.drill = this.bombOrder = null; this.atGun = false; if (kind === 'flee') this.release();
                 if (kind === 'cower' && !this.cover) this.panicGoal = findCoverSpot(this, 9);
                 if (kind === 'flee') this.panicGoal = this.fleeGoal();
                 shoutFrom(this, SHOUTS[kind], 'panic');
@@ -2790,6 +2894,7 @@
 
             endPanic() {
                 this.panic = null; this.tremble = 0; this.panicGoal = null; this.fireCD = 0.4 + Math.random() * 0.5;
+                if (this.post && this.root.position.distanceTo(this.post) > 2.5) { this.targetPos = this.post.clone(); this.path = null; } // after his squad
                 if (state.time - this.ralliedAt < 8) setTimeout(() => { if (this.alive && !this.panic) shoutFrom(this, SHOUTS.rallied); }, 900);
                 updateHUD();
             }
@@ -2817,7 +2922,7 @@
                 this.root.rotation.y = Math.atan2(worst.root.position.x - this.root.position.x, worst.root.position.z - this.root.position.z);
                 shoutFrom(this, SHOUTS.rally, 'gold'); state.stats.rallies++;
                 const wasPanicking = worst.panic;
-                worst.cheer(this.rankLevel === 2 || this.isLeader ? 38 : nco ? 32 : 25); worst.ralliedAt = state.time;
+                worst.cheer(this.rankLevel === 2 || this.isLeader ? 38 : nco ? 32 : 25); worst.ralliedAt = state.time; worst.ralliedBy = this;
                 if (wasPanicking && worst.morale > MORALE_RECOVER) worst.endPanic();
             }
 
@@ -2868,7 +2973,7 @@
             goTo(spot) { this.release(); if (spot.level !== undefined) { this.claim = spot; spot.user = this; } this.targetPos = Object.assign(new THREE.Vector3(spot.x, 0, spot.z), { spot }); }
             moveIn(spot) { this.release(); this.claim = this.atPost = spot; spot.user = this; this.indoors = true; this.level = spot.level; this.root.position.set(spot.x, this.groundY(), spot.z); this.root.rotation.y = spot.yaw; }
             takeOrderForBomb(order) { this.release(); this.drill = null; this.bombOrder = order; this.path = null; }
-            takeOrder() { this.release(); this.hunt = false; this.bombOrder = null; this.drill = null; this.drillGrace = Math.max(this.drillGrace, 1.4); this.path = null; }
+            takeOrder() { this.release(); this.hunt = this.fallingBack = false; this.bombOrder = null; this.drill = null; this.drillGrace = Math.max(this.drillGrace, 1.4); this.path = null; }
 
             floorOf(u) { return u.indoors ? (u.level ? 1 : 0) : null; }
             reaches(u, dist) { return !!this.indoors === !!u.indoors && Math.abs(this.root.position.y - u.root.position.y) < 1.4 && this.root.position.distanceTo(u.root.position) <= dist; }
@@ -2889,7 +2994,7 @@
                 if (this.suppression > 0.28) this.react();
             }
             react() {
-                if (this.drill || this.drillGrace > 0 || this.bayonetActive || (this.bombOrder && this.bombOrder.wind !== undefined) || this.panic || this.indoors || (this.cover && !this.targetPos)) return;
+                if (this.drill || this.fallingBack || this.drillGrace > 0 || this.bayonetActive || (this.bombOrder && this.bombOrder.wind !== undefined) || this.panic || this.indoors || (this.cover && !this.targetPos)) return;
                 const p = this.root.position, tank = tankUnit && tankUnit.alive && tankUnit.hasShelter() ? p.distanceTo(tankUnit.root.position) : Infinity, spot = findCoverSpot(this, 7);
                 const odds = [['prone', 0.5], ['cover', spot ? 0.45 + this.experience * 0.15 : 0], ['tank', tank < 15 ? (tank < 9 ? 0.75 : 0.4) + this.experience * 0.12 : 0]];
                 let roll = Math.random() * odds.reduce((n, o) => n + o[1], 0), kind = 'prone'; for (const [k, v] of odds) { roll -= v; if (roll <= 0) { kind = k; break; } }
@@ -2903,8 +3008,9 @@
                 if (this.targetPos && Math.random() < 0.18) shoutFrom(this, SHOUTS.mgUp);
             }
             updateDrill(dt) {
-                this.suppression = Math.max(0, this.suppression - dt * 0.4); this.drillGrace -= dt;
+                this.suppression = Math.max(0, this.suppression - dt * 0.4); this.drillGrace -= dt; this.orderLag -= dt;
                 const d = this.drill; if (!d) return;
+                if (d.ordered) return; // told to stay down
                 d.t += dt; const quiet = !heavyGun.firing(4);
                 if (d.kind === 'prone') { if (d.t > d.hold && (this.suppression < 0.6 || d.t > d.hold + 3) || quiet && d.t > Math.min(1.8, d.hold)) this.endDrill(); }
                 else if (d.kind === 'cover') { if (d.there) d.still += dt; if (d.still > d.hold || d.t > 12 || quiet && d.still > 1) this.endDrill(); }
@@ -2965,9 +3071,9 @@
 
             fireAt(target, moving, wild = false) {
                 const shaken = this.morale < MORALE_SHAKEN, exp = EXPERIENCE[this.experience];
-                const auraBoost = this.hasNearbyOfficer() ? 0.8 : 1.0, rankBoost = 1 - this.rankLevel * 0.15;
-                this.fireCD = wild ? 0.45 + Math.random() * 0.4 : ((this.team === 'friendly' ? 1.15 : 1.3) + Math.random() * 0.65) * auraBoost * rankBoost * (shaken ? 1.35 : 1);
-                this.recoilTimer = 0.1;
+                const auraBoost = this.hasNearbyOfficer() ? 0.93 : 1.0, rankBoost = 1 - this.rankLevel * 0.15;
+                this.fireCD = wild ? 0.45 + Math.random() * 0.4 : ((this.team === 'friendly' ? 1.15 : 1.3) + Math.random() * 0.65) * auraBoost * rankBoost * (shaken ? 1.35 : 1) * (this.vengeance > 0 ? 0.85 : 1);
+                this.recoilTimer = 0.1; this.firedAt = state.time;
                 const muzzle = new THREE.Vector3(0, 0.03, 0.9).applyMatrix4(this.rifleGroup.matrixWorld); sfx.playRifle(muzzle, this.team === 'enemy', this.indoors);
                 const spread = wild ? 3.4 : moving ? 1.3 : shaken ? 1.0 : 0.6;
                 const dest = target.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, wild ? 0.6 + Math.random() * 1.8 : 0.9, (Math.random() - 0.5) * spread));
@@ -2996,7 +3102,7 @@
             updateBars() {
                 const shaken = this.morale < MORALE_SHAKEN, close = this.selected && state.selectedUnits.size <= 8, showHp = close || this.hp < this.maxHp, showMorale = close || shaken || !!this.panic; // thirty full bars would only hide the men
                 const at = this.root.position;
-                if (this.selected) ringField.add(at.x, at.y + 0.08, at.z, 1, 1, 1, this.team === 'friendly' ? 0x34d399 : 0xfb7185);
+                if (this.selected) ringField.add(at.x, at.y + 0.08, at.z, 1, 1, 1, this.squad ? this.squad.color : 0x34d399);
                 if (this.auraColor) { const s = 1.34 + Math.sin(state.time * 3.5) * 0.08; ringField.add(at.x, at.y + 0.06, at.z, s, 1, s, this.auraColor); }
                 if (showHp) drawBar(at, 1.85, 1, this.hp / this.maxHp, this.team === 'friendly' ? (this.hp / this.maxHp > 0.4 ? 0x34d399 : 0xfbbf24) : 0xfb7185);
                 if (showMorale) drawBar(at, 1.72, 0.7, this.morale / 100, this.panic ? 0xef4444 : shaken ? 0xf59e0b : 0x60a5fa);
@@ -3004,7 +3110,7 @@
                 if (this.moraleSprite.visible) {
                     this.moraleSprite.material = moraleBadgeMats[this.panic || 'shaken'];
                     const beat = this.panic ? 1 + Math.abs(Math.sin(state.time * 5 + this.idlePhase)) * 0.18 : 0.8;
-                    this.moraleSprite.scale.set(0.62 * beat, 0.62 * beat, 1); this.moraleSprite.position.y = this.rankSprite.visible ? 2.8 : 2.3;
+                    this.moraleSprite.scale.set(0.62 * beat, 0.62 * beat, 1); this.moraleSprite.position.y = this.rankSprite.visible ? 4.0 : 2.3;
                 }
             }
 
@@ -3088,26 +3194,27 @@
                 let target = this.bayonetActive ? focus || this.nearestEnemy : seesFocus ? focus : nearestDist <= RIFLE_RANGE + (this.level === 1 ? 4 : 0) ? nearestEnemy : null;
 
                 // Where to, and how fast
-                const drill = this.drill, order = this.targetPos; let goal = null, level = null, speed = 3.9, stop = 0.45, walk = 'run', stride = 0.65;
+                const drill = this.drill, order = this.orderLag > 0 ? null : this.targetPos; let goal = null, level = null, speed = 3.9, stop = 0.45, walk = 'run', stride = 0.65;
                 const towards = (u, dist) => { goal = u.root.position; level = this.floorOf(u); stop = dist; };
                 if (this.bayonetActive) { if (target) { towards(target, 1.35); speed = this.root.position.distanceTo(target.root.position) > 13 ? 5.2 : 7.1; walk = 'charge'; stride = 0.95; } // nobody sprints the whole way in boots and snow
                     if (this.team === 'friendly' && heavyGun.firing(1.3) && !heavyGun.behindSteel(this) && this.root.position.z > GUN_NEST.z) this.underFire(dt * 0.85); }
                 else if (drill && drill.kind === 'tank') { const slot = tankUnit.shelterSlot(this); if (slot) { goal = slot; const d = Math.hypot(slot.x - this.root.position.x, slot.z - this.root.position.z); speed = d > 2 ? 4.5 : Math.max(1.3, tankUnit.speed + 0.5); stop = 0.3; walk = d > 2.5 ? 'run' : 'sneak'; stride = d > 2.5 ? 0.65 : 0.42; } else this.drill = null; }
                 else if (drill && drill.kind === 'cover') { goal = drill.spot; speed = 5; }
-                else if (order) { goal = order; level = order.spot && order.spot.level !== undefined ? order.spot.level : null; if (drill) speed = 0.95; }
+                else if (order) { if (this.fallingBack) speed = 5.3; goal = order; level = order.spot && order.spot.level !== undefined ? order.spot.level : null; if (drill) speed = 0.95; }
                 else if (focus && (!seesFocus || this.root.position.distanceTo(focus.root.position) > 19)) { towards(focus, 1.4); if (drill) speed = 0.95; }
                 else if (this.hunt && this.nearestEnemy && (!target || nearestDist > 9)) { towards(this.nearestEnemy, 1.4); speed = drill ? 0.95 : 4.4; }
                 const moving = goal ? this.navTo(goal, level, speed, stop, dt) : false, prone = this.isProne();
                 if (goal && !moving) {
                     if (drill && drill.kind === 'cover') drill.there = true;
-                    else if (goal === order) { if (order.spot && order.spot.level !== undefined) this.atPost = order.spot; this.targetPos = null; }
+                    else if (goal === order) { this.fallingBack = false; if (order.spot && order.spot.level !== undefined) this.atPost = order.spot; this.targetPos = null; }
                 }
                 this.keepClearOfTank(dt);
                 if (this.atPost && !target) { let t = this.atPost.yaw - this.root.rotation.y; while (t > Math.PI) t -= Math.PI * 2; while (t < -Math.PI) t += Math.PI * 2; this.root.rotation.y += t * Math.min(1, dt * 6); }
 
                 // State Label for Dossier
                 if (this.bayonetActive) this.stateLabel = (target && nearestDist < 2.2) ? 'Göğüs göğüse!' : 'Süngü hücumu!';
-                else if (drill) this.stateLabel = drill.kind === 'prone' ? (moving ? 'Sürünerek ilerliyor' : 'Yere yattı, ateş ediyor') : drill.kind === 'cover' ? (drill.there ? 'Siper aldı, ateş ediyor' : 'Sipere koşuyor') : 'Tankın arkasında ilerliyor';
+                else if (drill) this.stateLabel = drill.kind === 'prone' ? (moving ? 'Sürünerek ilerliyor' : target ? 'Yere yattı, ateş ediyor' : 'Yerde yatıyor') : drill.kind === 'cover' ? (drill.there ? 'Siper aldı, ateş ediyor' : 'Sipere koşuyor') : 'Tankın arkasında ilerliyor';
+                else if (this.fallingBack) this.stateLabel = 'Geri çekiliyor';
                 else if (moving) this.stateLabel = order && order.spot && order.spot.level !== undefined ? 'Eve giriyor' : 'İlerliyor';
                 else if (target) this.stateLabel = this.morale < MORALE_SHAKEN ? 'Sarsıldı, zor ateş ediyor' : this.atPost ? 'Pencereden ateş ediyor' : 'Ateş ediyor';
                 else this.stateLabel = this.cover ? this.cover.label : 'Bekliyor';
@@ -3146,7 +3253,7 @@
 
                 if (this.team === 'enemy' && tankUnit && tankUnit.alive && this.throwCD <= 0 && state.grenadeGap <= 0 && this.experience > 0 && (!this.indoors || this.atPost && sees(this, tankUnit)) && !this.role && this.root.position.distanceTo(tankUnit.root.position) < GRENADE_RANGE) { this.faceTarget(tankUnit, 1); this.throwGrenades(tankUnit); return; }
 
-                if (target && !this.bayonetActive && this.throwTimer <= 0 && this.gestureTimer <= 0 && !(this.drill && this.drill.kind === 'tank' && moving && this.experience === 0) && (!this.indoors || this.atPost || target.indoors)) {
+                if (target && !this.bayonetActive && !this.fallingBack && this.throwTimer <= 0 && this.gestureTimer <= 0 && !(this.drill && this.drill.kind === 'tank' && moving && this.experience === 0) && (!this.indoors || this.atPost || target.indoors)) {
                     const d = this.root.position.distanceTo(target.root.position);
                     if (d <= RIFLE_RANGE + (this.level === 1 ? 4 : 0)) {
                         if (!moving) this.faceTarget(target, dt);
@@ -3349,12 +3456,13 @@
         // =========================================================================
         // 9. SPAWN SKIRMISH, PROMOTION LIMITS & BAYONET CHARGE
         // =========================================================================
+        const squads = []; // { no, place, color, css, men, leader, leaderless }
         function clearUnits() {
             for (const u of units) { // free what the last battle put on the graphics card (the soldiers' parts are shared and stay)
                 scene.remove(u.root); if (u.type === 'tank') u.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
                 if (u.type === 'tank') { u.leftTreadTex.dispose(); u.rightTreadTex.dispose(); u.root.traverse((o) => { if (o.isMesh && o.material.map && o.material.userData.snowAmount) o.material.map.dispose(); }); }
             }
-            units.length = 0; unitHitboxes.length = 0; state.selectedUnits.clear(); for (const crowd of Object.values(crowds)) crowd.reset();
+            pinCard(null); units.length = 0; unitHitboxes.length = 0; squads.length = 0; state.selectedUnits.clear(); for (const crowd of Object.values(crowds)) crowd.reset();
             for (const marks of [scorches, stains, footprints, tracks]) marks.clear();
             smoke.items.length = glow.items.length = 0; wreckLight.intensity = 0; for (let i = fires.length - 1; i >= 0; i--) if (tankUnit && fires[i] === tankUnit.fire) fires.splice(i, 1);
             for (const b of barks) b.el.remove(); barks.length = 0;
@@ -3379,7 +3487,11 @@
                 [-10.4, 20.4], [-12.2, 19.6], [-14, 20.6], [-11.2, 22.6], [-13, 23.4], [-15, 22.6], [-10, 24.6], [-12, 25.2], [-14.2, 25], [-16, 20],
                 [9.6, 20.2], [11.4, 19.6], [13.2, 20.4], [10.4, 22.4], [12.2, 22.8], [14.2, 22.4], [9, 24.6], [11, 25], [13.2, 24.8], [15.4, 20.4]
             ];
-            friendlyOffsets.forEach(([ox, oz], idx) => units.push(new InfantrySoldier(`allied_${idx}`, 'friendly', ALLIED_NAMES[idx], ox, oz, SQUAD_EXPERIENCE[idx % 10])));
+            for (const s of SQUADS) squads.push({ ...s, men: [], leader: null, leaderless: 0, lost: null, loseLeader });
+            friendlyOffsets.forEach(([ox, oz], idx) => {
+                const u = new InfantrySoldier(`allied_${idx}`, 'friendly', ALLIED_NAMES[idx], ox, oz, SQUAD_EXPERIENCE[idx % 10]); units.push(u);
+                u.squad = squads[[1, 0, 2][Math.floor(idx / 10)]]; u.squad.men.push(u); if (idx % 10 === 0) u.takeCommand(u.squad.rank, false);
+            });
 
             // Ten riflemen: in the house, in the two fire trenches and behind the barricade. 3 and 7 start outside and run in through the front door.
             const windows = HOUSE.windows, enemyPositions = [
@@ -3395,42 +3507,38 @@
                 const at = heavyGun.station(role), u = new InfantrySoldier(`enemy_mg_${role}`, 'enemy', ENEMY_NAMES[10 + i], at.x, at.z, i === 0 ? 2 : 1); u.regiment = '112th Baden, MG Kompanie'; u.role = role; u.atGun = true; units.push(u); heavyGun.crew.push(u);
             });
 
-            selectByFilter('all');
-            updateHUD(); updateBombButton();
-            showToast('Makineli yuvasına dikkat: yaklaş, [G] ile el bombası attır. Tankın arkasına saklanan vurulmaz.', 7000);
+            const men = units.filter((u) => u.type === 'infantry'), ours = men.filter((u) => u.team === 'friendly'), theirs = men.filter((u) => u.team === 'enemy');
+            for (const [list, lives] of [[ours, ALLIED_LIVES], [theirs, ENEMY_LIVES]]) list.forEach((u, i) => { [u.age, u.home, u.trade] = lives[i]; u.friend = list[Math.floor(i / 10) * 10 + FRIENDS[i % 10]] || null; });
+            theirs[10].friend = theirs[11]; theirs[11].friend = theirs[10]; theirs[12].friend = null; // the machine gunner and his loader
+            selectByFilter('all'); updateBombButton();
+            showToast(onTouch() ? 'Mangaya dokun, sonra gideceği yere dokun. Askere basılı tutarsan kartı açılır.' : 'Bir manga seç ([1] [2] [3]), sağ tıkla yürüt. Ateş altında [C] ile siper aldır, makineli yuvasına [G] ile bomba attır.', 8000);
         }
 
-        function getPromotionCounts() {
-            let cpls = 0, sgts = 0;
-            for (const u of units) {
-                if (u.team === 'friendly' && u.type === 'infantry' && u.alive) {
-                    if (u.rankLevel === 1) cpls++;
-                    if (u.rankLevel === 2) sgts++;
-                }
+        // Whoever is fittest to lead: veterans first, then the steadiest. A man in panic leads nobody.
+        // The man everyone looked to is gone: his ten feel it wherever they stand
+        function loseLeader(man) {
+            this.leader = null; this.leaderless = 0; this.lost = man;
+            for (const u of this.men) if (u !== man && u.alive) u.scare(7);
+            if (this.men.some((u) => u.alive && u !== man)) showToast(`${this.no}. manga komutansız kaldı! ${onTouch() ? 'KOMUTAN SEÇ düğmesi' : '[P]'} ile yerine birini seç.`, 4200);
+        }
+        // Nobody named a new leader: after a while the steadiest man who has seen the front takes over on his own. Recruits do not, they have to be told.
+        const TAKE_OVER = 15;
+        function updateSquads(dt) {
+            for (const s of squads) {
+                if (s.leader || state.battleEnded) continue; s.leaderless += dt;
+                if (s.leaderless > TAKE_OVER) { const man = bestLeader(s); if (man && man.experience > 0) { man.takeCommand(1); showToast(`${s.no}. manganın komutasını ${man.name} aldı.`, 3200); } else s.leaderless = TAKE_OVER - 2; }
             }
-            return { cpls, sgts };
         }
-
-        function tryPromoteSelected() {
+        function bestLeader(squad) { return squad.men.filter((u) => u.alive && !u.panic && !u.surrendered).sort((a, b) => b.experience - a.experience || b.morale - a.morale)[0]; }
+        // [P]: a squad that lost its leader gets a new one. The man under the pointer if he belongs to it, otherwise the fittest.
+        function appointLeader() {
             sfx.init();
-            const selInf = Array.from(state.selectedUnits).filter(u => u.team === 'friendly' && u.type === 'infantry' && u.alive);
-            if (selInf.length !== 1) {
-                showToast('Terfi için tek bir dost piyade seç!', 2200);
-                return;
-            }
-            const soldier = selInf[0];
-            const { cpls, sgts } = getPromotionCounts();
-            if (soldier.rankLevel === 0) {
-                if (cpls >= MAX_CORPORALS) { showToast(`Onbaşı limiti dolu (${cpls}/${MAX_CORPORALS})!`, 2400); return; }
-                soldier.promote();
-                showToast(`${soldier.name} → Onbaşı (Corporal) terfi etti!`);
-            } else if (soldier.rankLevel === 1) {
-                if (sgts >= MAX_SERGEANTS) { showToast(`Çavuş limiti dolu (${sgts}/${MAX_SERGEANTS})!`, 2400); return; }
-                soldier.promote();
-                showToast(`${soldier.name} → Çavuş (Sergeant) terfi etti!`);
-            } else {
-                showToast(`${soldier.name} zaten en yüksek rütbede (Çavuş)!`);
-            }
+            const headless = squads.filter((s) => !s.leader && s.men.some((u) => u.alive));
+            if (!headless.length) { showToast('Üç manganın da komutanı başında.', 2200); return; }
+            const at = state.hoveredUnit, squad = at && headless.includes(at.squad) ? at.squad : headless.find((s) => s.men.some((u) => u.selected)) || headless[0];
+            const man = at && at.squad === squad && at.alive && !at.panic ? at : bestLeader(squad);
+            if (!man) { showToast(`${squad.no}. manga panikte, komutayı alacak kimse yok!`, 2600); return; }
+            if (man.takeCommand(1)) showToast(`${man.name} artık ${squad.no}. manganın onbaşısı.`);
         }
 
         function triggerBayonetCharge() {
@@ -3438,7 +3546,7 @@
             if (state.bayonetCooldown > 0) return;
             const selInf = Array.from(state.selectedUnits).filter(u => u.team === 'friendly' && u.type === 'infantry' && u.alive);
             if (selInf.length === 0) {
-                showToast('Süngü hücumu için piyade seç (veya [2] tuşuna bas)!', 2400);
+                showToast('Süngü hücumu için önce bir manga seç!', 2400);
                 return;
             }
             state.bayonetCooldown = 14.0;
@@ -3468,9 +3576,10 @@
             hudGun.style.color = !g.ready || !manned ? '#94a3b8' : g.reloading > 0 ? '#fde68a' : '#fb7185';
         }
 
+        let cardShown = '';
         function updateDossierTooltip() {
             const u = state.hoveredUnit;
-            if (!u || !u.alive) { dossierTooltip.style.display = 'none'; return; }
+            if (!u || !u.alive) { dossierTooltip.style.display = 'none'; dossierTooltip.classList.remove('pinned'); state.pinned = false; state.hoveredUnit = null; return; }
 
             let html = '';
             if (u.type === 'tank') {
@@ -3489,38 +3598,39 @@
                     </div>
                 `;
             } else {
-                const isF = u.team === 'friendly';
-                const hpPct = Math.round((u.hp / u.maxHp) * 100);
+                const isF = u.team === 'friendly', hpPct = Math.round((u.hp / u.maxHp) * 100), pal = u.friend;
+                const unit = u.squad ? `<span style="color:${u.squad.css}">${u.squad.no}. Manga</span> · 4. Royal Fusiliers` : u.role ? '112. Baden Alayı, makineli bölüğü' : '112. Baden Piyade Alayı';
+                const mood = u.mood && MOODS[u.mood[0]], lines = mood && mood.lines(u), line = lines && lines[(u.age + u.name.length) % lines.length]; // the same man says the same thing, it does not flicker
+                const friendLine = !pal ? '' : `<div class="text-slate-400">Arkadaşı: <span class="${pal.alive ? 'text-slate-200' : 'text-rose-300'}">${pal.name}${pal.fled ? ' (kaçtı)' : pal.alive ? '' : ' †'}</span></div>`;
                 html = `
-                    <div class="flex items-center justify-between border-b border-slate-700/80 pb-1.5 mb-2">
+                    <div class="flex items-start justify-between gap-2 border-b border-slate-700/80 pb-1.5 mb-1.5">
                         <div>
-                            <div class="${isF ? 'text-emerald-300' : 'text-rose-300'} font-bold text-xs">${u.name}</div>
+                            <div class="${isF ? 'text-emerald-300' : 'text-rose-300'} font-bold text-[13px]">${u.name}</div>
                             <div class="text-[10px] text-amber-300">${u.getRankTitle()}</div>
+                            <div class="text-[10px] text-slate-400">${unit}</div>
                         </div>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded ${isF ? 'bg-emerald-900/70 text-emerald-200' : 'bg-rose-900/70 text-rose-200'}">${isF ? 'ALLIED' : 'ENEMY'}</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded ${isF ? 'bg-emerald-900/70 text-emerald-200' : 'bg-rose-900/70 text-rose-200'}">${isF ? 'BİZDEN' : 'DÜŞMAN'}</span>
                     </div>
-                    <div class="text-[10px] text-slate-400 mb-1.5">${u.regiment}</div>
-                    <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden mb-2">
-                        <div class="h-full ${isF ? 'bg-emerald-400' : 'bg-rose-400'}" style="width:${hpPct}%"></div>
-                    </div>
+                    <div class="text-[10px] mb-2"><div class="text-slate-400">${u.age} yaşında, ${u.home}, ${u.trade}</div>${friendLine}</div>
+                    ${mood ? `<div class="rounded-md px-2 py-1.5 mb-2" style="background:rgba(30,41,59,0.75);border-left:3px solid ${MOOD_TONE[mood.tone]}"><div class="text-[11px] font-bold" style="color:${MOOD_TONE[mood.tone]}">${mood.title}</div><div class="text-[11px] text-slate-100 italic my-0.5">“${line}”</div><div class="text-[10px] text-slate-400">${u.mood[1]}</div></div>` : ''}
+                    <div class="flex justify-between text-[10px]"><span class="text-slate-400">Sağlık</span><span class="text-slate-400">Vurduğu: <strong class="text-amber-300">${u.kills}</strong></span></div>
+                    <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full ${isF ? 'bg-emerald-400' : 'bg-rose-400'}" style="width:${hpPct}%"></div></div>
                     <div class="flex justify-between text-[10px]">
-                        <span class="text-slate-400">Status: <strong class="text-slate-100">${u.stateLabel}</strong></span>
-                        <span class="text-slate-400">Kills: <strong class="text-amber-300">${u.kills}</strong></span>
-                    </div>
-                    <div class="mt-2 pt-1.5 border-t border-slate-700/60 flex justify-between text-[10px]">
                         <span class="text-slate-400">Moral</span><strong style="color:${moraleColor(u.morale, u.panic)}">${Math.round(u.morale)} · ${moraleWord(u.morale, u.panic)}</strong>
                     </div>
                     <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full" style="width:${Math.round(u.morale)}%;background:${moraleColor(u.morale, u.panic)}"></div></div>
-                    ${u.moraleFactors.slice(0, 4).map(([label, v]) => `<div class="flex justify-between text-[10px]"><span class="text-slate-400">${label}</span><span class="${v > 0 ? 'text-emerald-300' : 'text-rose-300'}">${v > 0 ? '+' : ''}${v}</span></div>`).join('')}
+                    ${u.moraleFactors.slice(0, 3).map(([label, v]) => `<div class="flex justify-between text-[10px]"><span class="text-slate-400">${label}</span><span class="${v > 0 ? 'text-emerald-300' : 'text-rose-300'}">${v > 0 ? '+' : ''}${v}</span></div>`).join('')}
+                    <div class="mt-1.5 pt-1.5 border-t border-slate-700/60 text-[10px] text-slate-400">Şu an: <strong class="text-slate-100">${u.stateLabel}</strong></div>
                 `;
             }
 
-            dossierTooltip.innerHTML = html;
+            if (html !== cardShown) dossierTooltip.innerHTML = cardShown = html;
             dossierTooltip.style.display = 'block';
             const pad = 16;
+            const w = dossierTooltip.offsetWidth, h = dossierTooltip.offsetHeight;
             let lx = state.mouseScreen.x + pad, ly = state.mouseScreen.y + pad;
-            if (lx + 270 > window.innerWidth) lx = state.mouseScreen.x - 275;
-            if (ly + 240 > window.innerHeight) ly = state.mouseScreen.y - 235;
+            if (lx + w > window.innerWidth - 6) lx = state.mouseScreen.x - w - pad;
+            ly = Math.max(6, Math.min(ly, window.innerHeight - h - 6));
             dossierTooltip.style.left = `${lx}px`;
             dossierTooltip.style.top = `${ly}px`;
         }
@@ -3541,26 +3651,15 @@
             hudFriendlyInf.textContent = `${alliedAlive} / ${squadOf('friendly').length}`;
             hudEnemyInf.textContent = `${enemyAlive} / ${squadOf('enemy').length}`;
 
-            const { cpls, sgts } = getPromotionCounts();
-            hudCplSlots.textContent = `${cpls} / ${MAX_CORPORALS}`;
-            hudSgtSlots.textContent = `${sgts} / ${MAX_SERGEANTS}`;
-
             const selArr = Array.from(state.selectedUnits);
             const hasTank = selArr.some(u => u.type === 'tank');
             const selInf = selArr.filter(u => u.type === 'infantry');
 
-            if (selArr.length === 0) selSummaryEl.textContent = 'Selected: None — Hover any unit to inspect Dossier';
-            else if (selInf.length === 1 && !hasTank) selSummaryEl.textContent = `Selected: ${selInf[0].name} (${selInf[0].getRankTitle()})`;
-            else if (hasTank && selInf.length > 0) selSummaryEl.textContent = `Selected: Mark I Tank + ${selInf.length} Infantry`;
-            else if (hasTank) selSummaryEl.textContent = 'Selected: "IRON DUKE" Mark I Heavy Tank';
-            else selSummaryEl.textContent = `Selected: ${selInf.length} Friendly Infantry`;
+            const chosen = squads.filter(isPicked).map((s) => `${s.no}.`), parts = [...(chosen.length === 3 ? ['bütün mangalar'] : chosen.length ? [`${chosen.join(' ve ')} manga`] : []), ...(hasTank ? ['Mark I "Iron Duke"'] : [])];
+            selSummaryEl.textContent = parts.length ? `Seçili: ${parts.join(' + ')} (${selInf.length} asker)` : 'Bir manga seç, sonra haritada yerini göster.';
+            updateSquadCards();
 
-            // Enable/disable Promote button
-            const canPromote = selInf.length === 1 && !hasTank && (
-                (selInf[0].rankLevel === 0 && cpls < MAX_CORPORALS) ||
-                (selInf[0].rankLevel === 1 && sgts < MAX_SERGEANTS)
-            );
-            btnPromote.disabled = !canPromote;
+            btnPromote.disabled = !squads.some((s) => !s.leader && s.men.some((u) => u.alive)); btnPromote.style.display = btnPromote.disabled ? 'none' : ''; // only there when a squad has lost its leader
             btnBayonet.disabled = selInf.length === 0 || state.bayonetCooldown > 0;
         }
 
@@ -3590,43 +3689,89 @@
             clearTimeout(outcomeTimer); outcomeTimer = setTimeout(() => { if (state.battleEnded) { outcomeModal.classList.remove('hidden'); outcomeModal.classList.add('flex'); } }, 2400);
         }
 
+        // mode: 'all', 'tank', 'infantry'
         function selectByFilter(mode) {
-            state.selectedUnits.clear();
-            for (const u of units) {
-                u.selected = false;
-                if (u.team !== 'friendly' || !u.alive || u.surrendered) continue;
-                if (mode === 'all' || (mode === 'tank' && u.type === 'tank') || (mode === 'infantry' && u.type === 'infantry')) {
-                    u.selected = true; state.selectedUnits.add(u);
-                }
-            }
+            select(units.filter((u) => mode === 'all' || (mode === 'tank') === (u.type === 'tank')));
+        }
+        function select(list, add = false) {
+            if (!add) { for (const u of state.selectedUnits) u.selected = false; state.selectedUnits.clear(); }
+            for (const u of list) if (u.team === 'friendly' && u.alive && !u.surrendered) { u.selected = true; state.selectedUnits.add(u); }
             updateHUD();
         }
+        const isPicked = (squad) => squad.men.some((u) => u.selected);
+        // Orders go to whole squads, so picking one man picks his nine friends too. Picking a squad that is already picked moves the camera to it.
+        function selectSquads(list, add = false) {
+            if (!add && list.length === 1 && isPicked(list[0]) && squads.filter(isPicked).length === 1 && !(tankUnit && tankUnit.selected)) lookAtSquad(list[0]);
+            select(list.flatMap((s) => s.men), add);
+        }
+        function lookAtSquad(squad) {
+            const men = squad.men.filter((u) => u.alive); if (!men.length) return;
+            state.camTarget.x = men.reduce((n, u) => n + u.root.position.x, 0) / men.length; state.camTarget.z = men.reduce((n, u) => n + u.root.position.z, 0) / men.length; updateCamera();
+        }
 
-        // Where each man of a group goes: a few men make a loose half circle, a bigger group advances in open ranks facing the way it walks
-        function formation(men, point) {
-            const keep = (x, z) => {
-                for (const c of CRATERS) if (c.burning) { const d = Math.hypot(x - c.x, z - c.z); if (d < 2.2) { x = c.x + (x - c.x || 0.1) / (d || 0.1) * 2.4; z = c.z + (z - c.z) / (d || 0.1) * 2.4; } }
-                x = THREE.MathUtils.clamp(x, -HALF_MAP + 4, HALF_MAP - 4); z = THREE.MathUtils.clamp(z, -HALF_MAP + 4, HALF_MAP - 4);
-                for (const b of buildings) if (insideBuilding(b, x, z, 0.5)) { // not into a wall: to the nearer long side
-                    const dx = x - b.x, dz = z - b.z, lx = dx * b.c - dz * b.s, lz = (dx * b.s + dz * b.c >= 0 ? 1 : -1) * (b.hd + 0.9); x = b.x + lx * b.c + lz * b.s; z = b.z - lx * b.s + lz * b.c;
+        // What a squad is doing, in two or three words
+        function squadDoing(squad) {
+            const men = squad.men.filter((u) => u.alive), n = (test) => men.filter(test).length, half = men.length / 2, afraid = n((u) => u.panic && u.panic !== 'blaze');
+            if (!men.length) return ['Kimse kalmadı', true];
+            if (!squad.leader) return [men.some((u) => u.experience && !u.panic) ? `Komutansız! ${Math.ceil(TAKE_OVER - squad.leaderless)}s` : 'Komutansız!', true];
+            if (afraid > men.length * 0.3) return [`${afraid} asker panikte`, true];
+            if (n((u) => u.fallingBack || u.panic === 'flee') >= half) return ['Geri çekiliyor', false];
+            if (n((u) => u.bayonetActive) >= half) return ['Süngü hücumunda', false];
+            if (n((u) => u.drill && !u.drill.ordered) >= half) return ['Ateş altında', true];
+            if (n((u) => u.targetPos) >= half) return ['İlerliyor', false];
+            if (n((u) => state.time - u.firedAt < 4) >= half) return ['Ateş ediyor', false];
+            return [n((u) => u.cover || u.isProne()) >= half ? 'Siperde' : 'Emir bekliyor', false];
+        }
+        function updateSquadCards() {
+            for (const s of squads) {
+                const el = (part) => document.getElementById(`squad-${s.no}${part}`), alive = s.men.filter((u) => u.alive).length, [doing, alarm] = squadDoing(s);
+                el('').className = `squad-card${isPicked(s) ? ' on' : ''}${alive ? '' : ' gone'}`;
+                el('-count').textContent = `${alive}/${s.men.length}`;
+                el('-pips').innerHTML = s.men.map((u) => `<i style="background:${u.alive ? moraleColor(u.morale, u.panic) : '#334155'}"></i>`).join(''); // one dot for each man, in the colour of his morale
+                el('-leader').textContent = s.leader ? `${s.leader.rankLevel === 2 ? 'Çvş.' : 'Onb.'} ${s.leader.name}` : s.lost ? `† ${s.lost.name}` : '—';
+                const mood = alarm ? null : squadMood(s); el('-doing').innerHTML = mood ? `<span class="roomy">${doing} · </span><span style="color:${MOOD_TONE[mood.tone]}">${mood.short}</span>` : doing; el('-doing').className = `text-[10px] ${alarm ? 'alarm' : 'text-slate-400'}`;
+            }
+        }
+
+        // No man is sent into a fire, off the map or into a wall
+        function standable(x, z) {
+            for (const c of CRATERS) if (c.burning) { const d = Math.hypot(x - c.x, z - c.z); if (d < 2.2) { x = c.x + (x - c.x || 0.1) / (d || 0.1) * 2.4; z = c.z + (z - c.z) / (d || 0.1) * 2.4; } }
+            x = THREE.MathUtils.clamp(x, -HALF_MAP + 4, HALF_MAP - 4); z = THREE.MathUtils.clamp(z, -HALF_MAP + 4, HALF_MAP - 4);
+            for (const b of buildings) if (insideBuilding(b, x, z, 0.5)) { // to the nearer long side
+                const dx = x - b.x, dz = z - b.z, lx = dx * b.c - dz * b.s, lz = (dx * b.s + dz * b.c >= 0 ? 1 : -1) * (b.hd + 0.9); x = b.x + lx * b.c + lz * b.s; z = b.z - lx * b.s + lz * b.c;
+            }
+            return new THREE.Vector3(x, getTerrainHeight(x, z), z);
+        }
+        // Where each man goes. Squads keep side by side, in the order they stand now; each fans out in two open ranks facing the way it walks.
+        // With seekCover, men whose place is near a hole, a wall or a trench take that instead.
+        function formation(men, point, seekCover = false) {
+            const goals = new Map(); if (!men.length) return goals;
+            const mean = (list, axis) => list.reduce((s, u) => s + u.root.position[axis], 0) / list.length;
+            let fx = point.x - mean(men, 'x'), fz = point.z - mean(men, 'z'); const len = Math.hypot(fx, fz); if (len < 5) { fx = 0; fz = -1; } else { fx /= len; fz /= len; }
+            const along = (x, z) => x * fx + z * fz, across = (x, z) => -x * fz + z * fx;
+            const groups = [...new Set(men.map((u) => u.squad))].map((s) => men.filter((u) => u.squad === s)).sort((a, b) => across(mean(a, 'x'), mean(a, 'z')) - across(mean(b, 'x'), mean(b, 'z')));
+            const taken = seekCover ? units.filter((u) => u.alive && u.type === 'infantry' && !men.includes(u)).map((u) => u.targetPos || u.root.position) : [];
+            groups.forEach((group, g) => {
+                const off = (g - (groups.length - 1) / 2) * 11, cx = point.x - fz * off, cz = point.z + fx * off; let left = [...group];
+                if (seekCover) {
+                    const near = coverSpots.filter((s) => (!s.side || s.side === 'friendly') && Math.hypot(s.x - cx, s.z - cz) < 6.5 && along(s.x - cx, s.z - cz) < 4).sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
+                    for (const s of near) {
+                        if (!left.length) break; if (taken.some((t) => Math.hypot(t.x - s.x, t.z - s.z) < 0.9)) continue;
+                        const u = left.reduce((a, b) => (Math.hypot(a.root.position.x - s.x, a.root.position.z - s.z) <= Math.hypot(b.root.position.x - s.x, b.root.position.z - s.z) ? a : b));
+                        const spot = new THREE.Vector3(s.x, getTerrainHeight(s.x, s.z), s.z); goals.set(u, spot); taken.push(spot); left = left.filter((o) => o !== u);
+                    }
                 }
-                return new THREE.Vector3(x, getTerrainHeight(x, z), z);
-            };
-            const goals = new Map();
-            if (men.length <= 10) {
-                men.forEach((u, i) => { const angle = (i / Math.max(1, men.length - 1)) * Math.PI * 1.4 - Math.PI * 0.7, rad = 2.8 + (i % 2) * 1.8; goals.set(u, keep(point.x + Math.sin(angle) * rad, point.z + Math.cos(angle) * rad)); });
-                return goals;
-            }
-            const cx = men.reduce((s, u) => s + u.root.position.x, 0) / men.length, cz = men.reduce((s, u) => s + u.root.position.z, 0) / men.length;
-            let fx = point.x - cx, fz = point.z - cz; const len = Math.hypot(fx, fz); if (len < 5) { fx = 0; fz = -1; } else { fx /= len; fz /= len; }
-            const along = (u) => u.root.position.x * fx + u.root.position.z * fz, across = (u) => -u.root.position.x * fz + u.root.position.z * fx;
-            const width = Math.min(13, Math.ceil(men.length / 2)), order = [...men].sort((a, b) => along(b) - along(a));
-            for (let row = 0; row * width < order.length; row++) {
-                const rank = order.slice(row * width, (row + 1) * width).sort((a, b) => across(a) - across(b));
-                rank.forEach((u, i) => { const side = (i - (rank.length - 1) / 2) * 2.3 + (row % 2) * 1.1 + around(0.4), back = row * 3 + around(0.6); goals.set(u, keep(point.x - fz * side - fx * back, point.z + fx * side - fz * back)); });
-            }
+                const width = Math.max(1, Math.ceil(left.length / 2)); const ahead = (u) => along(u.root.position.x, u.root.position.z) - (u.rankLevel ? 99 : 0); left.sort((a, b) => ahead(b) - ahead(a)); // the leader walks in the second rank
+                for (let row = 0; row * width < left.length; row++) left.slice(row * width, (row + 1) * width).sort((a, b) => across(a.root.position.x, a.root.position.z) - across(b.root.position.x, b.root.position.z)).forEach((u, i, rank) => {
+                    const side = (i - (rank.length - 1) / 2) * 2.1 + (row % 2) * 1.0 + around(0.35), back = row * 2.8 + around(0.5); goals.set(u, standable(cx - fz * side - fx * back, cz + fx * side - fz * back));
+                });
+            });
             return goals;
         }
+
+        // An order runs through a squad from its leader. Without one it takes its time, and each man starts when he makes up his mind.
+        function hearOrder(u) { u.orderLag = u.squad && u.squad.leader && !u.squad.leader.panic ? 0.05 + Math.random() * 0.35 : 0.8 + Math.random() * 1.8; }
+        const lead = (squad, list) => { if (squad.leader && !squad.leader.panic) { squad.leader.gestureTimer = Math.max(squad.leader.gestureTimer, 0.6); shoutFrom(squad.leader, list, 'gold'); } };
 
         function issueGroupOrder(point, focusEnemy = null) {
             const sel = Array.from(state.selectedUnits).filter(u => u.alive);
@@ -3635,18 +3780,15 @@
             wpRing.position.set(point.x, getTerrainHeight(point.x, point.z) + 0.14, point.z);
             wpRing.visible = true;
 
-            const goals = focusEnemy ? null : formation(sel.filter(u => u.type === 'infantry' && !u.panic), point);
+            const men = sel.filter((u) => u.type === 'infantry'), goals = focusEnemy ? null : formation(men, point, true);
             let refused = 0;
-            for (const u of sel) {
+            for (const u of men) {
+                u.post = goals ? goals.get(u) : null; // his place in the squad: a man who was too afraid to come follows once he is himself again
                 if (u.panic) { if (refused++ === 0) shoutFrom(u, SHOUTS.refuse, 'panic'); continue; } // a man in panic does not hear orders
-                u.focusTarget = focusEnemy; if (u.type === 'infantry') u.takeOrder();
-                if (u.type === 'tank') {
-                    u.targetPos = focusEnemy ? null : point.clone();
-                    spawnBark(u.root.position, 'Tank ilerliyor!', 'friendly');
-                } else {
-                    u.targetPos = focusEnemy ? null : goals.get(u);
-                }
+                u.takeOrder(); u.focusTarget = focusEnemy; u.targetPos = goals ? u.post.clone() : null; hearOrder(u);
             }
+            for (const s of new Set(men.map((u) => u.squad))) if (s) lead(s, focusEnemy ? SHOUTS.orderFire : SHOUTS.orderMove);
+            if (tankUnit && tankUnit.selected && tankUnit.alive) { tankUnit.focusTarget = focusEnemy; tankUnit.targetPos = focusEnemy ? null : point.clone(); if (!men.length) spawnBark(tankUnit.root.position, 'Tank ilerliyor!', 'friendly'); }
             if (tankUnit && tankUnit.selected && !focusEnemy) {
                 const pts = [];
                 for (let i = 0; i <= 12; i++) {
@@ -3657,12 +3799,41 @@
             }
         }
 
+        // [C]: everyone in the picked squads goes to the nearest hiding place. Whoever finds none lies down where he is and shoots from there, until the next order.
+        function orderCover() {
+            sfx.init(); const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive); if (!men.length) { showToast('Önce bir manga seç.', 2000); return; }
+            for (const u of men) { u.post = null; if (!u.panic && !u.indoors) { u.takeOrder(); u.targetPos = u.focusTarget = null; } }
+            for (const u of men) {
+                if (u.panic || u.indoors) continue; hearOrder(u); if (u.cover && u.cover !== COVER_KIND.indoors && !(tankUnit && tankUnit.alive && tankUnit.speed > 0.2 && u.cover.label === 'Tankın arkasında')) continue; // already in a good place
+                const spot = findCoverSpot(u, 12); if (spot) u.targetPos = spot; else { u.startDrill('prone', null, Infinity); u.drill.ordered = true; }
+            }
+            for (const s of new Set(men.map((u) => u.squad))) lead(s, SHOUTS.orderCover);
+            wpRing.visible = false; showToast('Siper al! Siper bulamayan yere yatıyor.', 2200);
+        }
+
+        // [R]: the picked squads run back to their own trench and catch their breath there. Even men in panic do this one, except those who cannot move at all.
+        function orderRetreat() {
+            sfx.init(); const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive), withTank = tankUnit && tankUnit.alive && tankUnit.selected;
+            if (!men.length && !withTank) { showToast('Önce bir manga seç.', 2000); return; }
+            const home = coverSpots.filter((s) => s.z > 24 && s.kind === COVER_KIND.trench), taken = new Set(); let stubborn = 0;
+            for (const s of new Set(men.map((u) => u.squad))) { lead(s, SHOUTS.orderRetreat); if (s.leader) sfx.playTrenchWhistle(s.leader.root.position); }
+            for (const u of men) {
+                const p = u.root.position; let spot = null, best = Infinity; for (const s of home) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < best && !taken.has(s)) { best = d; spot = s; } } if (!spot) continue;
+                taken.add(spot); u.post = new THREE.Vector3(spot.x, 0, spot.z);
+                if (u.panic) { if (u.panic !== 'freeze') { u.panic = 'flee'; u.panicTime = 0; u.panicGoal = u.post.clone(); u.release(); u.cheer(6); } continue; }
+                u.stopBayonetCharge(); u.takeOrder(); hearOrder(u); u.focusTarget = null; u.targetPos = u.post.clone(); u.fallingBack = true;
+                if (u.vengeance > 0 || u.mood && u.mood[0] === 'blood') { u.orderLag += 2 + Math.random() * 1.5; if (stubborn++ < 2) shoutFrom(u, u.vengeance > 0 ? SHOUTS.unfinished : SHOUTS.stubborn, 'gold'); } // he does not want to go
+            }
+            if (withTank) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(getRoadCenterX(19), 0, 19); }
+            wpRing.visible = false; showToast(men.length ? 'Geri çekil! Siperde toparlanıyorlar.' : 'Tank geri çekiliyor.', 2400);
+        }
+
         // First press: everyone advances on the strongpoint. Once the line is close, the next press sends them in: trenches, nest and house, room by room.
         function triggerGeneralAssault() {
             sfx.init(); selectByFilter('all');
             const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && !u.panic), close = men.filter((u) => u.root.position.z < 1).length, left = squadOf('enemy').filter((u) => u.alive && !u.surrendered).length;
             if (men.length && (close > men.length * 0.55 || left <= 4 && close)) {
-                for (const u of men) { u.takeOrder(); u.targetPos = u.focusTarget = null; u.hunt = true; }
+                for (const u of men) { u.takeOrder(); u.targetPos = u.focusTarget = u.post = null; u.hunt = true; }
                 if (tankUnit.alive) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -8); }
                 sfx.playTrenchWhistle(men[0].root.position); sfx.playCharge(men[men.length >> 1].root.position); showToast('SON HAMLE! Siperlere ve eve giriliyor!', 3000); return;
             }
@@ -3674,7 +3845,7 @@
         // Right click on the house: men go in and take the windows, the rest wait at the front
         function issueHouseOrder() {
             const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.panic); if (!men.length) return;
-            for (const u of men) { u.takeOrder(); u.focusTarget = null; }
+            for (const u of men) { u.takeOrder(); u.focusTarget = u.post = null; }
             const free = HOUSE.windows.filter((s) => !s.user || s.user.team === 'enemy'); let n = 0; // windows still held by the enemy are taken with the rifle butt
             const rest = []; for (const u of men) { const s = free[n]; if (s) { n++; if (s.user) { u.targetPos = Object.assign(new THREE.Vector3(s.x, 0, s.z), { spot: s }); } else u.goTo(s); } else rest.push(u); }
             const goals = formation(rest, new THREE.Vector3(0, 0, -22)); for (const u of rest) u.targetPos = goals.get(u);
@@ -3687,7 +3858,7 @@
         const aimMark = aimRing(0x34d399, 0.9), aimDot = aimRing(0x34d399, 0), aimReach = [0, 1, 2].map(() => aimRing(0xfbbf24, 0.985));
         let bombAim = null; // { point, spot, gun, men, near, far }
         function setBombAim(on) {
-            if (on) { sfx.init(); if (state.bombCooldown > 0) on = false; else if (!bombMen().length) { showToast('Bombası olan piyade seç ([2] tuşu hepsini seçer).', 2600); on = false; } }
+            if (on) { sfx.init(); if (state.bombCooldown > 0) on = false; else if (!bombMen().length) { showToast('Bombası kalan bir manga seç.', 2600); on = false; } }
             state.aimingBomb = on; state.aimDown = false; bombAim = null; for (const m of [aimMark, aimDot, ...aimReach]) m.visible = false; bombLabel.style.display = 'none';
             if (on) { state.hoveredUnit = null; dossierTooltip.style.display = 'none'; showToast('Hedefi göster: yeşil menzilde, sarı koşup atarlar, kırmızı uzak.', 3200); } updateBombButton();
         }
@@ -3724,7 +3895,7 @@
         }
         function updateBombButton() {
             const left = units.reduce((n, u) => n + (u.team === 'friendly' && u.alive && u.bombs || 0), 0);
-            btnBomb.textContent = state.bombCooldown > 0 ? `[G] EL BOMBASI (${Math.ceil(state.bombCooldown)}s)` : state.aimingBomb ? '[G] HEDEF SEÇ / VAZGEÇ' : `[G] EL BOMBASI ×${left}`;
+            bombCount.textContent = state.bombCooldown > 0 ? `BOMBA ${Math.ceil(state.bombCooldown)}s` : state.aimingBomb ? 'VAZGEÇ' : `BOMBA ×${left}`;
             btnBomb.disabled = state.bombCooldown > 0 || left === 0;
         }
         function tickBombs(dt) {
@@ -3744,10 +3915,71 @@
             return { unitHits: raycaster.intersectObjects(unitHitboxes, false), groundHits: raycaster.intersectObject(terrainMesh, false) };
         }
 
+        // The soldier or tank under the pointer, or failing that the closest one within a few pixels: from above a man is only a dozen pixels wide
+        const onScreen = new THREE.Vector3();
+        function unitNear(x, y, reach, fits = () => true) {
+            const hits = raycastAt(x, y).unitHits.map((h) => h.object.userData.unit).filter((u) => u && u.alive && fits(u)), man = hits.find((u) => u.type === 'infantry'); if (man) return man;
+            let best = null, bestD = reach;
+            for (const u of units) {
+                if (!u.alive || !fits(u) || !u.root.visible || u.type === 'tank') continue;
+                onScreen.copy(u.root.position); onScreen.y += 0.9; onScreen.project(camera); const d = Math.hypot((onScreen.x * 0.5 + 0.5) * window.innerWidth - x, (-onScreen.y * 0.5 + 0.5) * window.innerHeight - y);
+                if (d < bestD) { best = u; bestD = d; }
+            }
+            return best || hits[0] || null; // men walking beside the tank come before the tank
+        }
+
         renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // What a click or a tap on the map tells the picked squads to do
+        function orderAt(x, y) {
+            const foe = unitNear(x, y, onTouch() ? 20 : 8, (u) => u.team === 'enemy' && !u.surrendered), { groundHits } = raycastAt(x, y);
+            if (foe) issueGroupOrder(foe.root.position, foe);
+            else if (raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
+            else if (groundHits.length) issueGroupOrder(groundHits[0].point, null);
+        }
+
+        // ---- Fingers: a tap picks or orders, a held finger opens a soldier's card, one finger drags the map, two fingers zoom and turn it -----
+        const fingers = new Map(), HOLD = 420; let tap = null, pinch = null;
+        const pinchNow = () => { const [a, b] = [...fingers.values()]; return { far: Math.hypot(a.x - b.x, a.y - b.y) || 1, turn: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+        function dragMap(dx, dy) { // the ground stays under the finger
+            const s = 2 * 76 * state.camZoom * 1.1 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / window.innerHeight, sin = Math.sin(state.camYaw), cos = Math.cos(state.camYaw), up = s * 1.5;
+            state.camTarget.x = THREE.MathUtils.clamp(state.camTarget.x - cos * dx * s - sin * dy * up, -42, 42); state.camTarget.z = THREE.MathUtils.clamp(state.camTarget.z + sin * dx * s - cos * dy * up, -42, 42);
+        }
+        function pinCard(u) { state.pinned = !!u; state.hoveredUnit = u; dossierTooltip.classList.toggle('pinned', !!u); updateDossierTooltip(); }
+        function touchDown(e) {
+            fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (fingers.size === 1) {
+                const own = tap = { x: e.clientX, y: e.clientY, moved: false, held: false };
+                setTimeout(() => { if (tap !== own || own.moved) return; const u = unitNear(own.x, own.y, 30); if (u) { own.held = true; pinCard(u); } }, HOLD);
+            } else { tap = null; pinch = fingers.size === 2 ? pinchNow() : null; }
+        }
+        function touchMove(e) {
+            const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y;
+            if (tap && !tap.moved) { if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 9) return; tap.moved = true; }
+            f.x = e.clientX; f.y = e.clientY;
+            if (fingers.size === 1) dragMap(dx, dy);
+            else if (pinch) {
+                const now = pinchNow(); let turn = now.turn - pinch.turn; if (turn > Math.PI) turn -= 2 * Math.PI; if (turn < -Math.PI) turn += 2 * Math.PI;
+                state.camZoom = THREE.MathUtils.clamp(state.camZoom * pinch.far / now.far, ZOOM_NEAR, ZOOM_FAR); state.camYaw += turn; dragMap(now.x - pinch.x, now.y - pinch.y); pinch = now;
+            }
+            updateCamera();
+        }
+        function touchUp(e) {
+            if (!fingers.delete(e.pointerId)) return; pinch = fingers.size === 2 ? pinchNow() : null;
+            const t = tap; if (!fingers.size) tap = null; if (!t || t.moved || t.held || e.type === 'pointercancel') return;
+            const u = unitNear(t.x, t.y, 22, (o) => o.team === 'friendly');
+            if (u) {
+                const only = u.squad && isPicked(u.squad) && squads.filter(isPicked).length === 1; // the second tap on a picked squad opens the card of the man under the finger
+                if (only) pinCard(u); else { pinCard(null); if (u.squad) selectSquads([u.squad]); else select([u]); }
+                return;
+            }
+            if (state.pinned) { pinCard(null); return; } // the first tap beside an open card only closes it
+            if (state.selectedUnits.size) orderAt(t.x, t.y); else showToast('Önce bir mangaya dokun.', 1800);
+        }
 
         renderer.domElement.addEventListener('pointerdown', (e) => {
             sfx.init();
+            if (e.pointerType === 'touch' && !state.aimingBomb) { e.preventDefault(); touchDown(e); return; }
             if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
                 state.isCamDrag = true; state.camDragMode = e.shiftKey ? 'orbit' : 'pan';
                 state.dragStart = { x: e.clientX, y: e.clientY }; container.style.cursor = 'grabbing'; return;
@@ -3755,16 +3987,13 @@
             if (e.button === 0 && state.aimingBomb) { state.aimDown = true; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; updateBombAim(); return; }
             if (e.button === 0) { state.isMarquee = true; state.marqueeStart = { x: e.clientX, y: e.clientY }; }
             else if (e.button === 2) {
-                const { unitHits, groundHits } = raycastAt(e.clientX, e.clientY);
                 if (state.aimingBomb) { setBombAim(false); return; }
-                const enemyHit = unitHits.find(h => h.object.userData.unit?.team === 'enemy' && h.object.userData.unit.alive);
-                if (enemyHit) issueGroupOrder(enemyHit.object.userData.unit.root.position, enemyHit.object.userData.unit);
-                else if (raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
-                else if (groundHits.length > 0) issueGroupOrder(groundHits[0].point, null);
+                orderAt(e.clientX, e.clientY);
             }
         });
 
         window.addEventListener('pointermove', (e) => {
+            if (fingers.has(e.pointerId)) { touchMove(e); return; }
             state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY;
             if (state.isCamDrag) {
                 const dx = e.clientX - state.dragStart.x, dy = e.clientY - state.dragStart.y;
@@ -3789,14 +4018,16 @@
                 return;
             }
             if (state.aimingBomb) { updateBombAim(); return; }
+            if (e.pointerType === 'touch') return;
+            if (state.pinned) pinCard(null);
             // Hover Dossier Raycast
-            const { unitHits } = raycastAt(e.clientX, e.clientY);
-            const hit = unitHits.find(h => h.object.userData.unit?.alive);
-            state.hoveredUnit = hit ? hit.object.userData.unit : null;
+            state.hoveredUnit = e.target === renderer.domElement ? unitNear(e.clientX, e.clientY, 10) : null;
             updateDossierTooltip();
         });
 
+        window.addEventListener('pointercancel', (e) => { touchUp(e); state.aimDown = state.isMarquee = state.isCamDrag = false; marqueeBox.style.display = 'none'; });
         window.addEventListener('pointerup', (e) => {
+            if (fingers.has(e.pointerId)) { touchUp(e); return; }
             if (state.isCamDrag) { state.isCamDrag = false; container.style.cursor = 'crosshair'; return; }
             if (state.aimDown) { state.aimDown = false; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; throwAtAim(); return; }
             if (state.isMarquee) {
@@ -3805,35 +4036,31 @@
                 if (dx > 8 || dy > 8) {
                     const minX = Math.min(e.clientX, state.marqueeStart.x), maxX = Math.max(e.clientX, state.marqueeStart.x);
                     const minY = Math.min(e.clientY, state.marqueeStart.y), maxY = Math.max(e.clientY, state.marqueeStart.y);
-                    state.selectedUnits.clear();
-                    for (const u of units) {
-                        u.selected = false;
-                        if (u.team !== 'friendly' || !u.alive) continue;
-                        const p = u.root.position.clone().project(camera);
-                        const sx = (p.x * 0.5 + 0.5) * window.innerWidth, sy = (-p.y * 0.5 + 0.5) * window.innerHeight;
-                        if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) { u.selected = true; state.selectedUnits.add(u); }
-                    }
+                    const inBox = (u) => { const p = u.root.position.clone().project(camera), sx = (p.x * 0.5 + 0.5) * window.innerWidth, sy = (-p.y * 0.5 + 0.5) * window.innerHeight; return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY; };
+                    const caught = units.filter((u) => u.team === 'friendly' && u.alive && inBox(u)); // a box picks every squad that has a man in it
+                    select(units.filter((u) => caught.includes(u) || u.squad && caught.some((o) => o.squad === u.squad)), e.ctrlKey || e.metaKey);
                 } else {
-                    const { unitHits } = raycastAt(e.clientX, e.clientY);
-                    const friendlyHit = unitHits.find(h => h.object.userData.unit?.team === 'friendly' && h.object.userData.unit.alive);
-                    state.selectedUnits.clear(); for (const u of units) u.selected = false;
-                    if (friendlyHit) { friendlyHit.object.userData.unit.selected = true; state.selectedUnits.add(friendlyHit.object.userData.unit); }
+                    const u = unitNear(e.clientX, e.clientY, 12, (o) => o.team === 'friendly');
+                    if (!u) select([]); else if (u.squad) selectSquads([u.squad], e.ctrlKey || e.metaKey); else select([u], e.ctrlKey || e.metaKey);
                 }
-                updateHUD();
             }
         });
 
         renderer.domElement.addEventListener('wheel', (e) => {
-            e.preventDefault(); state.camZoom = THREE.MathUtils.clamp(state.camZoom + e.deltaY * 0.0008, 0.42, 1.85); updateCamera();
+            e.preventDefault(); state.camZoom = THREE.MathUtils.clamp(state.camZoom + e.deltaY * 0.0008, ZOOM_NEAR, ZOOM_FAR); updateCamera();
         }, { passive: false });
 
         window.addEventListener('keydown', (e) => {
             sfx.init(); state.keys[e.code] = true;
-            if (e.code === 'Digit1') selectByFilter('tank');
-            if (e.code === 'Digit2') selectByFilter('infantry');
-            if (e.code === 'Digit3') selectByFilter('all');
-            if (e.code === 'KeyP') tryPromoteSelected();
+            if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
+            const squadKey = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (squadKey >= 0 && squads[squadKey]) selectSquads([squads[squadKey]], e.shiftKey || e.ctrlKey);
+            if (e.code === 'Digit4') selectByFilter('tank');
+            if (e.code === 'Digit5') selectByFilter('all');
+            if (e.ctrlKey || e.metaKey) return; // the browser's own shortcuts
+            if (e.code === 'KeyP') appointLeader();
             if (e.code === 'KeyB') triggerBayonetCharge();
+            if (e.code === 'KeyC') orderCover();
+            if (e.code === 'KeyR') orderRetreat();
             if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
             if (e.code === 'Escape') setBombAim(false);
             if (e.code === 'Space') { e.preventDefault(); triggerGeneralAssault(); }
@@ -3841,12 +4068,13 @@
         window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
 
         document.getElementById('btn-sel-tank').addEventListener('click', () => selectByFilter('tank'));
-        document.getElementById('btn-sel-inf').addEventListener('click', () => selectByFilter('infantry'));
+        for (const { no } of SQUADS) document.getElementById(`squad-${no}`).addEventListener('click', (e) => selectSquads([squads[no - 1]], e.shiftKey || e.ctrlKey || e.metaKey));
         document.getElementById('btn-sel-all').addEventListener('click', () => selectByFilter('all'));
         document.getElementById('btn-charge').addEventListener('click', triggerGeneralAssault);
         btnBayonet.addEventListener('click', triggerBayonetCharge);
+        document.getElementById('btn-cover').addEventListener('click', orderCover); document.getElementById('btn-retreat').addEventListener('click', orderRetreat);
         btnBomb.addEventListener('click', () => setBombAim(!state.aimingBomb));
-        btnPromote.addEventListener('click', tryPromoteSelected);
+        btnPromote.addEventListener('click', appointLeader);
         document.getElementById('btn-restart').addEventListener('click', spawnSkirmish);
 
         document.getElementById('btn-audio').addEventListener('click', (e) => {
@@ -3859,7 +4087,7 @@
             scene.fog = state.weatherEnabled ? fogObj : null; e.target.textContent = `Snow: ${state.weatherEnabled ? 'ON' : 'OFF'}`;
         });
         document.getElementById('btn-reset-cam').addEventListener('click', () => {
-            state.camTarget.set(0, 0, 4); state.camYaw = Math.PI * 0.22; state.camZoom = 1.0; updateCamera();
+            const v = viewStart(); state.camTarget.set(v.x, 0, v.z); state.camYaw = Math.PI * 0.22; state.camZoom = v.zoom; updateCamera();
         });
 
         // Optional GLB Loader
@@ -3904,11 +4132,11 @@
             // Bayonet Cooldown UI
             if (state.bayonetCooldown > 0) {
                 state.bayonetCooldown = Math.max(0, state.bayonetCooldown - dt);
-                btnBayonet.textContent = state.bayonetCooldown > 0 ? `[B] BAYONET (${Math.ceil(state.bayonetCooldown)}s)` : '[B] BAYONET';
+                bayonetLabel.textContent = state.bayonetCooldown > 0 ? `SÜNGÜ ${Math.ceil(state.bayonetCooldown)}s` : 'SÜNGÜ';
                 if (state.bayonetCooldown === 0) updateHUD();
             }
 
-            tickBombs(dt);
+            tickBombs(dt); fogObj.density = 0.0076 / Math.max(1, state.camZoom); // from higher up the haze would hide the men
 
             // Camera Pan/Rotate
             const panSpd = 26 * state.camZoom * dt;
@@ -3930,10 +4158,11 @@
             barField.begin(); ringField.begin(); camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camBack.setFromMatrixColumn(camera.matrixWorld, 2);
             sfx.listen(camera.position, state.camTarget, camRight);
             heavyGun.update(dt); state.houseGap -= dt;
+            updateSquads(dt);
             for (const u of units) { u.update(dt); if (u.drawBody) u.drawBody(); }
             barField.end(); ringField.end();
             state.grenadeGap -= dt; updateGrenades(dt); checkRout(dt);
-            state.moraleHudTimer -= dt; if (state.moraleHudTimer <= 0) { state.moraleHudTimer = 0.3; updateMoraleHUD(); }
+            state.moraleHudTimer -= dt; if (state.moraleHudTimer <= 0) { state.moraleHudTimer = 0.3; updateMoraleHUD(); updateSquadCards(); }
 
             // Shells
             for (let i = shells.length - 1; i >= 0; i--) {
