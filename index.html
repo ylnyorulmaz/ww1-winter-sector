@@ -114,12 +114,23 @@
             #deck { left: 6px; right: 6px; bottom: 6px; width: auto !important; padding: 6px; border-radius: 10px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
             .squad-card { padding: 4px 7px; } .squad-card .pips { gap: 2px; margin: 3px 0; } .squad-card .pips i { width: 6px; height: 6px; }
             #orders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 6px; font-size: 10px; } #orders button { padding: 3px 2px; min-height: 38px; white-space: nowrap; }
-            #toast { top: 76px !important; left: 6px; max-width: calc(100vw - 12px); }
+            #toast { top: 108px !important; left: 6px; max-width: calc(100vw - 12px); }
+            #phase-bar { top: 62px; padding: 4px 11px; } #phase-title { font-size: 11px; } #phase-note { font-size: 9px; max-width: calc(100vw - 40px); overflow: hidden; text-overflow: ellipsis; }
+            body.building #build { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 6px; font-size: 10px; } #build button, #build #supply { padding: 3px 2px; min-height: 38px; } #build .wide { grid-column: span 2; }
         }
         @media (max-height: 480px) {
             #deck { display: flex; gap: 6px; align-items: stretch; } #squad-cards { flex: 1 1 0; min-width: 0; } #orders { flex: 1 1 0; min-width: 0; margin-top: 0; } #orders button { min-height: 32px; }
         }
+        @media (max-height: 480px) { #phase-bar { top: 6px; left: auto; right: 190px; transform: none; } body.building #build { flex: 1 1 0; min-width: 0; margin-top: 0; } #build button, #build #supply { min-height: 32px; } }
         @media (max-width: 400px) { #forces .narrow { display: none; } }
+        /* Phase of the battle, and the row of things to build */
+        #phase-bar { position: fixed; top: 12px; left: calc(50% + 95px); transform: translateX(-50%); z-index: 21; pointer-events: none; text-align: center; padding: 7px 16px; border-radius: 11px; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+        #phase-title { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; color: #fde68a; } #phase-note { font-size: 10px; color: #94a3b8; margin-top: 1px; }
+        #phase-grip { height: 5px; border-radius: 3px; background: #1e293b; margin-top: 4px; overflow: hidden; display: none; } #phase-grip > div { height: 100%; background: #f87171; }
+        @media (max-width: 1180px) { #phase-bar { top: 84px; left: 50%; } }
+        #build { display: none; } body.building #build { display: flex; } body.building #orders { display: none !important; } body.prep .battle { display: none !important; } body:not(.prep) .before { display: none !important; }
+        .btn-build { background: linear-gradient(180deg, rgba(87, 70, 42, 0.92) 0%, rgba(54, 43, 26, 0.96) 100%); border: 1px solid rgba(214, 180, 120, 0.45); } .btn-build.on { border-color: #fde68a; box-shadow: 0 0 0 1px #fde68a inset; color: #fef3c7; } .btn-build:disabled { opacity: 0.38; }
+        .btn-build small { color: #fbbf24; font-size: inherit; margin-left: 3px; }
         #drop-overlay { pointer-events: none; opacity: 0; transition: opacity 0.2s ease; }
         #drop-overlay.active { opacity: 1; }
     </style>
@@ -208,6 +219,9 @@
         </div>
     </div>
 
+    <!-- Which part of the battle this is -->
+    <div id="phase-bar" class="hud-panel"><div id="phase-title"></div><div id="phase-note"></div><div id="phase-grip"><div></div></div></div>
+
     <!-- Toast Notification -->
     <div id="toast" style="top:110px" class="fixed left-4 z-20 hud-panel rounded-lg px-3.5 py-2 text-xs font-mono-tech text-amber-200 border-amber-500/40 opacity-0 transition-opacity duration-300 pointer-events-none">
         Ready.
@@ -225,6 +239,15 @@
             <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-rose-50 font-bold"><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
             <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[G] </span><span id="bomb-count">BOMBA</span></button>
             <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled><span class="key">[P] </span>KOMUTAN SEÇ</button>
+        </div>
+        <div id="build" class="mt-2 flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
+            <div id="supply" class="rounded-lg px-2.5 py-1.5 font-bold text-amber-200 flex items-center justify-center" style="background:rgba(15,23,42,0.8)" title="İkmal puanı">İKMAL 0</div>
+            <button id="build-trench" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
+            <button id="build-bags" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
+            <button id="build-wire" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
+            <button id="btn-undo" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-200">GERİ AL</button>
+            <button id="btn-ready-made" class="btn-mil rounded-lg px-2.5 py-1.5 text-sky-200">HAZIR DÜZEN</button>
+            <button id="btn-begin" class="before wide btn-charge rounded-lg px-3 py-1.5 text-amber-50 font-bold"><span class="key">[SPACE] </span>SAVAŞA BAŞLA</button>
         </div>
         <div id="sel-summary" class="roomy mt-2 text-[11px] font-mono-tech text-emerald-300"></div>
         <div id="help-mouse" class="roomy mt-1.5 pt-1.5 border-t border-slate-700/60 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
@@ -583,6 +606,8 @@
             bombCooldown: 0, aimingBomb: false, aimDown: false,
             houseGap: 0,                            // the garrison falls back into the house one man at a time
             battleEnded: false,
+            phase: 'prep', phaseLeft: 0,            // prep, assault, turn, counter; seconds left where there is a clock
+            supply: 0, building: false, tool: null, // supply points, whether the building row is open, what is being placed
             stats: { shellsFired: 0, rallies: 0 },
             lossStage: { friendly: 0, enemy: 0 },   // how many of the 50/60/70 percent steps each side has passed
             routTimer: { friendly: 0, enemy: 0 },
@@ -608,6 +633,7 @@
         const btnBayonet = document.getElementById('btn-bayonet');
         const bayonetLabel = document.getElementById('bayonet-label'), bombCount = document.getElementById('bomb-count');
         document.getElementById('squad-cards').innerHTML = SQUADS.map((s) => `<button id="squad-${s.no}" class="squad-card" style="--squad:${s.css}"><span class="text-[11px] font-bold"><span style="color:${s.css}">${s.no}. MANGA</span> <span id="squad-${s.no}-count" class="text-slate-100"></span></span><span id="squad-${s.no}-pips" class="pips"></span><span id="squad-${s.no}-leader" class="text-[10px] text-slate-300"></span><span id="squad-${s.no}-doing" class="text-[10px] text-slate-400"></span></button>`).join('');
+        const phaseTitle = document.getElementById('phase-title'), phaseNote = document.getElementById('phase-note'), phaseGrip = document.getElementById('phase-grip');
         const btnBomb = document.getElementById('btn-bomb'), bombLabel = document.getElementById('bomb-label'), hudGun = document.getElementById('hud-mg');
         const btnPromote = document.getElementById('btn-promote');
         const outcomeModal = document.getElementById('outcome-modal');
@@ -647,6 +673,8 @@
         const GUN_NEST = { x: 8.2, z: -18.2, r: 1.95, h: 1.05 }, BARRICADE = { x: -5.4, z: -20.1, rot: 0.1 };
         const FIRE_TRENCHES = [{ x: 1.5, z: -18.9, half: 3.0 }, { x: -12.4, z: -20.4, half: 2.9 }];
 
+        const DUG = []; // trenches the player had dug: { x, z, half, deep } with deep from 0 to 1 while they are at it
+
         const PUDDLES = [
             { x: -1.0, z: 10.0, rx: 2.5, rz: 1.7 },
             { x: 3.5,  z: -5.0, rx: 2.9, rz: 1.8 },
@@ -658,6 +686,7 @@
             const d = Math.hypot(x - GUN_NEST.x, z - GUN_NEST.z);
             if (d < GUN_NEST.r + 2.3) { const t = Math.min(1, Math.max(0, (GUN_NEST.r + 2.3 - d) / 1.9)); h += GUN_NEST.h * t * t * (3 - 2 * t); }
             for (const t of FIRE_TRENCHES) { const a = Math.abs(z - t.z), b = Math.abs(x - t.x) - t.half; if (a < 1.1 && b < 0.5) h -= 0.5 * Math.min(1, (1.1 - a) / 0.35) * Math.min(1, (0.5 - b) / 0.5); }
+            for (const t of DUG) { const a = Math.abs(z - t.z), b = Math.abs(x - t.x) - t.half; if (a < 1.1 && b < 0.5) h -= 0.5 * t.deep * Math.min(1, (1.1 - a) / 0.35) * Math.min(1, (0.5 - b) / 0.5); }
             return h;
         }
         function groundWithoutWorks(x, z) {
@@ -970,6 +999,16 @@
         const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
         terrainMesh.receiveShadow = true;
         scene.add(terrainMesh);
+        // After digging: the ground around that place is measured again
+        const groundNormal = new THREE.Vector3();
+        function refreshGround(x, z, reach = 5) {
+            const n = 177, step = MAP_SIZE / 176, col = (v) => THREE.MathUtils.clamp(Math.round((v + HALF_MAP) / step), 0, n - 1), nor = terrainGeo.attributes.normal, e = step;
+            for (let j = col(z - reach); j <= col(z + reach); j++) for (let i = col(x - reach); i <= col(x + reach); i++) {
+                const k = j * n + i, px = tPos.getX(k), pz = tPos.getZ(k); tPos.setY(k, getTerrainHeight(px, pz));
+                groundNormal.set(getTerrainHeight(px - e, pz) - getTerrainHeight(px + e, pz), 2 * e, getTerrainHeight(px, pz - e) - getTerrainHeight(px, pz + e)).normalize(); nor.setXYZ(k, groundNormal.x, groundNormal.y, groundNormal.z);
+            }
+            tPos.needsUpdate = nor.needsUpdate = true;
+        }
         // Snowfields past the edge of the map with the same hills, so a wide view does not end in a black step
         const farGeo = new THREE.PlaneGeometry(420, 420, 84, 84).rotateX(-Math.PI / 2), fPos = farGeo.attributes.position;
         for (let i = 0; i < fPos.count; i++) {
@@ -1670,9 +1709,15 @@
             }
             const g = mergeGeometries(parts); g.computeVertexNormals(); return g;
         })();
+        const loose = []; // trunks, stones and trees that make room when something is built on their place
+        const scenery = (geometry, material, list, place, shadow = true) => { loose.push({ mesh: instances(geometry, material, list, place, shadow), list, gone: new Map() }); };
+        function clearScenery(x, z, hw, hd) {
+            const m = new THREE.Matrix4(); for (const l of loose) l.list.forEach(([px, pz], i) => { if (Math.abs(px - x) < hw + 0.5 && Math.abs(pz - z) < hd + 0.5 && !l.gone.has(i)) { l.mesh.getMatrixAt(i, m); l.gone.set(i, m.clone()); l.mesh.setMatrixAt(i, GONE); l.mesh.instanceMatrix.needsUpdate = true; } });
+        }
+        function restoreScenery() { for (const l of loose) { for (const [i, m] of l.gone) l.mesh.setMatrixAt(i, m); if (l.gone.size) l.mesh.instanceMatrix.needsUpdate = true; l.gone.clear(); } }
         const pines = [[-34, 14, 0.5, 1.1], [-30, 26, 0.2, 0.95], [28, 16, 0.6, 1.15], [32, 24, 0.3, 1.0], [-28, -20, 0.5, 1.1], [26, -22, 0.4, 1.05], [30, -32, 0.8, 1.2], [-22, -34, 0.3, 1.0],
             ...scatter(58, 900, (x, z) => (Math.abs(x) > 30 || z < -38 || z > 38) && clearOfHouses(x, z)).map(([x, z, r]) => [x, z, r, 0.75 + r * 0.7])];
-        instances(pineGeo, withSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), 0.85, { sway: true }), pines, (d, [x, z, r, s]) => { d.position.set(x, getTerrainHeight(x, z) - 0.05, z); d.rotation.y = r * 6.28; d.scale.set(s, s * (0.9 + r * 0.3), s); });
+        scenery(pineGeo, withSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), 0.85, { sway: true }), pines, (d, [x, z, r, s]) => { d.position.set(x, getTerrainHeight(x, z) - 0.05, z); d.rotation.y = r * 6.28; d.scale.set(s, s * (0.9 + r * 0.3), s); });
 
         const trunkGeo = (() => { // what shellfire leaves of a tree
             const g = new THREE.CylinderGeometry(0.16, 0.27, 2.6, 8, 4), p = g.attributes.position;
@@ -1682,8 +1727,8 @@
             const m = mergeGeometries([g, branch, other]); m.computeVertexNormals(); m.translate(0, 1.2, 0); return m;
         })();
         const inHole = (x, z) => [...CRATERS, ...SHELL_HOLES].some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.6);
-        instances(trunkGeo, darkWoodMat, scatter(30, 900, (x, z) => Math.abs(x) < 36 && z > -19 && z < 19 && Math.abs(x) > 8 && !inHole(x, z) && clearOfHouses(x, z)), (d, [x, z, r]) => { d.position.set(x, getTerrainHeight(x, z), z); d.rotation.set((r - 0.5) * 0.35, r * 40, r > 0.82 ? 1.35 : (r - 0.4) * 0.3); d.scale.setScalar(0.7 + r * 0.6); });
-        instances(new THREE.DodecahedronGeometry(0.34, 0), stoneMat, scatter(70, 900, (x, z) => Math.abs(z + 24) > 5 && clearOfHouses(x, z)), (d, [x, z, r]) => { d.position.set(x, getTerrainHeight(x, z) + 0.03, z); d.rotation.set(r * 9, r * 20, r * 5); d.scale.set(0.5 + r, 0.35 + r * 0.5, 0.5 + r * 0.8); }, false);
+        scenery(trunkGeo, darkWoodMat, scatter(30, 900, (x, z) => Math.abs(x) < 36 && z > -19 && z < 19 && Math.abs(x) > 8 && !inHole(x, z) && clearOfHouses(x, z)), (d, [x, z, r]) => { d.position.set(x, getTerrainHeight(x, z), z); d.rotation.set((r - 0.5) * 0.35, r * 40, r > 0.82 ? 1.35 : (r - 0.4) * 0.3); d.scale.setScalar(0.7 + r * 0.6); });
+        scenery(new THREE.DodecahedronGeometry(0.34, 0), stoneMat, scatter(70, 900, (x, z) => Math.abs(z + 24) > 5 && clearOfHouses(x, z)), (d, [x, z, r]) => { d.position.set(x, getTerrainHeight(x, z) + 0.03, z); d.rotation.set(r * 9, r * 20, r * 5); d.scale.set(0.5 + r, 0.35 + r * 0.5, 0.5 + r * 0.8); }, false);
 
         // Burning Craters
         for (const c of CRATERS) {
@@ -2253,7 +2298,7 @@
                 if (this.recoil > 0) { this.recoil = Math.max(0, this.recoil - dt * 1.8); for (const b of this.barrels) { b.userData.restZ ??= b.position.z; b.position.z = b.userData.restZ - this.recoil; } }
 
                 let enemyTarget = (this.focusTarget && this.focusTarget.alive) ? this.focusTarget : null;
-                if (!enemyTarget) {
+                if (!enemyTarget && state.phase !== 'prep') {
                     let bestD = 36;
                     for (const u of units) if (u.team === 'enemy' && u.alive && !u.surrendered) { const d = this.root.position.distanceTo(u.root.position) - (u.atGun ? 5 : 0); if (d < bestD && sees(this, u)) { bestD = d; enemyTarget = u; } }
                 }
@@ -3171,7 +3216,8 @@
 
                 // Who is there to shoot at. Looked up four times a second. Riflemen know their bullets do little to a tank, so it counts as farther away than it is.
                 this.scanIn -= dt;
-                if (this.scanIn <= 0 || (this.target && (!this.target.alive || this.target.surrendered))) {
+                if (state.phase === 'prep') this.target = this.nearestEnemy = null;
+                else if (this.scanIn <= 0 || (this.target && (!this.target.alive || this.target.surrendered))) {
                     this.scanIn = 0.22 + Math.random() * 0.08; this.target = this.nearestEnemy = null; let score = Infinity, close = Infinity;
                     for (const u of units) {
                         if (u.team === this.team || !u.alive || u.surrendered) continue;
@@ -3355,7 +3401,7 @@
                 this.gun.rotation.x = -this.pitch; this.gun.position.z = -this.shake * 0.035; if (this.beltIn.visible) this.beltIn.position.y = Math.sin(state.time * 70) * 0.012 * this.shake;
                 if (this.heat > 0.35 && Math.random() < dt * 9 * this.heat) smoke.add(this.muzzleAt.x + around(0.15), this.muzzleAt.y + 0.05, this.muzzleAt.z + around(0.15), { vx: 0.5, vy: 0.9, vz: around(0.1), size: 0.25, grow: 1.1, life: 1.5, alpha: 0.3, color: BREATH }); // the water in the jacket boils
                 if (!this.ready) { this.turret.rotation.z += (0.55 - this.turret.rotation.z) * Math.min(1, dt * 4); if (Math.random() < dt * 3) spawnSmoke(this.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 0x3b424c, 0.35, 1.6, 1.6); return; }
-                if (state.battleEnded) return;
+                if (state.battleEnded || state.phase === 'prep') return;
 
                 let gunner = this.man('gunner');
                 const calm = this.crew.filter((u) => u.alive && !u.panic && !u.surrendered), someone = this.crew.some((u) => u.alive && !u.surrendered && u.panic !== 'flee');
@@ -3474,7 +3520,7 @@
             clearUnits();
             state.battleEnded = false; state.stats.shellsFired = 0; state.stats.rallies = 0; state.bayonetCooldown = 0;
             state.lossStage = { friendly: 0, enemy: 0 }; state.routTimer = { friendly: 0, enemy: 0 };
-            outcomeModal.classList.add('hidden'); outcomeModal.classList.remove('flex');
+            outcomeModal.classList.add('hidden'); outcomeModal.classList.remove('flex'); clearWorks();
 
             if (!heavyGun) heavyGun = new HeavyGun(); heavyGun.reset(); HOUSE.hits = 0; for (const s of HOUSE.windows) s.user = null;
             state.bombCooldown = 0; setBombAim(false);
@@ -3510,8 +3556,7 @@
             const men = units.filter((u) => u.type === 'infantry'), ours = men.filter((u) => u.team === 'friendly'), theirs = men.filter((u) => u.team === 'enemy');
             for (const [list, lives] of [[ours, ALLIED_LIVES], [theirs, ENEMY_LIVES]]) list.forEach((u, i) => { [u.age, u.home, u.trade] = lives[i]; u.friend = list[Math.floor(i / 10) * 10 + FRIENDS[i % 10]] || null; });
             theirs[10].friend = theirs[11]; theirs[11].friend = theirs[10]; theirs[12].friend = null; // the machine gunner and his loader
-            selectByFilter('all'); updateBombButton();
-            showToast(onTouch() ? 'Mangaya dokun, sonra gideceği yere dokun. Askere basılı tutarsan kartı açılır.' : 'Bir manga seç ([1] [2] [3]), sağ tıkla yürüt. Ateş altında [C] ile siper aldır, makineli yuvasına [G] ile bomba attır.', 8000);
+            selectByFilter('all'); updateBombButton(); startPrep();
         }
 
         // Whoever is fittest to lead: veterans first, then the steadiest. A man in panic leads nobody.
@@ -3542,7 +3587,7 @@
         }
 
         function triggerBayonetCharge() {
-            sfx.init();
+            sfx.init(); if (state.phase === 'prep') return;
             if (state.bayonetCooldown > 0) return;
             const selInf = Array.from(state.selectedUnits).filter(u => u.team === 'friendly' && u.type === 'infantry' && u.alive);
             if (selInf.length === 0) {
@@ -3557,6 +3602,147 @@
             });
             showToast('SÜNGÜ TAK! Piyadeler yakın dövüş hücumuna geçti!', 3200);
         }
+
+        // =========================================================================
+        // 9B. PHASES OF A BATTLE AND WHAT THE PLAYER BUILDS
+        // =========================================================================
+        // Before the whistle the men may come up to PREP_LINE, and things can be built between the two lines of the zone.
+        const PREP_LINE = 8, SUPPLY = { start: 100 };
+        const ZONE = { prep: { x0: -30, x1: 30, z0: 2, z1: 18.5 } };
+        // half and deep: half the length (along x) and half the width; order and letter as on the buttons
+        const WORKS = {
+            trench: { name: 'Siper', label: 'SİPER', key: 'Z', cost: 25, half: 2.7, deep: 1.7 },
+            bags: { name: 'Kum torbası', label: 'KUM TORBASI', key: 'X', cost: 10, half: 1.9, deep: 1.0 },
+            wire: { name: 'Dikenli tel', label: 'TEL', key: 'V', cost: 10, half: 2.9, deep: 0.5 }
+        };
+        // The layout for those who would rather fight: placed in this order for as long as the points last
+        const LAYOUTS = { prep: [['trench', -10, 7.5], ['trench', 10, 9], ['bags', -2.5, 7], ['trench', 1.5, 12], ['bags', 18, 8], ['wire', -18, 6]] };
+        const works = []; // { kind, x, z, done, cost, at, bags, planks, posts, wire, spots, ditch }
+
+        // Everything the player builds is drawn with four objects, filled again when something changes
+        const soilMarks = new GroundMarks(60, flat(1, 1), new THREE.MeshBasicMaterial({ map: puffTexture, color: 0x241b14, transparent: true, opacity: 0.9, depthWrite: false }));
+        const builtMesh = (geometry, material, max) => { const m = new THREE.InstancedMesh(geometry, material, max); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(m); return m; };
+        const builtBags = builtMesh(bagGeo, sandbagMat, 420), builtPlanks = builtMesh(new THREE.BoxGeometry(0.28, 1.35, 0.07), woodMat, 420), builtPosts = builtMesh(new THREE.CylinderGeometry(0.05, 0.065, 1, 5), darkWoodMat, 160);
+        const builtWire = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x9fb0c6, transparent: true, opacity: 0.6 })); builtWire.frustumCulled = false; builtWire.visible = false; scene.add(builtWire);
+
+        // The pieces of one work, in the order in which they are put in place
+        function makePieces(w) {
+            const { x, z } = w, { half } = WORKS[w.kind], jit = (r) => (Math.random() - 0.5) * r, bag = (bx, y, bz, yaw, tilt = 0) => w.bags.push([bx, y, bz, yaw + jit(0.16), tilt, 0.92 + Math.random() * 0.16, 0.8 + Math.random() * 0.4]);
+            w.bags = []; w.planks = []; w.posts = []; w.wire = [];
+            if (w.kind === 'trench') {
+                for (let s = -half + 0.2; s <= half - 0.2; s += 0.31) { const px = x + s; w.planks.push([px, groundWithoutWorks(px, z - 1) - 0.28 + Math.random() * 0.1, z - 0.82, 0, 0, jit(0.07), 0.86], [px, groundWithoutWorks(px, z + 1) - 0.34 + Math.random() * 0.1, z + 0.82, 0, 0, jit(0.07), 0.8], [px, groundWithoutWorks(px, z) - 0.45, z + jit(0.08), 0, Math.PI / 2, 0, 0.85]); }
+                for (const row of [0, 1, 2]) for (let s = -half + 0.5; s < half - 0.2; s += 0.96) { const px = x + s + (row ? 0.1 : 0), y = groundWithoutWorks(px, z - 1.2); if (row < 2) bag(px, y + 0.16, z - 1.2 - row * 0.42, 0); else if (s < half - 1) bag(px + 0.35, y + 0.45, z - 1.3, 0, 0.05); }
+            } else if (w.kind === 'bags') {
+                for (const row of [0, 1, 2]) for (let i = 0; i < 4 - (row > 1 ? 1 : 0); i++) { const px = x - half + 0.5 + i * 0.97 + (row % 2) * 0.45, y = getTerrainHeight(px, z); if (row === 1 && i === 3) continue; if (row === 0) { bag(px, y + 0.16, z - 0.22, 0); bag(px, y + 0.16, z + 0.22, 0); } else bag(px + (row > 1 ? 0.1 : 0), y + 0.16 + row * 0.3, z, 0, 0.03); }
+            } else if (w.kind === 'wire') {
+                for (let o = -half + 0.2; o <= half; o += 1.35) { const y = getTerrainHeight(x + o, z); w.posts.push([x + o, y + 0.42, z, 0.7, 0, 1.2], [x + o, y + 0.42, z, -0.7, 0, 1.2]); }
+                for (let i = 0; i < 150; i++) for (const j of [i, i + 1]) { const o = -half + 0.2 + j * (half * 2 - 0.3) / 150, a = j * 0.66; w.wire.push(x + o, getTerrainHeight(x + o, z) + 0.46 + Math.sin(a) * 0.36, z + Math.cos(a) * 0.38); }
+            }
+        }
+        // Hiding places. The side that looks north is ours; whoever comes from there finds the other side of the bags.
+        function makeSpots(w) {
+            w.spots = [];
+            if (w.kind === 'trench') for (const o of [-1.9, -0.65, 0.65, 1.9]) w.spots.push({ x: w.x + o, z: w.z, kind: COVER_KIND.trench });
+            if (w.kind === 'bags') for (const o of [-1.2, 0, 1.2]) for (const [side, dz] of [['enemy', -0.9], ['friendly', 0.9]]) w.spots.push({ x: w.x + o, z: w.z + dz, side, kind: COVER_KIND.bags });
+            coverSpots.push(...w.spots);
+        }
+        const pieceDummy = new THREE.Object3D(), pieceTint = new THREE.Color();
+        function drawWorks() {
+            const fill = (mesh, key, place) => { let n = 0; for (const w of works) { const list = w[key], upTo = Math.ceil(list.length * w.done); for (let i = 0; i < upTo && n < mesh.instanceMatrix.count; i++) { place(list[i]); pieceDummy.updateMatrix(); mesh.setMatrixAt(n, pieceDummy.matrix); mesh.setColorAt(n++, pieceTint); } } mesh.count = n; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; }, d = pieceDummy;
+            fill(builtBags, 'bags', ([x, y, z, yaw, tilt, s, shade]) => { d.position.set(x, y, z); d.rotation.set(0, yaw, tilt); d.scale.setScalar(s); pieceTint.setScalar(shade); });
+            fill(builtPlanks, 'planks', ([x, y, z, yaw, lay, tilt, s]) => { d.position.set(x, y, z); d.rotation.set(lay, yaw, tilt); d.scale.set(1, s, 1); pieceTint.setScalar(0.9); });
+            fill(builtPosts, 'posts', ([x, y, z, tx, tz, len]) => { d.position.set(x, y, z); d.rotation.set(tx, 0, tz); d.scale.set(1, len, 1); pieceTint.setScalar(1); });
+            const line = works.flatMap((w) => w.wire.slice(0, Math.floor(w.wire.length * w.done / 6) * 6)); builtWire.visible = line.length > 0; builtWire.geometry.dispose(); builtWire.geometry = new THREE.BufferGeometry(); builtWire.geometry.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
+            soilMarks.clear(); for (const w of works) if (w.kind === 'trench' && w.done > 0.1) for (const o of [-1.8, 0, 1.8]) soilMarks.add(w.x + o, w.z, o, 4.2, 4.0, 0.03);
+        }
+        function setDone(w, done) {
+            w.done = done;
+            if (w.ditch && Math.abs(w.ditch.deep - done) > 0.2 || w.ditch && done === 1) { w.ditch.deep = done; refreshGround(w.x, w.z); }
+            if (done >= 1 && !w.spots) makeSpots(w);
+            drawWorks();
+        }
+        function addWork(kind, x, z, done = 1) {
+            const { half, deep, cost } = WORKS[kind], w = { kind, x, z, done: 0, cost, at: state.phase, spots: null, ditch: null };
+            clearScenery(x, z, half, deep); if (kind === 'trench') { w.ditch = { x, z, half: half - 0.2, deep: 0 }; DUG.push(w.ditch); }
+            makePieces(w); works.push(w); setDone(w, done); return w;
+        }
+        function removeWork(w) {
+            works.splice(works.indexOf(w), 1); if (w.spots) for (const s of w.spots) { const i = coverSpots.indexOf(s); if (i >= 0) coverSpots.splice(i, 1); }
+            if (w.ditch) { DUG.splice(DUG.indexOf(w.ditch), 1); refreshGround(w.x, w.z); } drawWorks();
+        }
+        function clearWorks() { while (works.length) removeWork(works[0]); restoreScenery(); setTool(null); }
+
+        // Why something cannot be built here, or null
+        const overlaps = (x, z, hw, hd, x2, z2, hw2, hd2) => Math.abs(x - x2) < hw + hw2 && Math.abs(z - z2) < hd + hd2;
+        function buildProblem(kind, x, z) {
+            const { half, deep } = WORKS[kind], zone = ZONE[state.phase];
+            if (zone && (x < zone.x0 || x > zone.x1 || z < zone.z0 || z > zone.z1)) return 'Çizilen alanın dışında.';
+            for (const b of buildings) for (const o of [-half, 0, half]) if (insideBuilding(b, x + o, z, deep + 0.35)) return 'Binaya çok yakın.';
+            for (const w of works) if (overlaps(x, z, half, deep, w.x, w.z, WORKS[w.kind].half + 0.2, WORKS[w.kind].deep + 0.2)) return 'Burada başka bir şey var.';
+            for (const t of FIRE_TRENCHES) if (overlaps(x, z, half, deep, t.x, t.z, t.half + 0.4, 1.8)) return 'Burada zaten siper var.';
+            if (overlaps(x, z, half, deep, GUN_NEST.x, GUN_NEST.z, 3.2, 3.2) || overlaps(x, z, half, deep, BARRICADE.x, BARRICADE.z, 3.6, 1.4)) return 'Burada zaten mevzi var.';
+            for (const c of CRATERS) if (Math.hypot(Math.max(0, Math.abs(x - c.x) - half), z - c.z) < (c.burning ? c.r * 0.7 + 1 : kind === 'trench' ? c.r * 0.8 : 0)) return c.burning ? 'Burası yanıyor.' : 'Burası zaten çukur.';
+            if (tankUnit && overlaps(x, z, half, deep, tankUnit.root.position.x, tankUnit.root.position.z, 1.8, 3)) return 'Burada tank duruyor.';
+            return null;
+        }
+        // A finger or a mouse is not exact: if the place is taken, the nearest free one within three metres will do
+        function freePlace(kind, x, z) {
+            let why = buildProblem(kind, x, z); if (!why) return { x, z };
+            for (let r = 0.5; r <= 3; r += 0.5) for (let a = 0; a < 16; a++) { const px = x + Math.cos(a * 0.3927) * r, pz = z + Math.sin(a * 0.3927) * r; if (!buildProblem(kind, px, pz)) return { x: px, z: pz }; }
+            return { why };
+        }
+        function build(kind, x, z, quiet = false) {
+            const { cost, name } = WORKS[kind];
+            if (state.supply < cost) { if (!quiet) showToast(`${name} için ${cost} ikmal gerekir, ${state.supply} kaldı.`, 2200); return null; }
+            const at = freePlace(kind, x, z); if (at.why) { if (!quiet) showToast(at.why, 1800); return null; }
+            state.supply -= cost; const w = addWork(kind, at.x, at.z); if (!quiet) sfx.playSnowHit({ x: at.x, y: 0, z: at.z });
+            if (state.tool && state.supply < WORKS[state.tool].cost) setTool(null);
+            updateBuildRow(); return w;
+        }
+        function undoWork() { const w = works.findLast((o) => o.at === state.phase); if (!w) return; state.supply += w.cost; removeWork(w); updateBuildRow(); }
+        function readyMade() { sfx.init(); const before = works.length; for (const [kind, x, z] of LAYOUTS[state.phase] || []) if (state.supply >= WORKS[kind].cost) build(kind, x, z, true); showToast(works.length > before ? 'Hazır düzen kuruldu. Beğenmediğini geri alabilirsin.' : 'Yeni bir şey koyacak ikmal ya da yer kalmadı.', 2600); }
+
+        // ---- The ghost under the pointer, and the lines around the zone ---
+        const ghost = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false })); ghost.visible = false; ghost.renderOrder = 7; scene.add(ghost);
+        const zoneLine = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0xfbbf24, dashSize: 1.1, gapSize: 0.8, transparent: true, opacity: 0.55 })); zoneLine.visible = false; zoneLine.frustumCulled = false; scene.add(zoneLine);
+        function drawZone() {
+            const q = ZONE[state.phase]; zoneLine.visible = !!q && state.building; if (!zoneLine.visible) return; const pts = [], side = (x1, z1, x2, z2) => { const n = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 1.5); for (let i = 0; i < n; i++) { const x = x1 + (x2 - x1) * i / n, z = z1 + (z2 - z1) * i / n; pts.push(new THREE.Vector3(x, getTerrainHeight(x, z) + 0.15, z)); } };
+            side(q.x0, q.z0, q.x1, q.z0); side(q.x1, q.z0, q.x1, q.z1); side(q.x1, q.z1, q.x0, q.z1); side(q.x0, q.z1, q.x0, q.z0); zoneLine.geometry.dispose(); zoneLine.geometry = new THREE.BufferGeometry().setFromPoints(pts); zoneLine.computeLineDistances();
+        }
+        function setTool(kind) {
+            if (kind && state.supply < WORKS[kind].cost) { showToast(`${WORKS[kind].name} için ${WORKS[kind].cost} ikmal gerekir, ${state.supply} kaldı.`, 2200); kind = null; }
+            if (kind) { sfx.init(); setBombAim(false); } state.tool = kind; ghost.visible = false; updateBuildRow();
+            if (kind) showToast(`${WORKS[kind].name}: ${onTouch() ? 'kurulacağı yere dokun' : 'yerine tıkla, sağ tık vazgeçer'}.`, 2400);
+        }
+        function updateGhost(over = true) {
+            const hit = over && raycastAt(state.mouseScreen.x, state.mouseScreen.y).groundHits[0]; ghost.visible = !!hit; if (!hit) return;
+            const at = freePlace(state.tool, hit.point.x, hit.point.z), x = at.why ? hit.point.x : at.x, z = at.why ? hit.point.z : at.z, { half, deep } = WORKS[state.tool];
+            ghost.position.set(x, getTerrainHeight(x, z) + 0.25, z); ghost.scale.set(half * 2, 1, deep * 2); ghost.material.color.setHex(at.why ? 0xf87171 : 0x34d399);
+        }
+        function placeAt(x, y) { const hit = raycastAt(x, y).groundHits[0]; if (hit && state.tool) build(state.tool, hit.point.x, hit.point.z); }
+        function updateBuildRow() {
+            document.getElementById('supply').textContent = `İKMAL ${state.supply}`;
+            for (const [kind, w] of Object.entries(WORKS)) { const b = document.getElementById(`build-${kind}`); b.innerHTML = `<span class="key">[${w.key}] </span>${w.label}<small>${w.cost}</small>`; b.disabled = state.supply < w.cost; b.classList.toggle('on', state.tool === kind); }
+            document.getElementById('btn-undo').disabled = !works.some((w) => w.at === state.phase);
+        }
+        function openBuilding(on) { state.building = on; if (!on) setTool(null); document.body.classList.toggle('building', on); drawZone(); updateBuildRow(); }
+
+        // ---- The phases ---
+        function enterPhase(phase, seconds = 0) { state.phase = phase; state.phaseLeft = seconds; document.body.classList.toggle('prep', phase === 'prep'); showPhase(); }
+        function showPhase() {
+            const title = { prep: 'HAZIRLIK', assault: 'HÜCUM' }[state.phase], note = { prep: 'Mevzini kur, mangaları yerleştir', assault: 'Kuzeydeki çiftlik evini al' }[state.phase];
+            if (phaseTitle.textContent !== title) phaseTitle.textContent = title; if (phaseNote.textContent !== note) phaseNote.textContent = note;
+        }
+        function startPrep() {
+            state.supply = SUPPLY.start; enterPhase('prep'); openBuilding(true);
+            showToast(onTouch() ? 'Siper, torba, tel seç ve yerine dokun. Acelen varsa HAZIR DÜZEN, sonra SAVAŞA BAŞLA.' : 'Siper, kum torbası ve tel seçip yerine tıkla. Acelen varsa HAZIR DÜZEN, sonra SAVAŞA BAŞLA.', 9000);
+        }
+        function startAssault() {
+            if (state.phase !== 'prep') return; sfx.init(); openBuilding(false); enterPhase('assault');
+            const leaders = squads.map((s) => s.leader).filter(Boolean); if (leaders[0]) sfx.playTrenchWhistle(leaders[0].root.position); for (const u of leaders) { u.gestureTimer = 1.2; shoutFrom(u, SHOUTS.orderMove, 'gold'); }
+            showToast(onTouch() ? 'Mangaya dokun, sonra gideceği yere dokun. Askere basılı tutarsan kartı açılır.' : 'Bir manga seç ([1] [2] [3]), sağ tıkla yürüt. Ateş altında [C] ile siper aldır, makineli yuvasına [G] ile bomba attır.', 8000);
+        }
+        function updatePhase(dt) { showPhase(); }
 
         // =========================================================================
         // 10. HOVER DOSSIER, HUD & ORDERS
@@ -3774,6 +3960,7 @@
         const lead = (squad, list) => { if (squad.leader && !squad.leader.panic) { squad.leader.gestureTimer = Math.max(squad.leader.gestureTimer, 0.6); shoutFrom(squad.leader, list, 'gold'); } };
 
         function issueGroupOrder(point, focusEnemy = null) {
+            if (state.phase === 'prep') { focusEnemy = null; point = point.clone(); if (point.z < PREP_LINE) { point.z = PREP_LINE; showToast('Düdükten önce bu çizgiyi geçemezler.', 2000); } }
             const sel = Array.from(state.selectedUnits).filter(u => u.alive);
             if (sel.length === 0) return;
             wpRing.material.color.setHex(focusEnemy ? 0xfb7185 : 0x34d399);
@@ -3801,7 +3988,7 @@
 
         // [C]: everyone in the picked squads goes to the nearest hiding place. Whoever finds none lies down where he is and shoots from there, until the next order.
         function orderCover() {
-            sfx.init(); const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive); if (!men.length) { showToast('Önce bir manga seç.', 2000); return; }
+            sfx.init(); if (state.phase === 'prep') return; const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive); if (!men.length) { showToast('Önce bir manga seç.', 2000); return; }
             for (const u of men) { u.post = null; if (!u.panic && !u.indoors) { u.takeOrder(); u.targetPos = u.focusTarget = null; } }
             for (const u of men) {
                 if (u.panic || u.indoors) continue; hearOrder(u); if (u.cover && u.cover !== COVER_KIND.indoors && !(tankUnit && tankUnit.alive && tankUnit.speed > 0.2 && u.cover.label === 'Tankın arkasında')) continue; // already in a good place
@@ -3813,7 +4000,7 @@
 
         // [R]: the picked squads run back to their own trench and catch their breath there. Even men in panic do this one, except those who cannot move at all.
         function orderRetreat() {
-            sfx.init(); const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive), withTank = tankUnit && tankUnit.alive && tankUnit.selected;
+            sfx.init(); if (state.phase === 'prep') return; const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive), withTank = tankUnit && tankUnit.alive && tankUnit.selected;
             if (!men.length && !withTank) { showToast('Önce bir manga seç.', 2000); return; }
             const home = coverSpots.filter((s) => s.z > 24 && s.kind === COVER_KIND.trench), taken = new Set(); let stubborn = 0;
             for (const s of new Set(men.map((u) => u.squad))) { lead(s, SHOUTS.orderRetreat); if (s.leader) sfx.playTrenchWhistle(s.leader.root.position); }
@@ -3830,6 +4017,7 @@
 
         // First press: everyone advances on the strongpoint. Once the line is close, the next press sends them in: trenches, nest and house, room by room.
         function triggerGeneralAssault() {
+            if (state.phase === 'prep') { startAssault(); return; }
             sfx.init(); selectByFilter('all');
             const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && !u.panic), close = men.filter((u) => u.root.position.z < 1).length, left = squadOf('enemy').filter((u) => u.alive && !u.surrendered).length;
             if (men.length && (close > men.length * 0.55 || left <= 4 && close)) {
@@ -3858,7 +4046,7 @@
         const aimMark = aimRing(0x34d399, 0.9), aimDot = aimRing(0x34d399, 0), aimReach = [0, 1, 2].map(() => aimRing(0xfbbf24, 0.985));
         let bombAim = null; // { point, spot, gun, men, near, far }
         function setBombAim(on) {
-            if (on) { sfx.init(); if (state.bombCooldown > 0) on = false; else if (!bombMen().length) { showToast('Bombası kalan bir manga seç.', 2600); on = false; } }
+            if (on && state.phase === 'prep') return; if (on) { setTool(null); sfx.init(); if (state.bombCooldown > 0) on = false; else if (!bombMen().length) { showToast('Bombası kalan bir manga seç.', 2600); on = false; } }
             state.aimingBomb = on; state.aimDown = false; bombAim = null; for (const m of [aimMark, aimDot, ...aimReach]) m.visible = false; bombLabel.style.display = 'none';
             if (on) { state.hoveredUnit = null; dossierTooltip.style.display = 'none'; showToast('Hedefi göster: yeşil menzilde, sarı koşup atarlar, kırmızı uzak.', 3200); } updateBombButton();
         }
@@ -3933,8 +4121,8 @@
         // What a click or a tap on the map tells the picked squads to do
         function orderAt(x, y) {
             const foe = unitNear(x, y, onTouch() ? 20 : 8, (u) => u.team === 'enemy' && !u.surrendered), { groundHits } = raycastAt(x, y);
-            if (foe) issueGroupOrder(foe.root.position, foe);
-            else if (raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
+            if (foe && state.phase !== 'prep') issueGroupOrder(foe.root.position, foe);
+            else if (state.phase !== 'prep' && raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
             else if (groundHits.length) issueGroupOrder(groundHits[0].point, null);
         }
 
@@ -3967,6 +4155,7 @@
         function touchUp(e) {
             if (!fingers.delete(e.pointerId)) return; pinch = fingers.size === 2 ? pinchNow() : null;
             const t = tap; if (!fingers.size) tap = null; if (!t || t.moved || t.held || e.type === 'pointercancel') return;
+            if (state.tool) { placeAt(t.x, t.y); return; }
             const u = unitNear(t.x, t.y, 22, (o) => o.team === 'friendly');
             if (u) {
                 const only = u.squad && isPicked(u.squad) && squads.filter(isPicked).length === 1; // the second tap on a picked squad opens the card of the man under the finger
@@ -3984,6 +4173,7 @@
                 state.isCamDrag = true; state.camDragMode = e.shiftKey ? 'orbit' : 'pan';
                 state.dragStart = { x: e.clientX, y: e.clientY }; container.style.cursor = 'grabbing'; return;
             }
+            if (state.tool && e.button === 0) { placeAt(e.clientX, e.clientY); return; } if (state.tool && e.button === 2) { setTool(null); return; }
             if (e.button === 0 && state.aimingBomb) { state.aimDown = true; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; updateBombAim(); return; }
             if (e.button === 0) { state.isMarquee = true; state.marqueeStart = { x: e.clientX, y: e.clientY }; }
             else if (e.button === 2) {
@@ -4019,6 +4209,7 @@
             }
             if (state.aimingBomb) { updateBombAim(); return; }
             if (e.pointerType === 'touch') return;
+            if (state.tool) { updateGhost(e.target === renderer.domElement); return; }
             if (state.pinned) pinCard(null);
             // Hover Dossier Raycast
             state.hoveredUnit = e.target === renderer.domElement ? unitNear(e.clientX, e.clientY, 10) : null;
@@ -4062,7 +4253,8 @@
             if (e.code === 'KeyC') orderCover();
             if (e.code === 'KeyR') orderRetreat();
             if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
-            if (e.code === 'Escape') setBombAim(false);
+            if (e.code === 'Escape') { setBombAim(false); setTool(null); }
+            const buildKey = ['KeyZ', 'KeyX', 'KeyV', 'KeyN'].indexOf(e.code); if (buildKey >= 0 && state.building) { const kind = Object.keys(WORKS)[buildKey]; if (kind) setTool(state.tool === kind ? null : kind); }
             if (e.code === 'Space') { e.preventDefault(); triggerGeneralAssault(); }
         });
         window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
@@ -4076,6 +4268,9 @@
         btnBomb.addEventListener('click', () => setBombAim(!state.aimingBomb));
         btnPromote.addEventListener('click', appointLeader);
         document.getElementById('btn-restart').addEventListener('click', spawnSkirmish);
+        for (const kind of Object.keys(WORKS)) document.getElementById(`build-${kind}`).addEventListener('click', () => setTool(state.tool === kind ? null : kind));
+        document.getElementById('btn-undo').addEventListener('click', undoWork); document.getElementById('btn-ready-made').addEventListener('click', readyMade);
+        document.getElementById('btn-begin').addEventListener('click', () => startAssault());
 
         document.getElementById('btn-audio').addEventListener('click', (e) => {
             sfx.init(); sfx.muted = !sfx.muted;
@@ -4158,7 +4353,7 @@
             barField.begin(); ringField.begin(); camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camBack.setFromMatrixColumn(camera.matrixWorld, 2);
             sfx.listen(camera.position, state.camTarget, camRight);
             heavyGun.update(dt); state.houseGap -= dt;
-            updateSquads(dt);
+            updateSquads(dt); updatePhase(dt);
             for (const u of units) { u.update(dt); if (u.drawBody) u.drawBody(); }
             barField.end(); ringField.end();
             state.grenadeGap -= dt; updateGrenades(dt); checkRout(dt);
