@@ -241,6 +241,7 @@
             <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-rose-50 font-bold"><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
             <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[G] </span><span id="bomb-count">BOMBA</span></button>
             <button id="btn-dig" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-bold"><span class="key">[F] </span>KAZ</button>
+            <button id="btn-arty" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold">TOPÇU 2</button>
             <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled><span class="key">[P] </span>KOMUTAN SEÇ</button>
         </div>
         <div id="build" class="mt-2 flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
@@ -3647,12 +3648,57 @@
                 name: u.name, exp: u.experience, rank: u.rankLevel, age: u.age, home: u.home, trade: u.trade, squad: Math.max(0, squads.indexOf(u.squad)), hp: u.wounded ? 48 : Math.max(55, u.hp)
             }));
         }
+        let fieldGun = null;
+        function hurtFieldGun(dmg) {
+            if (!fieldGun || !fieldGun.alive) return;
+            fieldGun.hp -= dmg;
+            if (fieldGun.hp <= 0) { fieldGun.alive = false; fieldGun.root.visible = false; showToast('Alman sahra topu sustu.', 2800); }
+        }
+        function resetFieldGun() {
+            if (!fieldGun) {
+                const g = new THREE.Group(), iron = new THREE.MeshStandardMaterial({ color: 0x3f463c, roughness: 0.62, metalness: 0.35 }), wood = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 });
+                const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.4, 8), iron); barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.85, 0.7); g.add(barrel);
+                const shield = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 0.08), iron); shield.position.set(0, 0.85, 0.15); g.add(shield);
+                for (const x of [-0.7, 0.7]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 10), wood); w.rotation.z = Math.PI / 2; w.position.set(x, 0.42, 0); g.add(w); }
+                scene.add(g); fieldGun = { root: g, alive: true, hp: 90, cd: 5 };
+            }
+            fieldGun.alive = true; fieldGun.hp = 90; fieldGun.cd = 5; fieldGun.root.visible = true;
+            fieldGun.root.position.set(9, getTerrainHeight(9, -47), -47);
+        }
+        function updateFieldGun(dt) {
+            if (!fieldGun || !fieldGun.alive || state.battleEnded || state.phase === 'prep' || !tankUnit || !tankUnit.alive) return;
+            if (fieldGun.root.position.distanceTo(tankUnit.root.position) > 52) return;
+            fieldGun.cd -= dt; if (fieldGun.cd > 0) return; fieldGun.cd = 7.2 + Math.random();
+            const from = fieldGun.root.position.clone().add(new THREE.Vector3(0, 1.1, 0.8));
+            const aim = tankUnit.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, 0.6, (Math.random() - 0.5) * 2.4));
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfca5a5 }));
+            mesh.position.copy(from); scene.add(mesh);
+            sfx.playCannon(from); flashLight(from, 0xffb84d, 22, 16, 0.1);
+            shells.push({ mesh, start: from, target: aim, attacker: null, antiTank: true, t: 0, duration: Math.max(0.35, from.distanceTo(aim) / 38) });
+            showToast('Sahra topu tanka ateş ediyor.', 1800);
+        }
+        function callArtyAt(cx, cy) {
+            const hit = raycastAt(cx, cy).groundHits[0]; state.aimingArty = false;
+            if (!hit || state.artyLeft <= 0 || state.phase === 'prep' || state.battleEnded) return;
+            state.artyLeft--; state.artyDue = { x: hit.point.x, z: hit.point.z, t: 2.1 };
+            const btn = document.getElementById('btn-arty'); if (btn) btn.textContent = `TOPÇU ${state.artyLeft}`;
+            showToast('Topçu ateşi yolda. İki saniye.', 2200);
+        }
+        function updateArty(dt) {
+            if (!state.artyDue) return;
+            state.artyDue.t -= dt; if (state.artyDue.t > 0) return;
+            const { x, z } = state.artyDue; state.artyDue = null;
+            for (let i = 0; i < 5; i++) { const px = x + around(3.2), pz = z + around(3.2); spawnExplosion(new THREE.Vector3(px, getTerrainHeight(px, pz), pz), null, 5.4, 92); }
+            if (fieldGun && fieldGun.alive && Math.hypot(fieldGun.root.position.x - x, fieldGun.root.position.z - z) < 8) hurtFieldGun(70);
+        }
         function spawnSkirmish() {
             const carry = state.pending; state.pending = null;
             state.battleNo = carry ? Math.min(5, (state.battleNo || 1) + 1) : 1;
             clearUnits();
             state.time = 0; state.battleEnded = false; state.endWhy = null; state.stats.shellsFired = 0; state.stats.rallies = 0; state.bayonetCooldown = 0;
             state.houseOurs = false; state.wave = 0; state.waveDue = 0; state.reservesIn = false; state.farmLost = 0; state.turnedAt = 0; state.lull = 0;
+            state.artyLeft = 2; state.artyDue = null; state.aimingArty = false; resetFieldGun();
+            const artyBtn = document.getElementById('btn-arty'); if (artyBtn) artyBtn.textContent = 'TOPÇU 2';
             state.lossStage = { friendly: 0, enemy: 0 }; state.routTimer = { friendly: 0, enemy: 0 };
             outcomeModal.classList.add('hidden'); outcomeModal.classList.remove('flex'); clearWorks();
 
@@ -4442,6 +4488,7 @@
         function touchUp(e) {
             if (!fingers.delete(e.pointerId)) return; pinch = fingers.size === 2 ? pinchNow() : null;
             const t = tap; if (!fingers.size) tap = null; if (!t || t.moved || t.held || e.type === 'pointercancel') return;
+            if (state.aimingArty) { callArtyAt(t.x, t.y); return; }
             if (state.tool) { placeAt(t.x, t.y); return; }
             const u = unitNear(t.x, t.y, 22, (o) => o.team === 'friendly');
             if (u) {
@@ -4460,6 +4507,7 @@
                 state.isCamDrag = true; state.camDragMode = e.shiftKey ? 'orbit' : 'pan';
                 state.dragStart = { x: e.clientX, y: e.clientY }; container.style.cursor = 'grabbing'; return;
             }
+            if (state.aimingArty && e.button === 0) { callArtyAt(e.clientX, e.clientY); return; }
             if (state.tool && e.button === 0) { placeAt(e.clientX, e.clientY); return; } if (state.tool && e.button === 2) { setTool(null); return; }
             if (e.button === 0 && state.aimingBomb) { state.aimDown = true; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; updateBombAim(); return; }
             if (e.button === 0) { state.isMarquee = true; state.marqueeStart = { x: e.clientX, y: e.clientY }; }
@@ -4559,6 +4607,7 @@
         for (const kind of Object.keys(WORKS)) document.getElementById(`build-${kind}`).addEventListener('click', () => setTool(state.tool === kind ? null : kind));
         document.getElementById('btn-undo').addEventListener('click', undoWork); document.getElementById('btn-ready-made').addEventListener('click', readyMade);
         document.getElementById('btn-dig').addEventListener('click', () => openBuilding(true)); document.getElementById('btn-orders').addEventListener('click', () => openBuilding(false));
+        document.getElementById('btn-arty').addEventListener('click', () => { if (state.phase === 'prep') { showToast('Topçu, savaş başlayınca çağrılır.', 2000); return; } if (state.artyLeft <= 0) { showToast('Bu savaşta topçu hakkı bitti.', 2000); return; } state.aimingArty = true; showToast('Topçunun vuracağı yere tıkla ya da dokun.', 2400); });
         document.getElementById('btn-begin').addEventListener('click', () => startAssault());
 
         document.getElementById('btn-audio').addEventListener('click', (e) => {
@@ -4616,13 +4665,15 @@
             if (state.bayonetCooldown > 0) state.bayonetCooldown = Math.max(0, state.bayonetCooldown - dt);
             tickBombs(dt);
             heavyGun.update(dt); if (ownGun) ownGun.update(dt); state.houseGap -= dt;
-            updateSquads(dt); updatePhase(dt); updateRescue(dt);
+            updateSquads(dt); updatePhase(dt); updateRescue(dt); updateFieldGun(dt); updateArty(dt);
             for (const u of units) u.update(dt);
             state.grenadeGap -= dt; updateGrenades(dt); checkRout(dt);
             for (let i = shells.length - 1; i >= 0; i--) {
                 const s = shells[i]; s.t += dt / s.duration;
                 if (s.t >= 1) { scene.remove(s.mesh); spawnExplosion(s.target, s.attacker, SHELL.radius, SHELL.damage); shells.splice(i, 1); }
                 else { s.mesh.position.lerpVectors(s.start, s.target, s.t); s.mesh.position.y += Math.sin(s.t * Math.PI) * 1.4; }
+                if (s.t >= 1 && s.antiTank && tankUnit && tankUnit.alive && tankUnit.root.position.distanceTo(s.target) < 5.5) tankUnit.takeDamage(480, null);
+                if (s.t >= 1 && fieldGun && fieldGun.alive && fieldGun.root.position.distanceTo(s.target) < 4.2) hurtFieldGun(46);
             }
         }
         function animate() {
