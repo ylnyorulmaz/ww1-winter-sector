@@ -35,9 +35,14 @@ Vurulanların çoğu ölmez, yaralanır. Arkadaşı sürükleyip getirir. Sağ k
 | 2 | **Arkadaş:** sağ kalan arkadaşı yaralıyı sürükleyip geri hatta getirir. | ✅ **DONE** |
 | 3 | **Sefer:** sağ kalanlar ve geri getirilenler sonraki savaşa geçer. Sefer beş savaş sürer. | ✅ **DONE** |
 
-## Adım 4: Sahra topu ve topçu desteği (sırada)
+## Adım 4: Sahra topu ve topçu desteği ✅ bitti, main'de
 
 Tankı avlayan bir Alman sahra topu ve savaş başına bir iki kez çağrılan kendi topçu ateşin.
+
+| # | İş | Durum |
+|---|---|---|
+| 1 | **Sahra topu:** kuzeydeki Alman topu tankı görünce ateş eder. | ✅ **DONE** |
+| 2 | **Topçu desteği:** savaş başına iki kez TOPÇU ile ateş çağrılır. | ✅ **DONE** |
 
 ---
 
