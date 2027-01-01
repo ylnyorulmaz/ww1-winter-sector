@@ -408,7 +408,8 @@
                     const ceiling = ctx.createWaveShaper(), curve = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1, a = Math.abs(x); curve[i] = Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.36 * Math.tanh((a - 0.6) / 0.36)); } ceiling.curve = curve;
                     this.master = gain(1, ctx.destination); ceiling.connect(this.master);
                     this.out = ctx.createDynamicsCompressor(); this.out.threshold.value = -11; this.out.knee.value = 10; this.out.ratio.value = 4; this.out.attack.value = 0.004; this.out.release.value = 0.2; const lift = gain(1.28, ceiling); this.out.connect(lift);
-                    this.bed = gain(1, this.out); this.shots = gain(1, this.out);
+                    const floor = ctx.createBiquadFilter(); floor.type = 'highpass'; floor.frequency.value = 34; floor.Q.value = 0.6; floor.connect(this.out); // below this no speaker plays, it would only push the limiter
+                    this.bed = gain(1, floor); this.shots = gain(1, floor);
                     const echo = ctx.createConvolver(); echo.normalize = false; echo.buffer = this.bakeField(); this.echo = gain(1, echo); echo.connect(this.shots);
 
                     const loop = (clip, to, at = 0) => { const s = ctx.createBufferSource(); s.buffer = clip; s.loop = true; s.connect(to); s.start(0, at); return s; };
