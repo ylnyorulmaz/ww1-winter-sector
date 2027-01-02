@@ -879,7 +879,20 @@ export function sees(a, b) {
         const s = inside.atPost; if (!s) return false;
         const dx = other.x - s.x, dz = other.z - s.z; if ((dx * s.nx + dz * s.nz) / (Math.hypot(dx, dz) || 1) < 0.34) return false;
     }
-    return clearLine(p.x, p.z, q.x, q.z, 0, a.indoors || b.indoors ? house : null);
+    const roof = (a.type === 'sniper' && a.postKind === 'roof') || (b.type === 'sniper' && b.postKind === 'roof');
+    return clearLine(p.x, p.z, q.x, q.z, 0, a.indoors || b.indoors || roof ? house : null);
+}
+
+// Three kinds of hide: the farm roof, the north pine line, and a trench or barricade corner.
+export function sniperPosts() {
+    const roof = fromHouse(0.6, -0.8);
+    return [
+        { kind: 'roof', x: roof.x, z: roof.z, y: HOUSE.floorY + HOUSE.h + 1.65 },
+        { kind: 'tree', x: 28.4, z: -31.2, y: null },
+        { kind: 'tree', x: -20.6, z: -33.2, y: null },
+        { kind: 'brush', x: BARRICADE.x + 0.4, z: BARRICADE.z - 1.4, y: null },
+        { kind: 'brush', x: 4.8, z: -20.2, y: null }
+    ];
 }
 
 // Northern Strongpoint Cover

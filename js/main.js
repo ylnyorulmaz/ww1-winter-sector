@@ -91,7 +91,7 @@ export function animate() {
     camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camBack.setFromMatrixColumn(camera.matrixWorld, 2);
     sfx.listen(camera.position, state.camTarget, camRight);
     barField.begin(); ringField.begin();
-    for (const u of units) { if (u.type === 'infantry' && (u.alive || u.surrendered)) u.updateBars(); if (u.drawBody) u.drawBody(); }
+    for (const u of units) { if ((u.type === 'infantry' || u.type === 'sniper') && (u.alive || u.surrendered)) u.updateBars(); if (u.drawBody) u.drawBody(); }
     crowds.friendly.flush(); crowds.enemy.flush();
     drawFieldGunBar(); barField.end(); ringField.end();
     state.moraleHudTimer -= dt; if (state.moraleHudTimer <= 0) { state.moraleHudTimer = 0.3; updateMoraleHUD(); updateSquadCards(); }

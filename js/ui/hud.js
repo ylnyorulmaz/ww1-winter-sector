@@ -70,6 +70,21 @@ export function updateDossierTooltip() {
                 ${u.crew.map(c => `<div class="flex justify-between"><span class="text-slate-400">${c.role}:</span><span class="text-slate-100">${c.rank} ${c.name}</span></div>`).join('')}
             </div>
         `;
+    } else if (u.type === 'sniper') {
+        const hpPct = Math.round((u.hp / u.maxHp) * 100);
+        html = `
+            <div class="flex items-start justify-between gap-2 border-b border-slate-700/80 pb-1.5 mb-1.5">
+                <div>
+                    <div class="text-rose-300 font-bold text-[13px]">${u.name}</div>
+                    <div class="text-[10px] text-amber-300">Keskin Nişancı · ${u.rifle}</div>
+                    <div class="text-[10px] text-slate-400">112. Baden Piyade Alayı</div>
+                </div>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-900/70 text-rose-200">DÜŞMAN</span>
+            </div>
+            <div class="flex justify-between text-[10px]"><span class="text-slate-400">Sağlık</span><span class="text-slate-400">Vurduğu: <strong class="text-amber-300">${u.kills}</strong></span></div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full bg-rose-400" style="width:${hpPct}%"></div></div>
+            <div class="mt-1.5 pt-1.5 border-t border-slate-700/60 text-[10px] text-slate-400">Şu an: <strong class="text-slate-100">${u.stateLabel}</strong></div>
+        `;
     } else {
         const isF = u.team === 'friendly', hpPct = Math.round((u.hp / u.maxHp) * 100), pal = u.friend;
         const unit = u.squad ? `<span style="color:${u.squad.css}">${u.squad.no}. Manga</span> · 4. Royal Fusiliers` : u.role ? '112. Baden Alayı, makineli bölüğü' : '112. Baden Piyade Alayı';
@@ -121,9 +136,10 @@ pathLine.visible = false; scene.add(pathLine);
 
 export function updateHUD() {
     const alliedAlive = units.filter(u => u.team === 'friendly' && u.type === 'infantry' && u.alive).length;
-    const enemyAlive = units.filter(u => u.team === 'enemy' && u.alive).length;
+    const enemyAlive = units.filter(u => u.team === 'enemy' && u.alive && !(u.type === 'sniper' && !u.revealed)).length;
+    const enemyTotal = units.filter(u => u.team === 'enemy' && (u.type === 'infantry' || (u.type === 'sniper' && (u.revealed || !u.alive)))).length;
     hudFriendlyInf.textContent = `${alliedAlive} / ${squadOf('friendly').length}`;
-    hudEnemyInf.textContent = `${enemyAlive} / ${squadOf('enemy').length}`;
+    hudEnemyInf.textContent = `${enemyAlive} / ${enemyTotal}`;
 
     const selArr = Array.from(state.selectedUnits);
     const hasTank = selArr.some(u => u.type === 'tank');

@@ -45,6 +45,10 @@ export function spawnRicochetSparks(pos) {
     for (let i = 0; i < 7; i++) glow.add(pos.x, pos.y, pos.z, { vx: around(4.5), vy: 2 + Math.random() * 5, vz: around(4.5), gravity: -16, size: 0.22, grow: -0.1, life: 0.25 + Math.random() * 0.2, color: SPARK, ground: true });
 }
 
+export const GLINT = C(0xe7f3ff);
+export function spawnScopeGlint(pos) {
+    glow.add(pos.x, pos.y, pos.z, { size: 0.42, grow: 0.15, life: 0.16, fadeIn: 0.01, color: GLINT });
+}
 export function spawnMuzzleFlash(pos, big = 1) {
     glow.add(pos.x, pos.y, pos.z, { size: 1.0 * big, grow: 0.5 * big, life: 0.07, fadeIn: 0.01, color: FLASH });
     smoke.add(pos.x, pos.y, pos.z, { vx: 0.5 + around(0.3), vy: 0.35, vz: around(0.3), size: 0.3 * big, grow: 1.1 * big, life: 0.9, alpha: 0.3, color: POWDER });
