@@ -45,6 +45,7 @@ export function stepBattle(dt) {
     state.grenadeGap -= dt; updateGrenades(dt); checkRout(dt);
     for (let i = shells.length - 1; i >= 0; i--) {
         const s = shells[i]; s.t += dt / s.duration;
+        if (s.antiTank && !s.whistled && s.t >= 0.35 && s.t < 1) { s.whistled = true; sfx.playShellWhistle(s.target, Math.max(0.28, (1 - s.t) * s.duration), 1); }
         if (s.t >= 1) { scene.remove(s.mesh); shellPool.push(s.mesh); spawnExplosion(s.target, s.attacker, SHELL.radius, SHELL.damage); shells.splice(i, 1); }
         else { s.mesh.position.lerpVectors(s.start, s.target, s.t); s.mesh.position.y += Math.sin(s.t * Math.PI) * 1.4; }
         if (s.t >= 1 && s.antiTank && tankUnit && tankUnit.alive && tankUnit.root.position.distanceTo(s.target) < 5.5) tankUnit.takeDamage(480, null);

@@ -131,6 +131,18 @@ export function loadCustomGLB(file) {
 
 export function bindInput() {
     syncCanvasBox();
+    // Unlock Web Audio cleanly on the very first tap, click, or keypress anywhere (desktop & mobile Safari/Chrome)
+    const unlockAudio = () => {
+        sfx.init();
+        if (sfx.ctx && sfx.ctx.state === 'running') {
+            window.removeEventListener('pointerdown', unlockAudio, true);
+            window.removeEventListener('touchstart', unlockAudio, true);
+            window.removeEventListener('keydown', unlockAudio, true);
+        }
+    };
+    window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockAudio, { capture: true, passive: true });
     renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
     renderer.domElement.addEventListener('pointerdown', (e) => {
         sfx.init();
