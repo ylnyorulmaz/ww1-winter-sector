@@ -804,12 +804,13 @@ export function buildStrongHouse() {
     const lamp = new THREE.PointLight(0xff9233, 8.5, 16, 1.4); lamp.position.set(0, 1.9, 1.2); g.add(lamp); flickerLights.push({ light: lamp, base: 8.5, phase: Math.random() * 10 });
     scene.add(g);
     HOUSE.box = new THREE.Mesh(new THREE.BoxGeometry(w, h + roofH * 0.7, d), new THREE.MeshBasicMaterial({ visible: false })); HOUSE.box.position.y = (h + roofH * 0.7) / 2; g.add(HOUSE.box); // for the mouse
-    buildings.push({ x: HOUSE.x, z: HOUSE.z, c: Math.cos(HOUSE.rot), s: Math.sin(HOUSE.rot), hw: w / 2, hd: d / 2 });
+    HOUSE.footprint = { x: HOUSE.x, z: HOUSE.z, c: Math.cos(HOUSE.rot), s: Math.sin(HOUSE.rot), hw: w / 2, hd: d / 2 };
+    buildings.push(HOUSE.footprint);
 }
-export const HOUSE = { x: 0, z: -28, rot: 0.06, w: 9, d: 6, h: 4.95, upper: 2.4, floorY: 0, windows: [], backDoor: 3.0, stairFoot: [1.3, -2.1], stairTop: [-1.7, -2.1], hits: 0 };
+export const HOUSE = { x: 0, z: -28, rot: 0.06, w: 9, d: 6, h: 4.95, upper: 2.4, floorY: 0, windows: [], backDoor: 3.0, stairFoot: [1.3, -2.1], stairTop: [-1.7, -2.1], hits: 0, footprint: null };
 buildStrongHouse();
 export const fromHouse = (lx, lz) => { const c = Math.cos(HOUSE.rot), s = Math.sin(HOUSE.rot); return { x: HOUSE.x + lx * c + lz * s, z: HOUSE.z - lx * s + lz * c }; };
-export const inHouse = (x, z, grow = 0) => insideBuilding(buildings[buildings.length - 1], x, z, grow);
+export const inHouse = (x, z, grow = 0) => insideBuilding(HOUSE.footprint, x, z, grow);
 HOUSE.doors = [[0, 1], [HOUSE.backDoor, -1]].map(([lx, side]) => ({ out: fromHouse(lx, side * (HOUSE.d / 2 + 0.95)), in: fromHouse(lx, side * (HOUSE.d / 2 - 0.7)) }));
 HOUSE.foot = fromHouse(...HOUSE.stairFoot); HOUSE.top = fromHouse(...HOUSE.stairTop);
 
@@ -873,7 +874,7 @@ export function planWay(u, goal, level) {
 }
 // Can a see b? Walls block the view. From indoors only through the window a man stands at, and only what lies in front of it.
 export function sees(a, b) {
-    const p = a.root.position, q = b.root.position, house = buildings[buildings.length - 1];
+    const p = a.root.position, q = b.root.position, house = HOUSE.footprint;
     if (a.indoors && b.indoors) return a.level === b.level;
     for (const [inside, other] of [[a, q], [b, p]]) if (inside.indoors) {
         const s = inside.atPost; if (!s) return false;
@@ -895,15 +896,19 @@ export function sniperPosts() {
     ];
 }
 
+// Solid low obstacles (stone walls, sandbag emplacements, barricade, watchtowers) that the Mark I tank cannot clip through
+export const tankObstacles = [];
 // Northern Strongpoint Cover
 (function buildCover() {
     const g = new THREE.Group();
     for (const ws of [{ x: -6.5, z: -22.5, w: 5.5, rot: 0.12 }, { x: 6.8, z: -23.0, w: 5.5, rot: -0.15 }, { x: 10.5, z: -27.5, w: 4.5, rot: Math.PI / 2 }]) {
         const wall = new THREE.Mesh(new THREE.BoxGeometry(ws.w, 1.15, 0.55), stoneMat);
         wall.position.set(ws.x, getTerrainHeight(ws.x, ws.z) + 0.55, ws.z); wall.rotation.y = ws.rot; wall.castShadow = wall.receiveShadow = true; g.add(wall);
+        tankObstacles.push({ x: ws.x, z: ws.z, c: Math.cos(ws.rot), s: Math.sin(ws.rot), hw: ws.w / 2 + 0.15, hd: 0.55 });
         if (Math.abs(ws.rot) < 1) for (let o = -ws.w / 2 + 0.7; o < ws.w / 2; o += 1.3) for (const [side, dz] of [['enemy', -0.95], ['friendly', 0.95]]) coverSpots.push({ x: ws.x + Math.cos(ws.rot) * o, z: ws.z - Math.sin(ws.rot) * o + dz, side, kind: COVER_KIND.wall });
     }
     for (const sl of [{ x: -1.8, z: -21.5, count: 5, rot: 0.05 }, { x: 3.6, z: -21.8, count: 4, rot: -0.08 }, { x: -10.5, z: -24.5, count: 4, rot: 0.35 }]) {
+        tankObstacles.push({ x: sl.x, z: sl.z, c: Math.cos(sl.rot), s: Math.sin(sl.rot), hw: (sl.count * 1.15) / 2 + 0.3, hd: 0.8 });
         for (let i = 0; i < sl.count; i++) {
             const bx = sl.x + (i - sl.count / 2) * 1.15, bz = sl.z, by = getTerrainHeight(bx, bz);
             for (const [side, dz] of [['enemy', -0.9], ['friendly', 0.9]]) coverSpots.push({ x: bx, z: bz + dz, side, kind: COVER_KIND.bags });
@@ -945,6 +950,7 @@ export function sniperPosts() {
     box(0.8, 0.7, 0.7, 0x6b5239, 3.35, 0.35, 0.1, 0.4); box(0.6, 0.5, 0.55, 0x715840, 3.2, 0.94, 0.05, -0.3); round(0.1, 3.6, 0x3c2e21, 0.5, 1.18, 0.3, 0.1, 1.5); round(0.09, 3.2, 0x3c2e21, -1.6, 0.25, 0.85, -0.2, 1.54);
     const b = BARRICADE, mesh = new THREE.Mesh(mergeGeometries(parts.map((g) => { const c = g.index ? g.toNonIndexed() : g; return c; })), withSnow(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0.7));
     mesh.position.set(b.x, getTerrainHeight(b.x, b.z) - 0.05, b.z); mesh.rotation.y = b.rot; mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+    tankObstacles.push({ x: b.x, z: b.z, c: Math.cos(b.rot), s: Math.sin(b.rot), hw: 3.4, hd: 0.9 });
     for (const o of [-2.6, -1.3, 0, 1.3, 2.6]) for (const [side, dz] of [['enemy', -1.05], ['friendly', 1.35]]) coverSpots.push({ x: b.x + Math.cos(b.rot) * o + Math.sin(b.rot) * dz, z: b.z - Math.sin(b.rot) * o + Math.cos(b.rot) * dz, side, kind: COVER_KIND.barricade });
 
     // Knife rests: wooden crosses on a beam, strung with wire
@@ -1026,7 +1032,8 @@ export function createWatchtower(x, z, hasSearchlight = false) {
 }
 createWatchtower(-18, 22, true);
 createWatchtower(19, -24, false);
-buildings.push({ x: -18, z: 22, c: 1, s: 0, hw: 1.5, hd: 1.5 }, { x: 19, z: -24, c: 1, s: 0, hw: 1.5, hd: 1.5 });
+buildings.push({ x: -18, z: 22, c: 1, s: 0, hw: 1.7, hd: 1.7 }, { x: 19, z: -24, c: 1, s: 0, hw: 1.7, hd: 1.7 });
+tankObstacles.push({ x: -18, z: 22, r: 2.3 }, { x: 19, z: -24, r: 2.3 });
 
 // Telegraph Poles
 (function buildTelegraph() {
@@ -1134,7 +1141,7 @@ biplane.add(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 3.3), plMat));
 export const tw = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.85), plMat); tw.position.set(0, 0.45, 0.35); biplane.add(tw);
 export const bw = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.08, 0.8), plMat); bw.position.set(0, -0.25, 0.35); biplane.add(bw);
 export const prop = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 0.05), darkWoodMat); prop.position.set(0, 0, 1.68); biplane.add(prop);
-biplane.position.set(-72, 38, -10); biplane.rotation.y = Math.PI * 0.42;
+biplane.position.set(-72, 42, -10); biplane.rotation.y = Math.PI * 0.42;
 scene.add(biplane);
 export let albatros = null;
 new GLTFLoader().load('albatrosd1.glb', (gltf) => {

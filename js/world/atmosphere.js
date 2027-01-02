@@ -52,7 +52,8 @@ function paint() {
     const spot = findSearch();
     if (spot) { spot.intensity = now.search * fxLightScale; spot.userData.baseIntensity = now.search; }
     const bloom = state.fx === 'high';
-    for (const item of bloomMats) { item.low = now.windowLow; item.high = now.windowHigh; }
+    const windows = bloomMats.find((item) => item.mat === windowGlowMat);
+    if (windows) { windows.low = now.windowLow; windows.high = now.windowHigh; }
     windowGlowMat.emissiveIntensity = bloom ? now.windowHigh : now.windowLow;
     for (const field of [smoke, mist, glow]) {
         field.material.uniforms.fogDensity.value = now.fogDensity;

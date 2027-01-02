@@ -82,6 +82,33 @@ export function findCoverSpot(u, maxDist) {
     return best ? new THREE.Vector3(best.x, 0, best.z) : null;
 }
 
+// Finds the closest free cover spot (crater, wall, sandbag, trench) within rifle range of a target
+export function findAttackCoverSpot(u, targetPos, maxRange = RIFLE_RANGE - 1.5) {
+    const ux = u.root.position.x, uz = u.root.position.z;
+    const spots = [];
+    if (tankUnit && !tankUnit.alive && u.team === 'friendly') {
+        for (const [ox, oz] of [[-1.5, 3.9], [0, 4.1], [1.5, 3.9], [-2.9, 2.6], [2.9, 2.6]]) {
+            spots.push({ x: tankUnit.root.position.x + ox, z: tankUnit.root.position.z + oz });
+        }
+    }
+    for (const s of coverSpots) if (!s.side || s.side === u.team) spots.push(s);
+    let best = null, bestScore = Infinity;
+    for (const s of spots) {
+        const toTarget = Math.hypot(targetPos.x - s.x, targetPos.z - s.z);
+        if (toTarget > maxRange || toTarget < 4.5) continue;
+        const fromMe = Math.hypot(ux - s.x, uz - s.z);
+        if (fromMe > 24) continue;
+        if (units.some(o => o !== u && o.alive && o.type === 'infantry' && (
+            Math.hypot(o.root.position.x - s.x, o.root.position.z - s.z) < 0.85 ||
+            (o.targetPos && Math.hypot(o.targetPos.x - s.x, o.targetPos.z - s.z) < 0.85) ||
+            (o.drill && o.drill.spot && Math.hypot(o.drill.spot.x - s.x, o.drill.spot.z - s.z) < 0.85)
+        ))) continue;
+        const score = fromMe + toTarget * 0.25;
+        if (score < bestScore) { bestScore = score; best = s; }
+    }
+    return best ? new THREE.Vector3(best.x, 0, best.z) : null;
+}
+
 // For the garrison: the nearest free window, one that looks towards the attackers if there is one
 export function freeWindow(u, maxDist) {
     const p = u.root.position, foe = u.nearestEnemy ? u.nearestEnemy.root.position : { x: 0, z: 10 }; let best = null, score = Infinity;
@@ -201,7 +228,7 @@ export const SOLDIER_PARTS = { friendly: buildSoldierParts('friendly'), enemy: b
 
 // All soldiers of a side are drawn together, one instanced mesh per body part. The bones of each man are plain objects outside the scene;
 // once a frame their places are copied here. Forty men cost fewer draw calls this way than ten did as separate meshes.
-export const SQUAD_MAX = { friendly: 40, enemy: 48 };
+export const SQUAD_MAX = { friendly: 56, enemy: 48 };
 export const bayonetGeo = new THREE.BoxGeometry(0.025, 0.04, 0.48);
 export class SoldierCrowd {
     constructor(team) {
@@ -623,7 +650,7 @@ export class InfantrySoldier {
     goTo(spot) { this.release(); if (spot.level !== undefined) { this.claim = spot; spot.user = this; } this.targetPos = Object.assign(new THREE.Vector3(spot.x, 0, spot.z), { spot }); }
     moveIn(spot) { this.release(); this.claim = this.atPost = spot; spot.user = this; this.indoors = true; this.level = spot.level; this.root.position.set(spot.x, this.groundY(), spot.z); this.root.rotation.y = spot.yaw; }
     takeOrderForBomb(order) { this.release(); this.dig = null; this.drill = null; this.bombOrder = order; this.path = null; }
-    takeOrder() { this.release(); if (this.dig) { this.dig = null; this.digRest = state.time + 12; } this.hunt = this.fallingBack = false; this.bombOrder = null; this.drill = null; this.drillGrace = Math.max(this.drillGrace, 1.4); this.path = null; }
+    takeOrder() { this.release(); if (this.dig) { this.dig = null; this.digRest = state.time + 12; } this.hunt = this.fallingBack = false; this.suppressMode = false; this.suppressTimer = 0; this.bombOrder = null; this.drill = null; this.drillGrace = Math.max(this.drillGrace, 1.4); this.path = null; }
 
     floorOf(u) { return u.indoors ? (u.level ? 1 : 0) : null; }
     reaches(u, dist) { return !!this.indoors === !!u.indoors && Math.abs(this.root.position.y - u.root.position.y) < 1.4 && this.root.position.distanceTo(u.root.position) <= dist; }
@@ -681,7 +708,13 @@ export class InfantrySoldier {
         }
         o.wind -= dt; this.stateLabel = 'El bombası atıyor';
         let turn = Math.atan2(o.point.x - this.root.position.x, o.point.z - this.root.position.z) - this.root.rotation.y; while (turn > Math.PI) turn -= Math.PI * 2; while (turn < -Math.PI) turn += Math.PI * 2; this.root.rotation.y += turn * Math.min(1, dt * 12);
-        if (o.wind < 0.28 && !o.gone) { o.gone = true; this.bombs--; throwMills(this, o); updateBombButton(); }
+        if (o.wind < 0.28 && !o.gone) {
+            o.gone = true;
+            if (this.team === 'friendly') state.bombsLeft = Math.max(0, (state.bombsLeft || 0) - 1);
+            else this.bombs = Math.max(0, this.bombs - 1);
+            throwMills(this, o);
+            updateBombButton();
+        }
         this.applyPose(dt, o.gone ? 'charge' : 'throwing');
         if (o.wind <= 0) { this.bombOrder = null; if (!this.cover && !this.indoors) this.startDrill('prone', null, 1.5); }
         return true;
@@ -764,17 +797,27 @@ export class InfantrySoldier {
     fireAt(target, moving, wild = false) {
         const shaken = this.morale < MORALE_SHAKEN, exp = EXPERIENCE[this.experience];
         const auraBoost = this.hasNearbyOfficer() ? 0.93 : 1.0, rankBoost = 1 - this.rankLevel * 0.15;
-        this.fireCD = wild ? 0.45 + Math.random() * 0.4 : ((this.team === 'friendly' ? 1.15 : 1.3) + Math.random() * 0.65) * auraBoost * rankBoost * (shaken ? 1.35 : 1) * (this.vengeance > 0 ? 0.85 : 1) * (this.team === 'enemy' && this.suppression > 0.4 ? 1.6 : 1) * (this.attacker ? 1.25 : 1); // with a Vickers on their window they keep their heads down; a counter-attack shot is hurried
+        const sup = !!this.suppressMode && !wild;
+        this.fireCD = wild ? 0.45 + Math.random() * 0.4 : ((this.team === 'friendly' ? 1.15 : 1.3) + Math.random() * 0.65) * auraBoost * rankBoost * (shaken ? 1.35 : 1) * (this.vengeance > 0 ? 0.85 : 1) * (this.team === 'enemy' && this.suppression > 0.4 ? 1.6 : 1) * (this.attacker ? 1.25 : 1) * (sup ? 0.62 : 1); // with a Vickers on their window they keep their heads down; a counter-attack shot is hurried
         this.recoilTimer = 0.1; this.firedAt = state.time;
         const muzzle = new THREE.Vector3(0, 0.03, 0.9).applyMatrix4(this.rifleGroup.matrixWorld); sfx.playRifle(muzzle, this.team === 'enemy', this.indoors);
-        const spread = wild ? 3.4 : moving ? 1.3 : shaken ? 1.0 : 0.6;
+        const spread = wild ? 3.4 : sup ? 1.45 : moving ? 1.3 : shaken ? 1.0 : 0.6;
         const dest = target.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, wild ? 0.6 + Math.random() * 1.8 : 0.9, (Math.random() - 0.5) * spread));
         spawnTracer(muzzle, dest, this.team === 'friendly' ? 0xfef08a : 0xfda4af);
         spawnMuzzleFlash(muzzle, 0.85); this.boltTimer = 0.75;
         if (this.isProne()) this.fireCD *= 1.3; else if (this.drill && this.drill.kind === 'tank') this.fireCD *= 1.5;
-        const hitChance = (this.team === 'friendly' ? RIFLE_HIT.friendly + this.rankLevel * 0.12 : RIFLE_HIT.enemy) * exp.aim * (this.root.position.distanceTo(target.root.position) < 8 ? 1.45 : 1) * (wild ? 0.25 : shaken ? 0.65 : 1) * (target.exposure ? target.exposure(this) : 1) * (this.attacker ? 1 : 1);
+        const hitChance = (this.team === 'friendly' ? RIFLE_HIT.friendly + this.rankLevel * 0.12 : RIFLE_HIT.enemy) * exp.aim * (this.root.position.distanceTo(target.root.position) < 8 ? 1.45 : 1) * (wild ? 0.25 : sup ? 0.55 : shaken ? 0.65 : 1) * (target.exposure ? target.exposure(this) : 1);
         if (Math.random() < hitChance) { if (target.takeDamage) target.takeDamage(RIFLE_DAMAGE + this.rankLevel * 6 + Math.random() * 8, this); }
-        else { if (target.scare) target.scare(1.5); spawnImpact(dest.x + around(0.6), dest.z + around(0.6)); } // it cracked past their ear
+        else { if (target.scare) target.scare(sup ? 3.4 : 1.5); spawnImpact(dest.x + around(0.6), dest.z + around(0.6)); } // it cracked past their ear
+        if (sup) {
+            for (const o of units) {
+                if (o.team === this.team || !o.alive || o.surrendered || o.type !== 'infantry') continue;
+                if (o.root.position.distanceTo(target.root.position) < 4.2) {
+                    o.scare(2.2);
+                    if (o.underFire) o.underFire(0.55);
+                }
+            }
+        }
     }
 
     // Share of aimed shots that can reach this soldier
@@ -794,7 +837,10 @@ export class InfantrySoldier {
     updateBars() {
         const shaken = this.morale < MORALE_SHAKEN, close = this.selected && state.selectedUnits.size <= 8, showHp = close || this.hp < this.maxHp, showMorale = close || shaken || !!this.panic; // thirty full bars would only hide the men
         const at = this.root.position;
-        if (this.selected) ringField.add(at.x, at.y + 0.08, at.z, 1.28, 1, 1.28, this.squad ? this.squad.color : 0x34d399);
+        if (this.selected) {
+            const pulse = 1.42 + Math.sin(state.time * 5.2) * 0.08;
+            ringField.add(at.x, at.y + 0.09, at.z, pulse, 1, pulse, this.squad ? this.squad.color : 0x38bdf8);
+        }
         if (this.auraColor) { const s = 1.34 + Math.sin(state.time * 3.5) * 0.08; ringField.add(at.x, at.y + 0.06, at.z, s, 1, s, this.auraColor); }
         if (showHp) drawBar(at, 1.85, 1, this.hp / this.maxHp, this.team === 'friendly' ? (this.hp / this.maxHp > 0.4 ? 0x34d399 : 0xfbbf24) : 0xfb7185);
         if (showMorale) drawBar(at, 1.72, 0.7, this.morale / 100, this.panic ? 0xef4444 : shaken ? 0xf59e0b : 0x60a5fa);
@@ -850,6 +896,10 @@ export class InfantrySoldier {
             this.bayonetTimer -= dt;
             if (this.bayonetTimer <= 0) this.stopBayonetCharge();
         }
+        if (this.suppressTimer > 0) {
+            this.suppressTimer -= dt;
+            if (this.suppressTimer <= 0) this.suppressMode = false;
+        }
         if (this.flinchTimer > 0) this.flinchTimer -= dt;
         if (this.recoilTimer > 0) this.recoilTimer -= dt;
         if (this.boltTimer > 0) this.boltTimer -= dt;
@@ -886,7 +936,8 @@ export class InfantrySoldier {
         if (this.dig && this.updateDig(dt)) return;
 
         const focus = this.focusTarget && this.focusTarget.alive && !this.focusTarget.surrendered ? this.focusTarget : null, seesFocus = focus && sees(this, focus);
-        let target = this.bayonetActive ? focus || this.nearestEnemy : seesFocus ? focus : nearestDist <= RIFLE_RANGE + (this.level === 1 ? 4 : 0) ? nearestEnemy : null;
+        if (!focus && this.suppressMode) { this.suppressMode = false; this.suppressTimer = 0; }
+        let target = this.bayonetActive ? focus || this.nearestEnemy : (focus && (seesFocus || this.suppressMode)) ? focus : nearestDist <= RIFLE_RANGE + (this.level === 1 ? 4 : 0) ? nearestEnemy : null;
 
         // Where to, and how fast
         const drill = this.drill, order = this.orderLag > 0 ? null : this.targetPos; let goal = null, level = null, speed = 3.9, stop = 0.45, walk = 'run', stride = 0.65;
@@ -896,7 +947,7 @@ export class InfantrySoldier {
         else if (drill && drill.kind === 'tank') { const slot = tankUnit.shelterSlot(this); if (slot) { goal = slot; const d = Math.hypot(slot.x - this.root.position.x, slot.z - this.root.position.z); speed = d > 2 ? 4.5 : Math.max(1.3, tankUnit.speed + 0.5); stop = 0.3; walk = d > 2.5 ? 'run' : 'sneak'; stride = d > 2.5 ? 0.65 : 0.42; } else this.drill = null; }
         else if (drill && drill.kind === 'cover') { goal = drill.spot; speed = 5; }
         else if (order) { if (this.fallingBack) speed = 5.3; goal = order; level = order.spot && order.spot.level !== undefined ? order.spot.level : null; if (drill) speed = 0.95; }
-        else if (focus && (!seesFocus || this.root.position.distanceTo(focus.root.position) > 19)) { towards(focus, 1.4); if (drill) speed = 0.95; }
+        else if (focus && !this.suppressMode && (!seesFocus || this.root.position.distanceTo(focus.root.position) > RIFLE_RANGE - 2)) { towards(focus, 1.4); if (drill) speed = 0.95; }
         else if (this.hunt && this.nearestEnemy && (!target || nearestDist > 9)) { towards(this.nearestEnemy, 1.4); speed = drill ? 0.95 : 4.4; }
         const moving = goal ? this.navTo(goal, level, speed, stop, dt) : false, prone = this.isProne();
         if (goal && !moving) {
@@ -908,6 +959,7 @@ export class InfantrySoldier {
 
         // State Label for Dossier
         if (this.bayonetActive) this.stateLabel = (target && nearestDist < 2.2) ? 'Göğüs göğüse!' : 'Süngü hücumu!';
+        else if (this.suppressMode && target) this.stateLabel = 'Baskı ateşi açıyor';
         else if (drill) this.stateLabel = drill.kind === 'prone' ? (moving ? 'Sürünerek ilerliyor' : target ? 'Yere yattı, ateş ediyor' : 'Yerde yatıyor') : drill.kind === 'cover' ? (drill.there ? 'Siper aldı, ateş ediyor' : 'Sipere koşuyor') : 'Tankın arkasında ilerliyor';
         else if (this.fallingBack) this.stateLabel = 'Geri çekiliyor';
         else if (moving) this.stateLabel = order && order.spot && order.spot.level !== undefined ? 'Eve giriyor' : 'İlerliyor';
@@ -943,14 +995,15 @@ export class InfantrySoldier {
         }
 
         // Old hands do not stand in the open: when nobody has told them where to go they look for cover on their own
-        this.settleTimer = moving || this.cover || !target || this.bayonetActive || this.drill || this.hunt ? 0 : this.settleTimer + dt;
+        this.settleTimer = moving || this.cover || !target || this.bayonetActive || this.drill || this.hunt || this.suppressMode ? 0 : this.settleTimer + dt;
         if (this.settleTimer > 1.2 && (this.experience === 2 || this.team === 'friendly' && this.experience === 1)) { this.settleTimer = -4; const spot = findCoverSpot(this, 6); if (spot) { this.targetPos = spot; return; } }
 
         if (this.team === 'enemy' && tankUnit && tankUnit.alive && this.throwCD <= 0 && state.grenadeGap <= 0 && this.experience > 0 && (!this.indoors || this.atPost && sees(this, tankUnit)) && !this.role && this.root.position.distanceTo(tankUnit.root.position) < GRENADE_RANGE) { this.faceTarget(tankUnit, 1); this.throwGrenades(tankUnit); return; }
 
         if (target && !this.bayonetActive && !this.fallingBack && this.throwTimer <= 0 && this.gestureTimer <= 0 && !(this.drill && this.drill.kind === 'tank' && moving && this.experience === 0) && (!this.indoors || this.atPost || target.indoors)) {
             const d = this.root.position.distanceTo(target.root.position);
-            if (d <= RIFLE_RANGE + (this.level === 1 ? 4 : 0)) {
+            const maxFireDist = RIFLE_RANGE + (this.level === 1 ? 4 : 0) + (this.suppressMode ? 5 : 0);
+            if (d <= maxFireDist) {
                 if (!moving) this.faceTarget(target, dt);
                 if (this.barkCD <= 0 && Math.random() < 0.08) { this.barkCD = 20 + Math.random() * 20; shoutFrom(this, SHOUTS.contact[this.team]); }
                 if (this.fireCD <= 0) this.fireAt(target, moving);

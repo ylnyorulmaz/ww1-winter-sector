@@ -12,11 +12,11 @@ import * as THREE from 'three';
 import { SHELL, fieldGun, heavyGun, mortars, state, tankUnit, units } from './core/state.js';
 import { SNOW_COUNT, albatros, artilleryLight, balloonAnchor, balloonGroup, bigFlakes, biplane, camera, flickerLights, fogObj, fxLightScale, glowStatic, mist, moonLight, prop, renderer, scene, searchlightPivot, smoke, snowBig, snowGeo, tetherEnd, tetherLine, updateCamera, updateFlashLights, windTime, chimneySources, glow, snowPos, snowSpd, windowGlowMat } from './world/world.js';
 import { barField, barkProj, camRight, drawBar, drawFrame, ringField, shellPool, spawnExplosion, spawnSmoke, syncFxSize, updateFires, updateFlare, updateGrenades, updateMortarBombs, updateShockRings, updateTracers, barks, camBack, shells, tonePass } from './render/render.js';
-import { bayonetLabel, hudTankHpBar, hudTankHpTxt, updateDossierTooltip, updateMoraleHUD, updateSquadCards, wpRing } from './ui/hud.js';
+import { bayonetLabel, btnBayonet, drawMinimap, hudTankHpBar, hudTankHpTxt, isCtxMenuOpen, updateDossierTooltip, updateMoraleHUD, updateSquadCards, updateUnitBadges, wpRing } from './ui/hud.js';
 import { checkRout, crowds } from './units/soldier.js';
-import { drawFieldGunBar, hurtFieldGun, manMortar, tickBombs, updateArty, updateFieldGun, updateGhost, updatePhase, updateRescue, updateSquads, beginTurn, ghost, houseHeldBy, orderDefend, orderRetreat, readyMade, spawnSkirmish, startAssault, startCounter, triggerGeneralAssault } from './sim/battle.js';
+import { drawFieldGunBar, hurtFieldGun, manMortar, tickBombs, updateAlbatrosAI, updateArty, updateFieldGun, updateGhost, updatePhase, updateRescue, updateSquads, beginTurn, ghost, houseHeldBy, orderDefend, orderRetreat, readyMade, spawnSkirmish, startAssault, startCounter, triggerGeneralAssault } from './sim/battle.js';
 import { sfx } from './audio/sfx.js';
-import { bindInput } from './ui/input.js';
+import { bindInput, unitNear } from './ui/input.js';
 import { atmosphereDrift, atmosphereFall, atmosphereFog, atmosphereSnow, atmosphereWind, setAtmosphere, updateAtmosphere } from './world/atmosphere.js';
 
 export const clock = new THREE.Clock();
@@ -42,6 +42,7 @@ export function stepBattle(dt) {
     tickBombs(dt);
     heavyGun.update(dt); if (ownGun) ownGun.update(dt); for (const m of mortars) { if (m.ready && (!m.man('mortarGunner') || !m.man('mortarLoader'))) manMortar(m); m.update(dt); } state.houseGap -= dt;
     updateSquads(dt); updatePhase(dt); updateRescue(dt); updateFieldGun(dt); updateArty(dt);
+    updateAlbatrosAI(dt);
     for (const u of units) u.update(dt);
     state.grenadeGap -= dt; updateGrenades(dt); updateMortarBombs(dt); checkRout(dt);
     for (let i = shells.length - 1; i >= 0; i--) {
@@ -53,11 +54,21 @@ export function stepBattle(dt) {
         if (s.t >= 1 && fieldGun && fieldGun.alive && fieldGun.root.position.distanceTo(s.target) < 4.2) hurtFieldGun(46);
     }
 }
+const tankAudioInfo = { x: 0, y: 0, z: 0, speed: 0, alive: false };
 export function animate() {
     requestAnimationFrame(animate);
     const frame = clock.getDelta(); frameDt = frame;
+
+    // Full Pause Freeze: stops simulation, Albatros, falling bombs/fléchettes, timers, snow, and audio cleanly
+    if (state.paused) {
+        drawMinimap();
+        updateUnitBadges();
+        drawFrame();
+        return;
+    }
+
     keepSmooth(frame);
-    if (simHold) { drawFrame(); return; }
+    if (simHold) { drawMinimap(); updateUnitBadges(); drawFrame(); return; }
     simAcc += Math.min(frame, 0.5);
     let steps = 0;
     const simT = performance.now();
@@ -69,9 +80,13 @@ export function animate() {
 
     const bayonetText = state.bayonetCooldown > 0 ? `SÜNGÜ ${Math.ceil(state.bayonetCooldown)}s` : 'SÜNGÜ';
     if (bayonetLabel.textContent !== bayonetText) bayonetLabel.textContent = bayonetText;
+    if (btnBayonet) {
+        const hasInf = Array.from(state.selectedUnits).some((u) => u.type === 'infantry' && u.alive);
+        btnBayonet.disabled = !hasInf || state.bayonetCooldown > 0 || state.phase === 'prep';
+    }
     fogObj.density = atmosphereFog() / Math.max(1, state.camZoom); // from higher up the haze would hide the men
 
-    // Camera Pan/Rotate
+    // Camera Pan/Rotate + Smooth Double-Click/Double-Tap Unit Focus
     const panSpd = 26 * state.camZoom * dt;
     camRight.set(Math.cos(state.camYaw), 0, -Math.sin(state.camYaw));
     camBack.set(-Math.sin(state.camYaw), 0, -Math.cos(state.camYaw));
@@ -83,6 +98,18 @@ export function animate() {
     if (state.keys['KeyA'] || state.keys['ArrowLeft']) { state.camTarget.addScaledVector(right, -panSpd); camMoved = true; }
     if (state.keys['KeyQ']) { state.camYaw -= 1.35 * dt; camMoved = true; }
     if (state.keys['KeyE']) { state.camYaw += 1.35 * dt; camMoved = true; }
+    if (camMoved) state.camFocusGoal = null;
+    else if (state.camFocusGoal) {
+        const k = 1 - Math.exp(-dt * 9);
+        state.camTarget.x += (state.camFocusGoal.x - state.camTarget.x) * k;
+        state.camTarget.z += (state.camFocusGoal.z - state.camTarget.z) * k;
+        if (Math.hypot(state.camFocusGoal.x - state.camTarget.x, state.camFocusGoal.z - state.camTarget.z) < 0.15) {
+            state.camTarget.x = state.camFocusGoal.x;
+            state.camTarget.z = state.camFocusGoal.z;
+            state.camFocusGoal = null;
+        }
+        camMoved = true;
+    }
     if (camMoved) {
         state.camTarget.x = THREE.MathUtils.clamp(state.camTarget.x, -42, 42);
         state.camTarget.z = THREE.MathUtils.clamp(state.camTarget.z, -42, 42);
@@ -133,11 +160,20 @@ export function animate() {
     tetherEnd.set(balloonGroup.position.x, balloonGroup.position.y - 4, balloonGroup.position.z);
     tetherLine.geometry.setFromPoints([balloonAnchor, tetherEnd]);
 
-    biplane.position.x += 11 * dt; biplane.position.z += 3 * dt; biplane.position.y = Math.max(biplane.position.y, 36); if (albatros) albatros.update(dt, 1); else prop.rotation.z += 30 * dt;
-    if (biplane.position.x > 85) biplane.position.set(-85, 38 + Math.random() * 3, -24 + Math.random() * 24);
-    const planeDist = biplane.position.distanceTo(state.camTarget);
-    const planeClosing = (11 * (state.camTarget.x - biplane.position.x) + 3 * (state.camTarget.z - biplane.position.z)) / (Math.hypot(11, 3) * planeDist);
-    sfx.updateContinuous(tankUnit ? { x: tankUnit.root.position.x, y: tankUnit.root.position.y + 1, z: tankUnit.root.position.z, speed: tankUnit.speed, alive: tankUnit.alive } : null, biplane.position, planeClosing);
+    // Albatros D.I propeller + spatialized engine/dive audio (flight AI runs in stepBattle so Pause freezes it)
+    const airDive = state.air ? state.air.dive : 0;
+    if (albatros) albatros.update(dt, 1 + airDive * 0.45); else prop.rotation.z += (30 + airDive * 18) * dt;
+    const planeDist = Math.max(1, biplane.position.distanceTo(state.camTarget));
+    const dxPlane = state.air ? state.air.dirX : 0.96, dzPlane = state.air ? state.air.dirZ : 0.28;
+    const planeClosing = (dxPlane * (state.camTarget.x - biplane.position.x) + dzPlane * (state.camTarget.z - biplane.position.z)) / planeDist;
+    if (tankUnit) {
+        tankAudioInfo.x = tankUnit.root.position.x;
+        tankAudioInfo.y = tankUnit.root.position.y + 1;
+        tankAudioInfo.z = tankUnit.root.position.z;
+        tankAudioInfo.speed = tankUnit.speed;
+        tankAudioInfo.alive = tankUnit.alive;
+    }
+    sfx.updateContinuous(tankUnit ? tankAudioInfo : null, biplane.position, planeClosing, airDive);
 
     for (const fl of flickerLights) fl.light.intensity = fl.base * (1 + Math.sin(state.time * 7.5 + fl.phase) * 0.07 + Math.sin(state.time * 17.3 + fl.phase * 3) * 0.05);
     if (wpRing.visible) wpRing.scale.setScalar(0.85 + Math.sin(state.time * 7) * 0.15);
@@ -157,7 +193,22 @@ export function animate() {
         if (hudTankHpTxt.textContent !== label) { hudTankHpBar.style.width = `${pct}%`; hudTankHpTxt.textContent = label; }
     }
     if (state.tool) updateGhost(state.pointerOnCanvas !== false);
-    if (state.hoveredUnit) updateDossierTooltip();
+
+    // Bulletproof hover evaluation: clears immediately when cursor leaves a soldier onto snow or HUD
+    if (!state.pinned) {
+        if (!state.pointerOnCanvas || state.tool || state.aimingBomb || state.aimingArty || state.pickingLeader || state.isCamDrag || state.isMarquee || isCtxMenuOpen()) {
+            if (state.hoveredUnit) { state.hoveredUnit = null; updateDossierTooltip(); }
+        } else if (state.hoverDirty || state.hoveredUnit) {
+            state.hoverDirty = false;
+            const next = unitNear(state.mouseScreen.x, state.mouseScreen.y, 10);
+            if (next !== state.hoveredUnit || next) { state.hoveredUnit = next; updateDossierTooltip(); }
+        }
+    } else if (state.hoveredUnit) {
+        updateDossierTooltip();
+    }
+
+    drawMinimap();
+    updateUnitBadges();
     if ((shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
     perfClock.hud = performance.now() - hudT;
 
@@ -170,6 +221,24 @@ attach({
     state, units, squads, scene, camera, renderer,
     tank: () => tankUnit, heavyGun: () => heavyGun, ownGun: () => ownGun, fieldGun: () => fieldGun
 });
-window.oyun = { state: ctx.state, get units() { return ctx.units; }, get squads() { return ctx.squads; }, get mortars() { return mortars; }, setAtmosphere, spawnSkirmish, startAssault, beginTurn, startCounter, houseHeldBy, readyMade, orderDefend, orderRetreat, triggerGeneralAssault, step(sec) { simHold = true; for (let t = 0; t < sec; t += 0.05) stepBattle(0.05); simHold = false; }, fxInfo() { return { mode: state.fx, window: windowGlowMat.emissiveIntensity, windowTone: windowGlowMat.toneMapped, boost: glow.material.uniforms.boost.value, toneMapping: renderer.toneMapping, exposureSet: Object.prototype.hasOwnProperty.call(tonePass, 'exposure') }; }, perf() { const p = ghost.visible ? ghost.position.clone().project(camera) : null; return { ...perfClock, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ghost: p ? { x: (p.x * 0.5 + 0.5) * window.innerWidth, y: (-p.y * 0.5 + 0.5) * window.innerHeight } : null }; } };
+window.oyun = {
+    state: ctx.state,
+    get units() { return ctx.units; },
+    get squads() { return ctx.squads; },
+    get mortars() { return mortars; },
+    setAtmosphere,
+    spawnSkirmish, startAssault, beginTurn, startCounter, houseHeldBy, readyMade, orderDefend, orderRetreat, triggerGeneralAssault,
+    step(sec) {
+        simHold = true;
+        for (let t = 0; t < sec; t += 0.05) {
+            if (state.phaseDeadline > 0) state.phaseDeadline -= 50;
+            if (state.waveDeadline > 0) state.waveDeadline -= 50;
+            stepBattle(0.05);
+        }
+        simHold = false;
+    },
+    fxInfo() { return { mode: state.fx, window: windowGlowMat.emissiveIntensity, windowTone: windowGlowMat.toneMapped, boost: glow.material.uniforms.boost.value, toneMapping: renderer.toneMapping, exposureSet: Object.prototype.hasOwnProperty.call(tonePass, 'exposure') }; },
+    perf() { const p = ghost.visible ? ghost.position.clone().project(camera) : null; return { ...perfClock, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ghost: p ? { x: (p.x * 0.5 + 0.5) * window.innerWidth, y: (-p.y * 0.5 + 0.5) * window.innerHeight } : null }; }
+};
 bindInput();
 window.onload = () => { spawnSkirmish(); animate(); };
