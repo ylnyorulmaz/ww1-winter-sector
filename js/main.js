@@ -18,6 +18,7 @@ import { checkRout, crowds } from './units/soldier.js';
 import { drawFieldGunBar, hurtFieldGun, manMortar, tickBombs, updateAlbatrosAI, updateArty, updateFieldGun, updateGhost, updatePhase, updateRescue, updateSquads, beginTurn, ghost, houseHeldBy, orderDefend, orderRetreat, readyMade, spawnSkirmish, startAssault, startCounter, triggerGeneralAssault } from './sim/battle.js';
 import { sfx } from './audio/sfx.js';
 import { bindInput, unitNear } from './ui/input.js';
+import { atmosphereDrift, atmosphereFall, atmosphereFog, atmosphereSnow, atmosphereWind, setAtmosphere, updateAtmosphere } from './world/atmosphere.js';
 
 export const clock = new THREE.Clock();
 // On a slow graphics card draw fewer pixels instead of fewer frames: below ~38 fps for two seconds the resolution goes down a step
@@ -85,7 +86,7 @@ export function animate() {
         const hasInf = Array.from(state.selectedUnits).some((u) => u.type === 'infantry' && u.alive);
         btnBayonet.disabled = !hasInf || state.bayonetCooldown > 0 || state.phase === 'prep';
     }
-    fogObj.density = 0.0076 / Math.max(1, state.camZoom); // from higher up the haze would hide the men
+    fogObj.density = atmosphereFog() / Math.max(1, state.camZoom); // from higher up the haze would hide the men
 
     // Camera Pan/Rotate + Smooth Double-Click/Double-Tap Unit Focus
     const panSpd = 26 * state.camZoom * dt;
@@ -129,7 +130,7 @@ export function animate() {
     updateFires(dt); updateFlare(dt); updateFlashLights(dt);
     for (const field of [smoke, glow, glowStatic, mist]) field.update(dt);
     for (const m of mist.items) if (m.x > 58) { m.x = -58; m.z = (Math.random() - 0.5) * 104; }
-    windTime.value = state.time;
+    windTime.value = state.time; updateAtmosphere(dt);
     if (state.shake > 0) { // blasts shake the picture, less so from far away
         state.shake = Math.max(0, state.shake - dt * 1.9); updateCamera(); const a = state.shake * state.shake * 0.55;
         camera.position.x += Math.sin(state.time * 61) * a; camera.position.y += Math.sin(state.time * 73 + 1) * a;
@@ -180,9 +181,10 @@ export function animate() {
     if (wpRing.visible) wpRing.scale.setScalar(0.85 + Math.sin(state.time * 7) * 0.15);
 
     if (state.weatherEnabled) {
-        const arr = snowPos, gust = 1.5 + Math.sin(state.time * 0.37) * 0.9 + Math.sin(state.time * 1.1) * 0.4, n = pace.snow;
+        const arr = snowPos, gust = atmosphereWind(state.time), drift = atmosphereDrift(), fall = atmosphereFall(), n = Math.min(pace.snow, atmosphereSnow()), big = Math.min(snowBig, Math.floor(n * 0.16));
+        bigFlakes.setDrawRange(0, big); snowGeo.setDrawRange(big, Math.max(0, n - big));
         for (let i = 0; i < n; i++) {
-            const k = i * 3; arr[k] += gust * (0.7 + (i % 7) * 0.1) * dt; arr[k + 1] -= snowSpd[i] * dt; arr[k + 2] += 0.4 * dt;
+            const k = i * 3; arr[k] += gust * (0.7 + (i % 7) * 0.1) * dt; arr[k + 1] -= snowSpd[i] * fall * dt; arr[k + 2] += drift * dt;
             if (arr[k + 1] < 0) { arr[k + 1] = 33; arr[k] = state.camTarget.x + (Math.random() - 0.5) * 100; arr[k + 2] = state.camTarget.z + (Math.random() - 0.5) * 100; }
         }
         snowGeo.attributes.position.needsUpdate = true;
@@ -227,6 +229,7 @@ window.oyun = {
     get squads() { return ctx.squads; },
     get cavalry() { return cavalryUnits; },
     get mortars() { return mortars; },
+    setAtmosphere,
     spawnSkirmish, startAssault, beginTurn, startCounter, houseHeldBy, readyMade, orderDefend, orderRetreat, triggerGeneralAssault,
     step(sec) {
         simHold = true;
