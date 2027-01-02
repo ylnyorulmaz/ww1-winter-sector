@@ -79,20 +79,25 @@ export function updateFieldGun(dt) {
     const aim = tankUnit.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, 0.6, (Math.random() - 0.5) * 2.4));
     const mesh = takeShell(0xfca5a5, true);
     mesh.position.copy(from); scene.add(mesh);
-    sfx.playCannon(from); flashLight(from, 0xffb84d, 22, 16, 0.1); spawnMuzzleFlash(from, 2.4);
+    sfx.playCannon(from, true); flashLight(from, 0xffb84d, 22, 16, 0.1); spawnMuzzleFlash(from, 2.4);
     shells.push({ mesh, start: from, target: aim, attacker: null, antiTank: true, t: 0, duration: Math.max(0.35, from.distanceTo(aim) / 38) });
     showToast('Sahra topu tanka ateş ediyor.', 1800);
 }
 export function callArtyAt(cx, cy) {
     const hit = raycastAt(cx, cy).groundHits[0]; state.aimingArty = false; refreshAimBanner();
     if (!hit || state.artyLeft <= 0 || state.phase === 'prep' || state.battleEnded) return;
-    state.artyLeft--; state.artyDue = { x: hit.point.x, z: hit.point.z, t: 2.1 };
+    state.artyLeft--; state.artyDue = { x: hit.point.x, z: hit.point.z, t: 2.1, whistled: false };
     const btn = document.getElementById('btn-arty'); if (btn) btn.textContent = `TOPÇU ${state.artyLeft}`;
     showToast('Topçu ateşi yolda. İki saniye.', 2200);
 }
 export function updateArty(dt) {
     if (!state.artyDue) return;
-    state.artyDue.t -= dt; if (state.artyDue.t > 0) return;
+    state.artyDue.t -= dt;
+    if (!state.artyDue.whistled && state.artyDue.t <= 0.92 && state.artyDue.t > 0) {
+        state.artyDue.whistled = true;
+        sfx.playShellWhistle({ x: state.artyDue.x, y: 6, z: state.artyDue.z }, 0.9, 3);
+    }
+    if (state.artyDue.t > 0) return;
     const { x, z } = state.artyDue; state.artyDue = null;
     for (let i = 0; i < 5; i++) { const px = x + around(3.2), pz = z + around(3.2); spawnExplosion(new THREE.Vector3(px, getTerrainHeight(px, pz), pz), null, 5.4, 92); }
     if (fieldGun && fieldGun.alive && Math.hypot(fieldGun.root.position.x - x, fieldGun.root.position.z - z) < 8) hurtFieldGun(70);
@@ -449,7 +454,7 @@ export function startPrep() {
 }
 export function startAssault() {
     if (state.phase !== 'prep') return; sfx.init(); openBuilding(false); enterPhase('assault');
-    const leaders = squads.map((s) => s.leader).filter(Boolean); if (leaders[0]) sfx.playTrenchWhistle(leaders[0].root.position); for (const u of leaders) { u.gestureTimer = 1.2; shoutFrom(u, SHOUTS.orderMove, 'gold'); }
+    const leaders = squads.map((s) => s.leader).filter(Boolean); if (leaders[0]) { sfx.playTrenchWhistle(leaders[0].root.position); sfx.playCharge(leaders[0].root.position); } for (const u of leaders) { u.gestureTimer = 1.2; shoutFrom(u, SHOUTS.orderMove, 'gold'); }
     showToast(onTouch() ? 'Mangaya dokun, sonra gideceği yere dokun. Askere basılı tutarsan kartı açılır.' : 'Bir manga seç ([1] [2] [3]), sağ tıkla yürüt. Ateş altında [C] ile siper aldır, makineli yuvasına [G] ile bomba attır.', 8000);
 }
 export function updatePhase(dt) {
@@ -561,6 +566,7 @@ export function orderDefend() {
         const north = coverSpots.filter((s) => (!s.side || s.side === 'friendly') && s.z < -30).sort((a, b) => Math.hypot(a.x - u.root.position.x, a.z - u.root.position.z) - Math.hypot(b.x - u.root.position.x, b.z - u.root.position.z))[0];
         const spot = north ? new THREE.Vector3(north.x, 0, north.z) : null; if (spot) u.targetPos = spot; else u.targetPos = standable(HOUSE.x + around(6), HOUSE.z - 6);
     }
+    for (const s of new Set(men.map((u) => u.squad))) if (s) lead(s, SHOUTS.orderCover);
     showToast('Savunma! Siperdekiler kuzeye bakıyor, evdekiler kuzey pencerelerine geçiyor.', 3200);
 }
 export function orderRetreat() {
@@ -596,7 +602,11 @@ export function triggerGeneralAssault() {
         if (tankOn) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -8); }
         sfx.playTrenchWhistle(men[0].root.position); sfx.playCharge(men[men.length >> 1].root.position); showToast('SON HAMLE! Siperlere ve eve giriliyor!', 3000); return;
     }
-    if (men.length) issueGroupOrder(new THREE.Vector3(0, getTerrainHeight(0, -7), -7), null);
+    if (men.length) {
+        issueGroupOrder(new THREE.Vector3(0, getTerrainHeight(0, -7), -7), null);
+        sfx.playTrenchWhistle(men[0].root.position);
+        sfx.playCharge(men[men.length >> 1].root.position);
+    }
     if (tankOn) tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -4.2); // just out of reach of the bundled grenades
     showToast('Taarruz: seçili birlikler kuzeye ilerliyor.', 3000);
 }
@@ -609,6 +619,7 @@ export function issueHouseOrder() {
     const free = HOUSE.windows.filter((s) => (!s.user || s.user.team === 'enemy') && (!northFirst || s.nz < -0.2)).concat(northFirst ? HOUSE.windows.filter((s) => s.nz >= -0.2 && (!s.user || s.user.team === 'enemy')) : []); let n = 0; // windows still held by the enemy are taken with the rifle butt
     const rest = []; for (const u of men) { const s = free[n]; if (s) { n++; u.goTo(s); } else rest.push(u); }
     rest.forEach((u, i) => { const door = HOUSE.doors[i % HOUSE.doors.length].out; u.targetPos = standable(door.x + ((i % 5) - 2) * 1.1, door.z + (i % 2) * 0.8); });
+    for (const s of new Set(men.map((u) => u.squad))) if (s) lead(s, SHOUTS.intoHouse);
     wpRing.material.color.setHex(0x34d399); wpRing.position.set(HOUSE.doors[0].out.x, getTerrainHeight(HOUSE.doors[0].out.x, HOUSE.doors[0].out.z) + 0.14, HOUSE.doors[0].out.z); wpRing.visible = true;
     showToast(`${n} asker eve giriyor.`, 2400);
 }

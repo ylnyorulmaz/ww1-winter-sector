@@ -106,7 +106,16 @@ export const squadOf = (team) => units.filter(u => u.team === team && u.type ===
 export const lossShare = (team) => { const all = squadOf(team); return all.length ? all.filter(u => !u.alive).length / all.length : 0; };
 export const lossStage = (share) => LOSS_STAGES.reduce((n, s, i) => share >= s.at - 1e-6 ? i + 1 : n, 0);
 
-export function shoutFrom(u, list, style, must = false) { if (!units.includes(u)) return; if (list !== SHOUTS.alone && !sfx.tooSoon('voices', 0.9)) sfx.playShout(u.root.position, u.team === 'enemy' ? 0.94 : 1, style === 'panic' ? 0.75 : 0.6); spawnBark(u.root.position, pick(list), style || u.team, u, must); }
+export function shoutFrom(u, list, style, must = false) {
+    if (!units.includes(u)) return;
+    if (list !== SHOUTS.alone && !sfx.tooSoon('voices', 0.72)) {
+        const isWarn = list === SHOUTS.contact?.friendly || list === SHOUTS.contact?.enemy || list === SHOUTS.bombSeen || list === SHOUTS.mgProne || list === SHOUTS.mgCover || list === SHOUTS.mgTank || list === SHOUTS.leaderLost || list === SHOUTS.tankLost || list === SHOUTS.tankTerror;
+        const mood = style === 'panic' ? 'panic' : isWarn ? 'warning' : 'order';
+        const pitch = (u.voicePitch || 1) * (u.team === 'enemy' ? 0.94 : 1);
+        sfx.playShout(u.root.position, pitch, style === 'panic' ? 0.85 : isWarn ? 0.82 : 0.72, mood);
+    }
+    spawnBark(u.root.position, pick(list), style || u.team, u, must);
+}
 
 // Someone on this side died or ran: the men who saw it are shaken, and passing 50, 60 and 70 percent losses scares everyone at once
 export function onSquadLoss(lost, witnessShock = 9) {
@@ -297,6 +306,7 @@ export class InfantrySoldier {
         this.bayonetActive = false; this.bayonetTimer = 0;
         this.flinchTimer = 0; this.deathProgress = 0;
         this.barkCD = 2 + Math.random() * 16;
+        this.voicePitch = 0.80 + Math.random() * 0.42;
     }
 
     buildBody() {
@@ -416,8 +426,13 @@ export class InfantrySoldier {
         if (!this.alive || this.surrendered) return;
         this.hp -= dmg;
         this.flinchTimer = 0.16;
-        if (this.hp > 0) { this.scare(5 + dmg * 0.12); return; }
+        if (this.hp > 0) {
+            if (Math.random() < 0.65) sfx.playPain(this.root.position, false, this.voicePitch);
+            this.scare(5 + dmg * 0.12);
+            return;
+        }
         this.hp = 0;
+        sfx.playPain(this.root.position, true, this.voicePitch);
         if (Math.random() < 0.72) { this.wound(); return; }
         if (attacker) { attacker.kills = (attacker.kills || 0) + 1; attacker.lastKillAt = state.time; if (attacker.cheer) attacker.cheer(5); }
         if (this.team === 'enemy' && attacker && attacker.type === 'infantry' && Math.random() < 0.3) shoutFrom(attacker, SHOUTS.kill);

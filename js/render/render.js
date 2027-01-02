@@ -140,7 +140,7 @@ export function updateGrenades(dt) {
         if (g.t < 0) continue;
         if (g.t >= 1) {
             scene.remove(g.mesh); grenades.splice(i, 1);
-            spawnExplosion(g.target, g.thrower, 3.4, 45);
+            spawnExplosion(g.target, g.thrower, 3.4, 45, false, true);
             if (tankUnit && tankUnit.alive) { const d = Math.hypot(tankUnit.root.position.x - g.target.x, tankUnit.root.position.z - g.target.z); if (d < 2.6) tankUnit.takeBlast(d < 1.9 ? 105 + Math.random() * 50 : 40, g.thrower); }
         } else { g.mesh.position.lerpVectors(g.start, g.target, g.t); g.mesh.position.y += Math.sin(g.t * Math.PI) * 2.6; g.mesh.rotation.x += dt * 14; }
     }
@@ -180,9 +180,9 @@ export const shockRings = Array.from({ length: 4 }, () => { const g = new THREE.
 export function updateShockRings(dt) { for (const r of shockRings) { if (!r.mesh.visible) continue; r.age += dt / 0.34; if (r.age >= 1) { r.mesh.visible = false; continue; } const s = r.size * (0.15 + 0.85 * (1 - (1 - r.age) ** 2)); r.mesh.scale.set(s, 1, s); r.mesh.material.opacity = 0.5 * (1 - r.age) ** 1.5; } }
 
 export const BRICK = C(0x6e3a2e);
-export function spawnExplosion(pos, attacker, radius = 6.2, damage = 140, mills = false) {
+export function spawnExplosion(pos, attacker, radius = 6.2, damage = 140, mills = false, isGrenade = mills) {
     const walled = inHouse(pos.x, pos.z), atHouse = inHouse(pos.x, pos.z, 1.3);
-    if (mills) sfx.playGrenadeBlast(pos, walled); else sfx.playExplosion(pos, radius < 4 ? 0.8 : 1);
+    if (isGrenade) sfx.playGrenadeBlast(pos, walled, mills ? 1 : 1.15); else sfx.playExplosion(pos, radius < 4 ? 0.8 : 1);
     const k = THREE.MathUtils.clamp(radius / 4.6, 0.5, 1.3), { x, y, z } = pos;
     flashLight(pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xff8a33, 46 * k, 30, 0.45);
     glow.add(x, y + 0.5, z, { size: 5.5 * k, grow: 3 * k, life: 0.16, fadeIn: 0.01, color: FLASH });

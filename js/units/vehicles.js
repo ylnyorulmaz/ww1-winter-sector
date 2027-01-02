@@ -580,7 +580,7 @@ export class HeavyGun {
     fireRound(range) {
         const { x, z } = this.position, yaw = this.yaw + around(0.03), sx = Math.sin(yaw), cz = Math.cos(yaw);
         this.turret.updateWorldMatrix(true, true); this.muzzleAt.set(0, 0, 1.12).applyMatrix4(this.gun.matrixWorld); this.lastShot = state.time; this.heat = Math.min(1, this.heat + 0.011); this.shake = 1;
-        sfx.playMachineGun(this.muzzleAt); spawnMuzzleFlash(this.muzzleAt, 1.15); if (Math.random() < 0.3) flashLight(this.muzzleAt, 0xffb84d, 13, 11, 0.07);
+        sfx.playMachineGun(this.muzzleAt, this.ours); spawnMuzzleFlash(this.muzzleAt, 1.15); if (Math.random() < 0.3) flashLight(this.muzzleAt, 0xffb84d, 13, 11, 0.07);
         if (Math.random() < 0.6) glow.add(this.position.x + sx * 0.5, this.position.y + 0.95, this.position.z + cz * 0.5, { vx: cz * 2 + around(0.5), vy: 1.5, vz: -sx * 2 + around(0.5), gravity: -9, size: 0.09, life: 0.5, alpha: 0.8, color: FLAME[0], ground: true }); // spent case
         let stop = MG.range + 6, steel = false;
         if (tankUnit && !this.ours) { const dx = tankUnit.root.position.x - x, dz = tankUnit.root.position.z - z, along = dx * sx + dz * cz; if (along > 0 && Math.abs(dx * cz - dz * sx) < 1.75) { stop = Math.max(1, along - 1.9); steel = true; } }
