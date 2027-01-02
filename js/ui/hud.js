@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MG, MOODS, MOOD_TONE, MORALE_SHAKEN, MORALE_BREAK } from '../units/vehicles.js';
-import { HALF_MAP, SQUADS, TANK_COLOR, fieldGun, heavyGun, ownGun, squads, state, tankUnit, units } from '../core/state.js';
+import { HALF_MAP, MORTAR, SQUADS, TANK_COLOR, fieldGun, heavyGun, mortars, ownGun, squads, state, tankUnit, units } from '../core/state.js';
 import { TAKE_OVER, beginTurn, houseHeldBy, rememberSurvivors, updateBombButton, works } from '../sim/battle.js';
 import { CRATERS, FIRE_TRENCHES, GUN_NEST, HOUSE, biplane, camera, getRoadCenterX, scene, updateCamera } from '../world/world.js';
 import { squadMood, squadOf } from '../units/soldier.js';
@@ -312,15 +312,28 @@ export function drawMinimap() {
         c.fill(); c.stroke();
     }
 
-    // Friendly Vickers MG
+    // Friendly Vickers MG & Stokes Mortars
     if (ownGun && ownGun.ready) {
         c.fillStyle = '#34d399';
         c.fillRect(toX(ownGun.at.x) - 2.5, toY(ownGun.at.z) - 2.5, 5, 5);
     }
+    for (const m of mortars) {
+        if (!m.ready) continue;
+        c.fillStyle = state.pickedMortar === m ? '#fef08a' : '#2dd4bf';
+        c.fillRect(toX(m.at.x) - 2.5, toY(m.at.z) - 2.5, 5, 5);
+    }
 
-    // Infantry dots (allied in exact squad colors, enemy in red)
+    // Infantry & revealed sniper dots (allied in exact squad colors, enemy in red)
     for (const u of units) {
-        if (!u.alive || u.type !== 'infantry' || !u.root.visible) continue;
+        if (!u.alive || !u.root.visible) continue;
+        if (u.type === 'sniper') {
+            if (!u.revealed) continue;
+            const sx = toX(u.root.position.x), sy = toY(u.root.position.z);
+            c.strokeStyle = '#fbbf24'; c.fillStyle = '#ef4444'; c.lineWidth = 1.1;
+            c.beginPath(); c.arc(sx, sy, 2.7, 0, Math.PI * 2); c.fill(); c.stroke();
+            continue;
+        }
+        if (u.type !== 'infantry') continue;
         const ux = toX(u.root.position.x), uy = toY(u.root.position.z);
         if (u.team === 'friendly') {
             c.fillStyle = u.squad ? u.squad.css : '#38bdf8';
@@ -430,6 +443,12 @@ export function updateMoraleHUD() {
     if (heavyGun) line(heavyGun, hudGun, 'MG 08', 'susturuldu', '#fb7185');
     const own = document.getElementById('hud-own-mg');
     if (ownGun && ownGun.base.visible) line(ownGun, own, 'Vickers', 'boşta', '#6ee7b7'); else own.textContent = '';
+    const mortarHud = document.getElementById('hud-own-mortar');
+    if (mortarHud) {
+        const live = mortars.filter((m) => m.ready);
+        mortarHud.textContent = live.length ? live.map((m) => `Havan: %${Math.max(0, Math.round((m.hp / m.maxHp) * 100))} sağlam · ${m.stateLabel}`).join(' · ') : '';
+        mortarHud.style.color = '#6ee7b7';
+    }
 }
 
 export let cardShown = '';
@@ -464,6 +483,37 @@ export function updateDossierTooltip() {
             <div class="space-y-1 text-[11px]">
                 ${u.crew.map(c => `<div class="flex justify-between"><span class="text-slate-400">${c.role}:</span><span class="text-slate-100">${c.rank} ${c.name}</span></div>`).join('')}
             </div>
+        `;
+    } else if (u.type === 'mortar') {
+        const hpPct = Math.round((u.hp / u.maxHp) * 100);
+        html = `
+            <div class="flex items-start justify-between gap-2 border-b border-slate-700/80 pb-1.5 mb-1.5">
+                <div>
+                    <div class="text-emerald-300 font-bold text-[13px]">Stokes Havan Mevzisi</div>
+                    <div class="text-[10px] text-amber-300">Dolaylı ateş · ${MORTAR.min}–${MORTAR.max} m</div>
+                    <div class="text-[10px] text-slate-400">4. Royal Fusiliers, havan takımı</div>
+                </div>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-900/70 text-emerald-200">BİZDEN</span>
+            </div>
+            <div class="flex justify-between text-[10px]"><span class="text-slate-400">Sağlık</span><span class="text-slate-200">${Math.max(0, Math.round(u.hp))}</span></div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full bg-emerald-400" style="width:${hpPct}%"></div></div>
+            <div class="mt-1.5 pt-1.5 border-t border-slate-700/60 text-[10px] text-slate-400">Şu an: <strong class="text-slate-100">${u.stateLabel}</strong></div>
+            <div class="text-[10px] text-slate-400">Menzil: <strong class="text-slate-100">${MORTAR.min}–${MORTAR.max} m</strong></div>
+        `;
+    } else if (u.type === 'sniper') {
+        const hpPct = Math.round((u.hp / u.maxHp) * 100);
+        html = `
+            <div class="flex items-start justify-between gap-2 border-b border-slate-700/80 pb-1.5 mb-1.5">
+                <div>
+                    <div class="text-rose-300 font-bold text-[13px]">${u.name}</div>
+                    <div class="text-[10px] text-amber-300">Keskin Nişancı · ${u.rifle}</div>
+                    <div class="text-[10px] text-slate-400">112. Baden Piyade Alayı</div>
+                </div>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-900/70 text-rose-200">DÜŞMAN</span>
+            </div>
+            <div class="flex justify-between text-[10px]"><span class="text-slate-400">Sağlık</span><span class="text-slate-400">Vurduğu: <strong class="text-amber-300">${u.kills}</strong></span></div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full bg-rose-400" style="width:${hpPct}%"></div></div>
+            <div class="mt-1.5 pt-1.5 border-t border-slate-700/60 text-[10px] text-slate-400">Şu an: <strong class="text-slate-100">${u.stateLabel}</strong></div>
         `;
     } else {
         const isF = u.team === 'friendly', hpPct = Math.max(0, Math.round((u.hp / u.maxHp) * 100)), pal = u.friend;
@@ -516,9 +566,10 @@ pathLine.visible = false; scene.add(pathLine);
 
 export function updateHUD() {
     const alliedAlive = units.filter(u => u.team === 'friendly' && u.type === 'infantry' && u.alive).length;
-    const enemyAlive = units.filter(u => u.team === 'enemy' && u.alive).length;
+    const enemyAlive = units.filter(u => u.team === 'enemy' && u.alive && !(u.type === 'sniper' && !u.revealed)).length;
+    const enemyTotal = units.filter(u => u.team === 'enemy' && (u.type === 'infantry' || (u.type === 'sniper' && (u.revealed || !u.alive)))).length;
     hudFriendlyInf.textContent = `${alliedAlive} / ${squadOf('friendly').length}`;
-    hudEnemyInf.textContent = `${enemyAlive} / ${squadOf('enemy').length}`;
+    hudEnemyInf.textContent = `${enemyAlive} / ${enemyTotal}`;
 
     const selArr = Array.from(state.selectedUnits);
     const hasTank = selArr.some(u => u.type === 'tank');
@@ -526,7 +577,11 @@ export function updateHUD() {
 
     const chosen = squads.filter(isPicked).map((s) => `${s.no}.`), parts = [...(chosen.length === squads.length && squads.length > 0 ? ['Bütün mangalar'] : chosen.length ? [`${chosen.join(' ve ')} manga`] : []), ...(hasTank ? ['Mark I "Iron Duke"'] : [])];
     const doing = squads.filter(isPicked).map((s) => squadDoing(s)[0]).filter((v, i, a) => a.indexOf(v) === i).join(', ');
-    selSummaryEl.textContent = parts.length ? `${parts.join(' + ')} · ${selInf.length} asker${doing ? ' · ' + doing : ''}` : 'Bir manga veya tank seç.';
+    if (state.pickedMortar && state.pickedMortar.ready) {
+        selSummaryEl.textContent = `Stokes Havan Topu · ${state.pickedMortar.stateLabel} · hedefe tıkla`;
+    } else {
+        selSummaryEl.textContent = parts.length ? `${parts.join(' + ')} · ${selInf.length} asker${doing ? ' · ' + doing : ''}` : 'Bir manga veya tank seç.';
+    }
     updateSquadCards();
 
     // Disable (never hide!) infantry-only buttons when only tank is selected -> zero layout shift

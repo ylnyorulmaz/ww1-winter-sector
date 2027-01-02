@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COVER_KIND, GONE, GUN_NEST, HOUSE, clearLine, coverSpots, getRoadCenterX, getTerrainHeight, insideBuilding, leaderBadgeMats, moraleBadgeMats, paintedPart, planWay, scene, sees, smoke, withSnow, buildings } from '../world/world.js';
 import { DIG_PACE, beginTurn, digOn, leaveGun, loseLeader, standable, updateBombButton, works } from '../sim/battle.js';
-import { EXPERIENCE, LOSS_STAGES, MOODS, MORALE_SHAKEN, PANIC, RALLY_RANGE, SHOUTS, firstName, MORALE_BREAK, MORALE_RECOVER, RALLY_RANGE_NCO } from './vehicles.js';
-import { GRENADE_RANGE, HALF_MAP, MILLS, RANK_BONUS, RIFLE_RANGE, fieldGun, heavyGun, state, tankUnit, units, RIFLE_DAMAGE, RIFLE_HIT, ownGun, unitHitboxes } from '../core/state.js';
-import { around, drawBar, footprints, ringField, spawnBark, spawnGrenade, spawnImpact, spawnMuzzleFlash, spawnTracer, stains, throwMills, BREATH, DIRT, DUST } from '../render/render.js';
+import { EXPERIENCE, LOSS_STAGES, MOODS, MORALE_SHAKEN, PANIC, RALLY_RANGE, SHOUTS, firstName, ago, MORALE_BREAK, MORALE_RECOVER, RALLY_RANGE_NCO } from './vehicles.js';
+import { GRENADE_RANGE, HALF_MAP, MILLS, RANK_BONUS, RIFLE_RANGE, fieldGun, heavyGun, mortars, state, tankUnit, units, RIFLE_DAMAGE, RIFLE_HIT, ownGun, unitHitboxes } from '../core/state.js';
+import { around, drawBar, footprints, ringField, spawnBark, spawnGrenade, spawnImpact, spawnMuzzleFlash, spawnScopeGlint, spawnTracer, stains, throwMills, BREATH, DIRT, DUST } from '../render/render.js';
 import { checkBattleOutcome, endBattle, showToast, updateHUD } from '../ui/hud.js';
 import { sfx } from '../audio/sfx.js';
 
@@ -55,6 +55,7 @@ export function coverAt(u) {
     const x = u.root.position.x, z = u.root.position.z;
     if (Math.hypot(x - GUN_NEST.x, z - GUN_NEST.z) < GUN_NEST.r - 0.2) return COVER_KIND.nest;
     if (ownGun && ownGun.ready && Math.hypot(x - ownGun.at.x, z - ownGun.at.z) < 1.9) return COVER_KIND.gunpit;
+    if (mortars.some((m) => m.ready && Math.hypot(x - m.at.x, z - m.at.z) < 2.1)) return COVER_KIND.mortarPit;
     if (tankUnit && u.team === 'friendly') {
         const d = Math.hypot(x - tankUnit.root.position.x, z - tankUnit.root.position.z);
         if (d < 4.6 && z > tankUnit.root.position.z - 1.5) return { label: tankUnit.alive ? 'Tankın arkasında' : 'Enkazın arkasında', bonus: 16, hit: 0.45 };
@@ -414,7 +415,7 @@ export class InfantrySoldier {
 
     getRankTitle() {
         const exp = EXPERIENCE[this.experience].label;
-        if (this.role) return `${{ gunner: 'Makineli nişancısı', loader: 'Şeritçi', carrier: 'Cephaneci' }[this.role]} · ${exp}`;
+        if (this.role) return `${{ gunner: 'Makineli nişancısı', loader: 'Şeritçi', carrier: 'Cephaneci', mortarGunner: 'Havan nişancısı', mortarLoader: 'Havan doldurucusu' }[this.role]} · ${exp}`;
         if (this.team === 'enemy') return this.isLeader ? 'Çavuş (Unteroffizier)' : `Er (Schütze) · ${exp}`;
         if (this.rankLevel === 2) return `Çavuş (Sergeant) · ${exp}`;
         if (this.rankLevel === 1) return `Onbaşı (Corporal) · ${exp}`;
@@ -915,6 +916,7 @@ export class InfantrySoldier {
             this.scanIn = 0.22 + Math.random() * 0.08; this.target = this.nearestEnemy = null; let score = Infinity, close = Infinity;
             for (const u of units) {
                 if (u.team === this.team || !u.alive || u.surrendered) continue;
+                if (u.type === 'sniper' && !u.revealed) { if (this.team === 'friendly' && this.root.position.distanceTo(u.root.position) < 15) u.spot(); else continue; }
                 const d = this.root.position.distanceTo(u.root.position), s = d + (u.type === 'tank' ? 14 : 0) + (u.panic === 'flee' ? 8 : 0), c = s + (!!u.indoors !== !!this.indoors ? 4 : 0);
                 if (c < close) { close = c; this.nearestEnemy = u; }
                 if (d < RIFLE_RANGE + 8 && s < score && sees(this, u)) { score = s; this.target = u; }
@@ -927,7 +929,8 @@ export class InfantrySoldier {
         this.updateMorale(dt);
         this.root.position.y = this.groundY();
         if (this.panic) { this.updatePanic(dt, nearestEnemy, nearestDist); return; }
-        if (this.role && (this.team === 'friendly' ? ownGun : heavyGun).work(this, dt)) return;
+        if (this.role === 'mortarGunner' || this.role === 'mortarLoader') { const pit = mortars.find((m) => m.crew.includes(this)); if (pit && pit.work(this, dt)) return; this.role = null; this.atGun = false; }
+        if (this.role && (this.team === 'friendly' ? ownGun : heavyGun) && (this.team === 'friendly' ? ownGun : heavyGun).work(this, dt)) return;
         if (this.team === 'friendly') this.updateDrill(dt); else this.updatePost(dt);
         if (this.bombOrder && this.updateBomb(dt)) return;
         if (this.dig && this.updateDig(dt)) return;
@@ -1006,6 +1009,157 @@ export class InfantrySoldier {
                 if (this.fireCD <= 0) this.fireAt(target, moving);
             }
         }
+    }
+}
+
+const SNIPER_CAPE = new THREE.ConeGeometry(0.62, 1.15, 7);
+const SNIPER_BODY = new THREE.BoxGeometry(0.42, 0.7, 0.28);
+const SNIPER_HEAD = new THREE.SphereGeometry(0.16, 8, 6);
+const SNIPER_RIFLE = new THREE.BoxGeometry(0.06, 0.06, 1.35);
+const SNIPER_SCOPE = new THREE.CylinderGeometry(0.045, 0.045, 0.28, 8);
+const SNIPER_MARK = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.strokeStyle = '#fb7185'; g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 18, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(32, 6); g.lineTo(32, 20); g.moveTo(32, 44); g.lineTo(32, 58); g.moveTo(6, 32); g.lineTo(20, 32); g.moveTo(44, 32); g.lineTo(58, 32); g.stroke();
+    const t = new THREE.CanvasTexture(c); return t;
+})();
+const SNIPER_LINES = {
+    roof: ['Çatıdan sıkıyor!', 'Keskin nişancı! Yatın!'],
+    tree: ['Ağaçların arasında biri var!', 'Keskin nişancı! Yatın!'],
+    brush: ['Siper köşesinden sıkıyor!', 'Keskin nişancı! Yatın!']
+};
+
+export class Sniper {
+    constructor(id, post, rifle) {
+        this.id = id; this.type = 'sniper'; this.team = 'enemy';
+        this.name = rifle === 'Gewehr 98' ? 'Otto Scharf' : 'Emil Fernrohr';
+        this.rifle = rifle; this.postKind = post.kind;
+        this.maxHp = 46; this.hp = 46; this.kills = 0;
+        this.alive = true; this.selected = false; this.surrendered = false; this.fled = false;
+        this.revealed = false; this.spotted = false; this.revealUntil = 0;
+        this.aim = 0; this.fireCD = 1.4 + Math.random(); this.target = null;
+        this.stateLabel = 'Kamufle';
+        this.root = new THREE.Group();
+        const y = post.y == null ? getTerrainHeight(post.x, post.z) : post.y;
+        this.root.position.set(post.x, y, post.z);
+        this.root.rotation.y = Math.PI;
+        scene.add(this.root);
+        this.capeMat = new THREE.MeshStandardMaterial({ color: 0xd5dde6, roughness: 0.92, transparent: true, opacity: 0.2, depthWrite: false });
+        this.clothMat = new THREE.MeshStandardMaterial({ color: 0xb7c0c8, roughness: 0.88, transparent: true, opacity: 0.22, depthWrite: false });
+        this.steelMat = new THREE.MeshStandardMaterial({ color: 0x3a4148, roughness: 0.45, metalness: 0.35, transparent: true, opacity: 0.28, depthWrite: false });
+        const cape = new THREE.Mesh(SNIPER_CAPE, this.capeMat); cape.position.y = 0.62; cape.castShadow = true;
+        const body = new THREE.Mesh(SNIPER_BODY, this.clothMat); body.position.y = 0.72;
+        const head = new THREE.Mesh(SNIPER_HEAD, this.capeMat); head.position.y = 1.18;
+        this.rifle = new THREE.Mesh(SNIPER_RIFLE, this.steelMat); this.rifle.position.set(0.16, 0.95, 0.55);
+        const scope = new THREE.Mesh(SNIPER_SCOPE, this.steelMat); scope.rotation.x = Math.PI / 2; scope.position.set(0.16, 1.04, 0.42);
+        this.root.add(cape, body, head, this.rifle, scope);
+        this.mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: SNIPER_MARK, transparent: true, depthTest: false }));
+        this.mark.scale.set(1.15, 1.15, 1); this.mark.position.y = 2.15; this.mark.visible = false; this.root.add(this.mark);
+        this.hitbox = new THREE.Mesh(SOLDIER_HITBOX, HIDDEN);
+        this.hitbox.position.y = 0.9; this.hitbox.userData.unit = this; this.hitbox.visible = false;
+        this.root.add(this.hitbox); unitHitboxes.push(this.hitbox);
+        this.muzzle = new THREE.Vector3(); this.dest = new THREE.Vector3();
+        this.glintIn = 0;
+    }
+
+    dispose() {
+        this.capeMat.dispose(); this.clothMat.dispose(); this.steelMat.dispose(); this.mark.material.dispose();
+    }
+
+    spot() {
+        if (!this.alive || this.spotted) return;
+        this.spotted = true; this.reveal(99);
+    }
+
+    reveal(seconds) {
+        this.revealed = true; this.revealUntil = state.time + seconds;
+        this.hitbox.visible = true; this.mark.visible = true;
+        this.capeMat.opacity = this.clothMat.opacity = 1; this.steelMat.opacity = 1;
+        this.capeMat.depthWrite = this.clothMat.depthWrite = true;
+        if (!this.spotted) this.stateLabel = this.aim > 0 ? 'Nişan alıyor' : 'Açığa çıktı';
+        else this.stateLabel = 'Açığa çıktı';
+    }
+
+    hide() {
+        if (this.spotted || !this.alive) return;
+        this.revealed = false; this.hitbox.visible = false; this.mark.visible = false;
+        this.capeMat.opacity = 0.18; this.clothMat.opacity = 0.2; this.steelMat.opacity = 0.24;
+        this.capeMat.depthWrite = this.clothMat.depthWrite = false;
+        this.stateLabel = 'Kamufle';
+    }
+
+    exposure() { return this.revealed ? 1 : 0.15; }
+
+    takeDamage(dmg, attacker) {
+        if (!this.alive) return;
+        this.hp -= dmg; this.spot();
+        if (this.hp > 0) return;
+        this.hp = 0; this.alive = false; this.mark.visible = false; this.hitbox.visible = false;
+        this.root.rotation.z = 1.15; this.stateLabel = 'Vuruldu';
+        if (attacker) attacker.kills = (attacker.kills || 0) + 1;
+        updateHUD(); checkBattleOutcome();
+    }
+
+    scare() {}
+
+    pickTarget() {
+        let best = null, score = Infinity;
+        for (const u of units) {
+            if (u.team !== 'friendly' || u.type !== 'infantry' || !u.alive || u.surrendered || u.panic === 'flee') continue;
+            const d = Math.hypot(u.root.position.x - this.root.position.x, u.root.position.z - this.root.position.z);
+            if (d > 62 || d < 8 || !(this.postKind === 'roof' || sees(this, u))) continue;
+            const open = u.cover || u.indoors || u.isProne && u.isProne() ? 8 : 0;
+            const lead = u.rankLevel > 0 || u.isLeader ? -14 : 0;
+            const s = d + open + lead;
+            if (s < score) { score = s; best = u; }
+        }
+        return best;
+    }
+
+    shoutHit(victim) {
+        const squad = victim.squad; if (!squad) return;
+        const speaker = squad.men.find((u) => u.alive && !u.panic) || victim;
+        shoutFrom(speaker, SNIPER_LINES[this.postKind] || SNIPER_LINES.brush, 'panic', true);
+        for (const u of squad.men) if (u.alive) u.scare(u === victim ? 16 : 9);
+    }
+
+    updateBars() {
+        if (!this.revealed || !this.alive) return;
+        drawBar(this.root.position, 1.7, 1, this.hp / this.maxHp, 0xfb7185);
+    }
+
+    update(dt) {
+        if (!this.alive) return;
+        if (tankUnit && tankUnit.alive && tankUnit.root.position.distanceTo(this.root.position) < 15) this.spot();
+        if (this.revealed && !this.spotted && state.time > this.revealUntil && this.aim <= 0) this.hide();
+        if (state.phase === 'prep' || state.phase === 'turn') { this.target = null; this.aim = 0; return; }
+        this.fireCD -= dt;
+        if (this.aim > 0) {
+            this.aim -= dt; this.stateLabel = 'Nişan alıyor';
+            this.glintIn -= dt;
+            if (this.glintIn <= 0) { this.glintIn = 0.18; this.muzzle.set(0.16, 1.08, 0.55).applyMatrix4(this.root.matrixWorld); spawnScopeGlint(this.muzzle); }
+            if (this.aim <= 0 && this.target && this.target.alive) this.shoot(this.target);
+            return;
+        }
+        if (this.fireCD > 0) return;
+        this.target = this.pickTarget();
+        if (!this.target) { this.fireCD = 0.6; return; }
+        this.aim = 0.7; this.glintIn = 0; this.reveal(6.2);
+        const dx = this.target.root.position.x - this.root.position.x, dz = this.target.root.position.z - this.root.position.z;
+        this.root.rotation.y = Math.atan2(dx, dz);
+    }
+
+    shoot(target) {
+        this.muzzle.set(0.16, 1.05, 1.15).applyMatrix4(this.root.matrixWorld);
+        this.dest.copy(target.root.position); this.dest.y += 0.95;
+        sfx.playSniper(this.muzzle); spawnMuzzleFlash(this.muzzle, 1.05);
+        spawnTracer(this.muzzle, this.dest, 0xfff1f2, 0.24);
+        this.fireCD = 4.4 + Math.random() * 0.6; this.revealUntil = state.time + 5.5;
+        const hit = Math.random() < (target.cover || target.indoors ? 0.42 : 0.72);
+        if (hit) { target.takeDamage(58 + Math.random() * 16, this); this.shoutHit(target); }
+        else { target.scare(6); spawnImpact(this.dest.x + around(0.8), this.dest.z + around(0.8)); this.shoutHit(target); }
+        this.stateLabel = 'Açığa çıktı';
     }
 }
 

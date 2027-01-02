@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { HALF_MAP, SQUADS, ZOOM_NEAR, fieldGun, heavyGun, squads, state, tankUnit, units, viewStart, ZOOM_FAR, onTouch, ownGun, unitHitboxes } from '../core/state.js';
+import { HALF_MAP, SQUADS, ZOOM_NEAR, fieldGun, heavyGun, mortars, squads, state, tankUnit, units, viewStart, ZOOM_FAR, onTouch, ownGun, unitHitboxes } from '../core/state.js';
 import { GUN_NEST, HOUSE, camera, fogObj, getTerrainHeight, renderer, scene, snowPoints, updateCamera } from '../world/world.js';
-import { WORKS, appointAt, appointLeader, callArtyAt, issueGroupOrder, issueHouseOrder, manGun, openBuilding, orderBayonetTarget, orderBombTarget, orderCover, orderRetreat, orderSuppressTarget, orderTankMode, placeAt, readyMade, setBombAim, setTool, smartAttackTarget, spawnSkirmish, startAssault, startCounter, throwAtAim, triggerBayonetCharge, triggerGeneralAssault, undoWork, updateBombAim } from '../sim/battle.js';
+import { WORKS, appointAt, appointLeader, callArtyAt, issueGroupOrder, issueHouseOrder, manGun, openBuilding, orderBayonetTarget, orderBombTarget, orderCover, orderMortar, orderRetreat, orderSuppressTarget, orderTankMode, placeAt, readyMade, setBombAim, setTool, smartAttackTarget, spawnSkirmish, startAssault, startCounter, throwAtAim, triggerBayonetCharge, triggerGeneralAssault, undoWork, updateBombAim } from '../sim/battle.js';
 import { bindTooltips, btnBayonet, btnBomb, btnPause, btnPromote, closeCtxMenu, container, ctxMenuEl, dossierTooltip, dropOverlay, glbInput, hideCmdTooltip, isCtxMenuOpen, isPicked, lookAtSquad, lookAtTank, marqueeBox, minimapCanvas, minimapToWorld, openCtxMenu, refreshAimBanner, select, selectByFilter, selectSquads, setPaused, showToast, togglePause, updateDossierTooltip } from './hud.js';
 import { sfx } from '../audio/sfx.js';
 import { useTankModel } from '../units/vehicles.js';
@@ -39,22 +39,29 @@ export function raycastAt(cx, cy) {
     return { unitHits: raycaster.intersectObjects(unitHitboxes, false), groundHits: ground ? [ground] : [] };
 }
 
-// The soldier, tank, or field gun under the pointer, or the closest visible soldier within a few pixels
+// The soldier, tank, mortar, or field gun under the pointer, or the closest visible unit within a few pixels
 export const onScreen = new THREE.Vector3();
 export function unitNear(x, y, reach, fits = () => true) {
     const hits = raycastAt(x, y).unitHits.map((h) => h.object.userData.unit).filter((u) => u && u.alive && fits(u)), man = hits.find((u) => u.type === 'infantry'); if (man) return man;
     let best = null, bestD = reach;
     for (const u of units) {
         if (!u.alive || !fits(u) || !u.root.visible || u.type === 'tank') continue;
+        if (u.type === 'sniper' && !u.revealed) continue;
         onScreen.copy(u.root.position); onScreen.y += 0.9; onScreen.project(camera); const d = Math.hypot((onScreen.x * 0.5 + 0.5) * window.innerWidth - x, (-onScreen.y * 0.5 + 0.5) * window.innerHeight - y);
         if (d < bestD) { best = u; bestD = d; }
+    }
+    if (best) return best;
+    for (const m of mortars) {
+        if (!m.ready || !m.alive || !m.root.visible || !fits(m)) continue;
+        onScreen.copy(m.root.position); onScreen.y += 0.8; onScreen.project(camera); const d = Math.hypot((onScreen.x * 0.5 + 0.5) * window.innerWidth - x, (-onScreen.y * 0.5 + 0.5) * window.innerHeight - y);
+        if (d < bestD) { best = m; bestD = d; }
     }
     return best || hits[0] || null;
 }
 
-// Detects any enemy soldier, MG 08 nest, 77mm field gun, or enemy-held farmhouse under cursor
+// Detects any enemy soldier, revealed sniper, MG 08 nest, 77mm field gun, or enemy-held farmhouse under cursor
 export function pickEnemyTarget(x, y, reach = onTouch() ? 22 : 12) {
-    const foe = unitNear(x, y, reach, (u) => u.team === 'enemy' && !u.surrendered);
+    const foe = unitNear(x, y, reach, (u) => u.team === 'enemy' && !u.surrendered && !(u.type === 'sniper' && !u.revealed));
     const { groundHits } = raycastAt(x, y);
     const gPt = groundHits[0] ? groundHits[0].point : null;
 
@@ -70,9 +77,16 @@ export function pickEnemyTarget(x, y, reach = onTouch() ? 22 : 12) {
         if (enemyInside) return { kind: 'house', label: 'Düşman Dolu Çiftlik Evi', unit: enemyInside, hard: true };
     }
     if (foe) {
-        const label = foe.atGun ? 'MG 08 Nişancısı' : foe.experience === 2 ? 'Kıdemli Düşman Askeri' : 'Düşman Piyadesi';
-        return { kind: 'infantry', label, unit: foe, hard: !!foe.atGun || !!foe.indoors };
+        const label = foe.type === 'sniper' ? 'Alman Keskin Nişancı' : foe.atGun ? 'MG 08 Nişancısı' : foe.experience === 2 ? 'Kıdemli Düşman Askeri' : 'Düşman Piyadesi';
+        return { kind: foe.type === 'sniper' ? 'sniper' : 'infantry', label, unit: foe, hard: !!foe.atGun || !!foe.indoors };
     }
+    return null;
+}
+
+function targetCoords(targetInfo) {
+    if (targetInfo.unit && targetInfo.unit.root) return targetInfo.unit.root.position;
+    if (targetInfo.kind === 'mg') return GUN_NEST;
+    if (targetInfo.kind === 'house') return HOUSE;
     return null;
 }
 
@@ -80,6 +94,7 @@ function openEnemyContextMenu(x, y, targetInfo) {
     const sel = Array.from(state.selectedUnits).filter((u) => u.alive);
     const hasInf = sel.some((u) => u.type === 'infantry' && !u.role);
     const hasTank = !!(tankUnit && tankUnit.alive && tankUnit.selected);
+    const hasMortar = !!(state.pickedMortar && state.pickedMortar.ready && state.pickedMortar.alive);
     const sections = [];
 
     if (hasInf) {
@@ -106,22 +121,39 @@ function openEnemyContextMenu(x, y, targetInfo) {
             ]
         });
     }
+    if (hasMortar) {
+        const pt = targetCoords(targetInfo);
+        const pit = state.pickedMortar;
+        const inRng = pt ? pit.inRange(pt.x, pt.z) : false;
+        sections.push({
+            label: 'Stokes Havan Topu',
+            items: [
+                { label: '💣 Bölgeyi Bombala', sub: inRng ? 'Dolaylı ateş' : 'Menzil dışı', disabled: !pt || !inRng, action: () => pt && orderMortar(pit, pt.x, pt.z) }
+            ]
+        });
+    }
     if (sections.length) openCtxMenu(x, y, targetInfo.label, sections);
 }
 
-// What a click or a tap on the map tells the picked squads to do
+// What a click or a tap on the map tells the picked squads / tank / mortar to do
 export function orderAt(x, y, allowContextMenu = false) {
     if (state.paused) return;
-    if (state.phase !== 'prep' && state.selectedUnits.size > 0) {
+    const hasMortar = !!(state.pickedMortar && state.pickedMortar.ready && state.pickedMortar.alive);
+    if (state.phase !== 'prep' && (state.selectedUnits.size > 0 || hasMortar)) {
         const targetInfo = pickEnemyTarget(x, y);
         if (targetInfo) {
-            if (allowContextMenu) openEnemyContextMenu(x, y, targetInfo);
-            else smartAttackTarget(targetInfo);
+            if (allowContextMenu) { openEnemyContextMenu(x, y, targetInfo); return; }
+            if (hasMortar) {
+                const pt = targetCoords(targetInfo);
+                if (pt) orderMortar(state.pickedMortar, pt.x, pt.z);
+            }
+            if (state.selectedUnits.size > 0) smartAttackTarget(targetInfo);
             return;
         }
     }
     closeCtxMenu();
     const { groundHits } = raycastAt(x, y);
+    if (hasMortar && groundHits[0] && state.phase !== 'prep') { orderMortar(state.pickedMortar, groundHits[0].point.x, groundHits[0].point.z); return; }
     if (state.phase !== 'prep' && raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
     else if (groundHits.length && ownGun && ownGun.ready && Math.hypot(groundHits[0].point.x - ownGun.at.x, groundHits[0].point.z - ownGun.at.z) < 2.4 && !(ownGun.man('gunner') && ownGun.man('loader'))) manGun(squads.find(isPicked));
     else if (groundHits.length) issueGroupOrder(groundHits[0].point, null);
@@ -163,7 +195,9 @@ export function touchUp(e) {
     if (state.pickingLeader) { appointAt(t.x, t.y); return; }
     if (state.aimingArty) { callArtyAt(t.x, t.y); return; }
     if (state.tool) { placeAt(t.x, t.y); return; }
-    const u = unitNear(t.x, t.y, 22, (o) => o.team === 'friendly');
+    const pit = unitNear(t.x, t.y, 22, (o) => o.type === 'mortar');
+    if (pit) { state.pickedMortar = pit; showToast('Havan seçildi. Baskı için yere dokun.', 2000); return; }
+    const u = unitNear(t.x, t.y, 22, (o) => o.team === 'friendly' && o.type !== 'mortar');
     if (u) {
         const only = u.squad && isPicked(u.squad) && squads.filter(isPicked).length === 1;
         if (only) pinCard(u); else { pinCard(null); if (u.squad) selectSquads([u.squad]); else select([u]); }
@@ -297,7 +331,11 @@ export function bindInput() {
         if (state.tool && e.button === 0) { placeAt(e.clientX, e.clientY); return; }
         if (state.tool && e.button === 2) { setTool(null); return; }
         if (e.button === 0 && state.aimingBomb) { state.aimDown = true; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; updateBombAim(); return; }
-        if (e.button === 0) { state.isMarquee = true; state.marqueeStart = { x: e.clientX, y: e.clientY }; clearHover(); }
+        if (e.button === 0) {
+            const pit = unitNear(e.clientX, e.clientY, 14, (o) => o.type === 'mortar');
+            if (pit) { state.pickedMortar = pit; state.isMarquee = false; clearHover(); showToast('Stokes havan seçildi. Düşmana sol tık: bombala · sağ tık: menü.', 2400); return; }
+            state.isMarquee = true; state.marqueeStart = { x: e.clientX, y: e.clientY }; clearHover();
+        }
         else if (e.button === 2) {
             if (state.aimingBomb) { setBombAim(false); return; }
             orderAt(e.clientX, e.clientY, true);
@@ -357,21 +395,32 @@ export function bindInput() {
             state.isMarquee = false; marqueeBox.style.display = 'none';
             const dx = Math.abs(e.clientX - state.marqueeStart.x), dy = Math.abs(e.clientY - state.marqueeStart.y);
             if (dx > 8 || dy > 8) {
+                state.pickedMortar = null;
                 const minX = Math.min(e.clientX, state.marqueeStart.x), maxX = Math.max(e.clientX, state.marqueeStart.x);
                 const minY = Math.min(e.clientY, state.marqueeStart.y), maxY = Math.max(e.clientY, state.marqueeStart.y);
                 const inBox = (u) => { const p = u.root.position.clone().project(camera), sx = (p.x * 0.5 + 0.5) * window.innerWidth, sy = (-p.y * 0.5 + 0.5) * window.innerHeight; return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY; };
                 const caught = units.filter((u) => u.team === 'friendly' && u.alive && inBox(u));
                 select(units.filter((u) => caught.includes(u) || u.squad && caught.some((o) => o.squad === u.squad)), e.ctrlKey || e.metaKey);
             } else {
-                // Friendly left-click still selects friendly squad/tank; enemy left-click with units selected issues Smart Default Attack!
-                const u = unitNear(e.clientX, e.clientY, 12, (o) => o.team === 'friendly');
+                // Friendly left-click still selects friendly squad/tank; enemy left-click with units/mortar selected issues Smart Default Attack!
+                const u = unitNear(e.clientX, e.clientY, 12, (o) => o.team === 'friendly' && o.type !== 'mortar');
                 if (u) {
+                    state.pickedMortar = null;
                     if (u.squad) selectSquads([u.squad], e.ctrlKey || e.metaKey); else select([u], e.ctrlKey || e.metaKey);
-                } else if (state.selectedUnits.size > 0 && state.phase !== 'prep') {
+                } else if (state.phase !== 'prep' && (state.selectedUnits.size > 0 || (state.pickedMortar && state.pickedMortar.ready))) {
                     const enemyTarget = pickEnemyTarget(e.clientX, e.clientY, 12);
-                    if (enemyTarget) smartAttackTarget(enemyTarget);
-                    else select([]);
+                    if (enemyTarget) {
+                        if (state.pickedMortar && state.pickedMortar.ready) {
+                            const pt = targetCoords(enemyTarget);
+                            if (pt) orderMortar(state.pickedMortar, pt.x, pt.z);
+                        }
+                        if (state.selectedUnits.size > 0) smartAttackTarget(enemyTarget);
+                    } else {
+                        state.pickedMortar = null;
+                        select([]);
+                    }
                 } else {
+                    state.pickedMortar = null;
                     select([]);
                 }
             }
@@ -396,8 +445,8 @@ export function bindInput() {
             e.preventDefault();
             if (state.paused) { setPaused(false); return; }
             if (isCtxMenuOpen()) { closeCtxMenu(); return; }
-            if (state.aimingBomb || state.tool || state.aimingArty || state.pickingLeader) {
-                setBombAim(false); setTool(null); state.aimingArty = false; state.pickingLeader = false; refreshAimBanner();
+            if (state.aimingBomb || state.tool || state.aimingArty || state.pickingLeader || state.pickedMortar) {
+                setBombAim(false); setTool(null); state.aimingArty = false; state.pickingLeader = false; state.pickedMortar = null; refreshAimBanner();
                 return;
             }
             togglePause();
@@ -409,14 +458,16 @@ export function bindInput() {
         if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
         const squadKey = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
         if (squadKey >= 0 && squads[squadKey]) {
+            state.pickedMortar = null;
             selectSquads([squads[squadKey]], e.shiftKey || e.ctrlKey);
             handleDoubleTap(e.code, () => lookAtSquad(squads[squadKey]));
         }
         if (e.code === 'Digit5') {
+            state.pickedMortar = null;
             selectByFilter('tank');
             handleDoubleTap('Digit5', lookAtTank);
         }
-        if (e.code === 'Digit6') selectByFilter('all');
+        if (e.code === 'Digit6') { state.pickedMortar = null; selectByFilter('all'); }
         if (e.ctrlKey || e.metaKey) return;
         if (e.code === 'KeyP') appointLeader();
         if (e.code === 'KeyB') triggerBayonetCharge();
@@ -424,7 +475,7 @@ export function bindInput() {
         if (e.code === 'KeyR') orderRetreat();
         if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
         if (e.code === 'KeyF' && state.phase !== 'prep') openBuilding(!state.building);
-        const buildKey = ['KeyN', 'KeyZ', 'KeyX', 'KeyV'].indexOf(e.code);
+        const buildKey = ['KeyN', 'KeyZ', 'KeyX', 'KeyV', 'KeyH'].indexOf(e.code);
         if (buildKey >= 0 && state.building) { const kind = Object.keys(WORKS)[buildKey]; if (kind) setTool(state.tool === kind ? null : kind); }
         if (e.code === 'Space') { e.preventDefault(); triggerGeneralAssault(); }
     });

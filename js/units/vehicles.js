@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GUN_NEST, HOUSE, clearLine, createArmorTexture, createTreadTexture, fires, flashLight, getTerrainHeight, insideBuilding, paintedPart, scene, sees, smoke, tankObstacles, withSnow, buildings, glow } from '../world/world.js';
-import { SHELL, TANK_COLOR, TANK_CREW, heavyGun, state, tankUnit, units, TANK_MG, ownGun, unitHitboxes } from '../core/state.js';
-import { TANK_BREAKDOWN_CHANCE, TANK_GUNS, TANK_LENGTH, around, nodeKey, projectPlateUVs, spawnExplosion, spawnImpact, spawnMuzzleFlash, spawnRicochetSparks, spawnSmoke, spawnTracer, spawnTwinTracks, takeShell, tankModel, BREATH, DUST, FLAME, FLASH, POWDER, SPARK, TANK_BEAM, TANK_TRACKS, shells } from '../render/render.js';
+import { MORTAR, SHELL, TANK_COLOR, TANK_CREW, heavyGun, mortars, state, tankUnit, units, TANK_MG, ownGun, unitHitboxes } from '../core/state.js';
+import { TANK_BREAKDOWN_CHANCE, TANK_GUNS, TANK_LENGTH, around, launchMortarBomb, nodeKey, projectPlateUVs, spawnExplosion, spawnImpact, spawnMuzzleFlash, spawnRicochetSparks, spawnSmoke, spawnTracer, spawnTwinTracks, takeShell, tankModel, BREATH, DUST, FLAME, FLASH, POWDER, SPARK, TANK_BEAM, TANK_TRACKS, shells } from '../render/render.js';
 import { boxPart, findCoverSpot, pick, shoutFrom, squadOf } from './soldier.js';
 import { WORKS, build, manGun, orderCover, orderRetreat, works } from '../sim/battle.js';
 import { checkBattleOutcome, pathLine, showToast, updateHUD } from '../ui/hud.js';
@@ -268,7 +268,7 @@ export class MarkITank {
             if (this.fireMode !== 'auto') this.fireMode = 'auto';
             if (state.phase !== 'prep') {
                 let bestD = 36;
-                for (const u of units) if (u.team === 'enemy' && u.alive && !u.surrendered) { const d = this.root.position.distanceTo(u.root.position) - (u.atGun ? 5 : 0); if (d < bestD && sees(this, u)) { bestD = d; enemyTarget = u; } }
+                for (const u of units) if (u.team === 'enemy' && u.alive && !u.surrendered && !(u.type === 'sniper' && !u.revealed)) { const d = this.root.position.distanceTo(u.root.position) - (u.atGun ? 5 : 0); if (d < bestD && sees(this, u)) { bestD = d; enemyTarget = u; } }
             }
         }
 
@@ -327,6 +327,7 @@ export class MarkITank {
             pushBox({ x: w.x, z: w.z, c: 1, s: 0, hw: spec.half, hd: spec.deep }, 2.1);
         }
         for (const pit of [GUN_NEST, ownGun && ownGun.ready ? ownGun.at : null]) if (pit && Math.hypot(this.root.position.x - pit.x, this.root.position.z - pit.z) < 3.2) { const d = Math.hypot(this.root.position.x - pit.x, this.root.position.z - pit.z) || 1; this.root.position.x = pit.x + (this.root.position.x - pit.x) / d * 3.2; this.root.position.z = pit.z + (this.root.position.z - pit.z) / d * 3.2; }
+        for (const m of mortars) if (m.ready && Math.hypot(this.root.position.x - m.at.x, this.root.position.z - m.at.z) < 3.2) { const d = Math.hypot(this.root.position.x - m.at.x, this.root.position.z - m.at.z) || 1; this.root.position.x = m.at.x + (this.root.position.x - m.at.x) / d * 3.2; this.root.position.z = m.at.z + (this.root.position.z - m.at.z) / d * 3.2; }
         if (heavyGun.ready && Math.hypot(this.root.position.x - GUN_NEST.x, this.root.position.z - GUN_NEST.z) < 2.6) heavyGun.wreck('Mark I makineli yuvasını ezip geçti!');
         // Rolling Mark I crushes enemy infantry caught directly under its tracks
         if (currentSpeed > 1.2) {
@@ -555,7 +556,7 @@ export class HeavyGun {
     pickTarget() {
         const { x, z } = this.position; let best = null, score = Infinity;
         for (const u of units) {
-            if (u.team === this.team || !u.alive || u.surrendered || u.type !== 'infantry' || u.indoors && !(this.ours && u.atPost)) continue;
+            if (u.team === this.team || !u.alive || u.surrendered || (u.type !== 'infantry' && !(u.type === 'sniper' && u.revealed)) || u.indoors && !(this.ours && u.atPost)) continue;
             const dx = u.root.position.x - x, dz = u.root.position.z - z, d = Math.hypot(dx, dz), yaw = this.toward(dx, dz);
             if (d > MG.range || d < 1.5 || !this.inArc(yaw) || this.ours && !this.clearTo(u)) continue;
             let s = d + (u.drill && u.drill.kind === 'prone' ? 7 : 0) + (u.cover ? 5 : 0) + (this.behindSteel(u) ? 14 : 0) + (u.panic === 'flee' ? 6 : 0) + Math.abs(yaw - this.yaw) * 5 + (u.indoors ? 9 : 0);
@@ -638,7 +639,7 @@ export class HeavyGun {
         if (tankUnit && !this.ours) { const dx = tankUnit.root.position.x - x, dz = tankUnit.root.position.z - z, along = dx * sx + dz * cz; if (along > 0 && Math.abs(dx * cz - dz * sx) < 1.75) { stop = Math.max(1, along - 1.9); steel = true; } }
         const near = [];
         for (const u of units) {
-            if (u.team === this.team || u.type !== 'infantry' || !u.alive || u.surrendered || u.indoors && !(this.ours && u.atPost)) continue;
+            if (u.team === this.team || (u.type !== 'infantry' && !(u.type === 'sniper' && u.revealed)) || !u.alive || u.surrendered || u.indoors && !(this.ours && u.atPost)) continue;
             const dx = u.root.position.x - x, dz = u.root.position.z - z, along = dx * sx + dz * cz; if (along < 1 || along > stop) continue;
             const across = Math.abs(dx * cz - dz * sx); if (across < 1.9) u.underFire((1 - across / 2.4) * 0.16); if (across < 0.55) near.push([along, u]);
         }
@@ -668,3 +669,123 @@ export class HeavyGun {
         const caller = men.filter((u) => !u.panic).sort((a, b) => b.experience - a.experience)[0]; if (caller) shoutFrom(caller, SHOUTS.mgSilent, 'gold', true);
     }
 }
+
+// =========================================================================
+// 8E. STOKES MORTAR: A TUBE, A BASE PLATE, AND A BOMB THAT FALLS FROM ABOVE
+// =========================================================================
+export class StokesMortar {
+    constructor(at, pit) {
+        this.type = 'mortar'; this.team = 'friendly'; this.name = 'Stokes Havan Mevzisi'; this.regiment = '4. Royal Fusiliers, havan takımı';
+        this.at = at; this.pit = pit; this.alive = true; this.surrendered = false; this.indoors = false; this.cover = null;
+        this.hp = 70; this.maxHp = 70; this.ready = false; this.crew = []; this.barrage = null; this.stateLabel = 'Dolduruyor';
+        this.root = new THREE.Group(); scene.add(this.root);
+        const steel = 0x6d767c, dark = 0x3e464c, wood = 0x6a5136, iron = 0x4d5550;
+        const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.28 });
+        const build = (parts, parent) => { const m = new THREE.Mesh(mergeGeometries(parts.map((g) => g.index ? g.toNonIndexed() : g)), metal); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
+        const cyl = (r1, r2, len, hex, x, y, z, rx = 0, rz = 0, n = 10) => paintedPart(new THREE.CylinderGeometry(r1, r2, len, n), hex, x, y, z, rx, rz);
+        const kit = [
+            cyl(0.42, 0.46, 0.07, dark, 0, 0.04, 0.08, 0, 0, 14),
+            boxPart(0.62, 0.05, 0.62, iron, 0, 0.08, 0.08),
+            cyl(0.018, 0.022, 0.92, steel, -0.16, 0.42, -0.28, 0.55, 0.18),
+            cyl(0.018, 0.022, 0.92, steel, 0.16, 0.42, -0.28, 0.55, -0.18),
+            boxPart(0.38, 0.04, 0.05, dark, 0, 0.62, -0.42),
+            boxPart(0.34, 0.2, 0.22, wood, -0.72, 0.12, 0.42), boxPart(0.34, 0.2, 0.22, wood, -0.72, 0.12, 0.68),
+            boxPart(0.3, 0.03, 0.04, dark, -0.72, 0.23, 0.42), boxPart(0.3, 0.03, 0.04, dark, -0.72, 0.23, 0.68)
+        ];
+        build(kit, this.root);
+        this.tube = new THREE.Group(); this.tube.position.set(0, 0.16, 0.02); this.root.add(this.tube);
+        build([
+            cyl(0.075, 0.082, 1.18, steel, 0, 0.52, -0.18, 0.72, 0, 12),
+            cyl(0.09, 0.09, 0.05, dark, 0, 0.12, 0.16, 0.72, 0, 12),
+            cyl(0.068, 0.068, 0.04, dark, 0, 0.9, -0.5, 0.72, 0, 12)
+        ], this.tube);
+        this.hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.5, 2.2), new THREE.MeshBasicMaterial({ visible: false }));
+        this.hit.position.y = 0.7; this.hit.userData.unit = this; this.root.add(this.hit);
+        this.muzzle = new THREE.Vector3(); this.recoil = 0; this.cool = 1.2; this.load = 0; this.lastShot = -99; this.aim = null;
+        this.place();
+    }
+    place() {
+        const y = getTerrainHeight(this.at.x, this.at.z);
+        this.root.position.set(this.at.x, y, this.at.z); this.root.rotation.y = Math.PI; this.root.visible = true;
+        this.alive = true; this.ready = true; this.hp = this.maxHp; this.crew = []; this.barrage = null; this.cool = 1.4; this.load = 0; this.recoil = 0; this.aim = null;
+        this.stateLabel = 'Dolduruyor';
+        if (!unitHitboxes.includes(this.hit)) unitHitboxes.push(this.hit);
+        if (!mortars.includes(this)) mortars.push(this);
+    }
+    pack() {
+        for (const u of this.crew) { u.role = null; u.atGun = false; }
+        this.crew = []; this.ready = false; this.alive = false; this.root.visible = false; this.barrage = null;
+        const i = unitHitboxes.indexOf(this.hit); if (i >= 0) unitHitboxes.splice(i, 1);
+        if (state.pickedMortar === this) state.pickedMortar = null;
+    }
+    station(role) { return role === 'mortarLoader' ? { x: this.at.x + 0.55, z: this.at.z + 0.15 } : { x: this.at.x - 0.15, z: this.at.z + 0.72 }; }
+    man(role) { return this.crew.find((u) => u.role === role && u.alive && !u.surrendered && !u.panic && u.atGun); }
+    inRange(x, z) { const d = Math.hypot(x - this.at.x, z - this.at.z); return d >= MORTAR.min && d <= MORTAR.max; }
+    work(u, dt) {
+        if (!this.ready || !this.alive) { u.role = null; u.atGun = false; return false; }
+        const at = this.station(u.role), d = Math.hypot(at.x - u.root.position.x, at.z - u.root.position.z);
+        if (d > 1.3) { u.atGun = false; u.stateLabel = 'Havana koşuyor'; u.navTo(new THREE.Vector3(at.x, 0, at.z), null, 4.6, 0.28, dt); u.applyPose(dt, 'run', true, 0.7); return true; }
+        u.atGun = true;
+        u.root.position.x += (at.x - u.root.position.x) * Math.min(1, dt * 8); u.root.position.z += (at.z - u.root.position.z) * Math.min(1, dt * 8);
+        let face = Math.PI - u.root.rotation.y; while (face > Math.PI) face -= Math.PI * 2; while (face < -Math.PI) face += Math.PI * 2; u.root.rotation.y += face * Math.min(1, dt * 8);
+        const dropping = u.role === 'mortarLoader' && this.load > 0;
+        u.stateLabel = dropping ? 'Mermiyi bırakıyor' : this.stateLabel;
+        u.applyPose(dt, dropping ? 'loaderReach' : u.role === 'mortarGunner' ? 'gunner' : 'loader');
+        return true;
+    }
+    pickAim() {
+        if (this.barrage && this.inRange(this.barrage.x, this.barrage.z)) return this.barrage;
+        let best = null, score = -1;
+        const consider = (x, z, weight) => {
+            if (!this.inRange(x, z)) return;
+            let near = 0; for (const u of units) if (u.team === 'enemy' && u.alive && !u.surrendered && Math.hypot(u.root.position.x - x, u.root.position.z - z) < 4.2) near++;
+            const s = weight + near * 1.4; if (s > score) { score = s; best = { x, z }; }
+        };
+        if (heavyGun && heavyGun.ready) consider(heavyGun.position.x, heavyGun.position.z, 8);
+        for (const u of units) {
+            if (u.team !== 'enemy' || !u.alive || u.surrendered) continue;
+            if (u.type === 'sniper' && !u.revealed) continue;
+            if (u.type !== 'infantry' && u.type !== 'sniper') continue;
+            consider(u.root.position.x, u.root.position.z, u.type === 'sniper' ? 6 : u.cover ? 2.2 : 1);
+        }
+        return best;
+    }
+    update(dt) {
+        if (!this.ready || !this.alive) return;
+        this.recoil = Math.max(0, this.recoil - dt * 7); this.tube.position.y = 0.16 - this.recoil * 0.08;
+        if (state.battleEnded || state.phase === 'prep') { this.stateLabel = 'Dolduruyor'; return; }
+        const gunner = this.man('mortarGunner'), loader = this.man('mortarLoader');
+        if (!gunner || !loader) { this.stateLabel = 'Mürettebat eksik'; this.load = 0; return; }
+        this.aim = this.pickAim();
+        if (!this.aim) { this.stateLabel = 'Menzil dışı'; this.load = 0; this.cool = Math.max(this.cool, 0.4); return; }
+        if (this.load > 0) {
+            this.load -= dt; this.stateLabel = 'Dolduruyor';
+            if (this.load <= 0) this.fire(this.aim);
+            return;
+        }
+        this.cool -= dt;
+        if (this.cool > 0) { this.stateLabel = state.time - this.lastShot < 0.7 ? 'Ateş ediyor' : 'Dolduruyor'; return; }
+        this.load = 0.55; this.stateLabel = 'Dolduruyor';
+    }
+    fire(aim) {
+        const x = aim.x + around(MORTAR.scatter), z = aim.z + around(MORTAR.scatter);
+        this.tube.updateWorldMatrix(true, false);
+        this.muzzle.set(0, 0.98, -0.58).applyMatrix4(this.tube.matrixWorld);
+        this.recoil = 1; this.lastShot = state.time; this.cool = MORTAR.reload + Math.random() * 0.5; this.stateLabel = 'Ateş ediyor';
+        sfx.playMortarFire(this.muzzle); spawnMuzzleFlash(this.muzzle, 0.85); flashLight(this.muzzle, 0xffc27a, 10, 9, 0.08);
+        for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; smoke.add(this.muzzle.x + Math.cos(a) * 0.16, this.muzzle.y, this.muzzle.z + Math.sin(a) * 0.16, { vx: Math.cos(a) * 0.7, vy: 0.35, vz: Math.sin(a) * 0.7, size: 0.22, grow: 0.8, life: 0.7, alpha: 0.38, color: POWDER }); }
+        launchMortarBomb(this.muzzle, x, z, gunnerOf(this));
+    }
+    blast(pos, power) {
+        if (!this.ready) return; const d = Math.hypot(pos.x - this.at.x, pos.z - this.at.z);
+        if (d < 3.2) { this.hp -= power * (1 - d / 4.2); if (this.hp <= 0) this.wreck(); }
+    }
+    wreck() {
+        if (!this.ready) return; this.pack(); showToast('Havan mevzisi parçalandı.', 2800);
+    }
+    takeDamage() {}
+    scare() {}
+    exposure() { return 1; }
+    isProne() { return false; }
+}
+const gunnerOf = (m) => m.man('mortarGunner') || m.crew[0] || null;

@@ -89,6 +89,8 @@ export const TANK_COLOR = { hex: 0xfb923c, css: '#fb923c' };
 export const RANK_BONUS = [0, 15, 25]; // extra strength of a corporal and a sergeant
 export const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.32, enemy: 0.66 };
 export const SHELL = { radius: 4.6, damage: 105, spread: 3.2, reload: 6.2 }, TANK_MG = { hit: 0.2, damage: 14 };
+// Stokes mortar: drops over walls and trenches. Too close is a blind spot, and two pits is as many as the company carries.
+export const MORTAR = { min: 14, max: 58, reload: 5.5, scatter: 2.2, radius: 4.5, damage: 86, pits: 2 };
 export const GRENADE_RANGE = 13;
 // The attackers' hand grenades (No. 5 Mills). One unit is about a metre: an average soldier of 1916 threw it 15 to 20 m, and each man went over the top with two.
 export const MILLS = { range: [15, 17, 20], radius: 4.4, damage: 125, carried: 2, throwers: 3, wait: 9, runUp: 11 };
@@ -118,6 +120,7 @@ export const state = {
     selectedUnits: new Set(),
     hoveredUnit: null, pinned: false,      // pinned: a finger opened the card, it stays until the next tap
     hoverDirty: false,
+    pickedMortar: null,                     // the mortar pit the player is aiming, if any
     mouseScreen: { x: 0, y: 0 },
     bayonetCooldown: 0,
     bombCooldown: 0, bombsLeft: 20, aimingBomb: false, aimDown: false, aimingArty: false, pickingLeader: false, pointerOnCanvas: true,
@@ -163,6 +166,7 @@ export let tankUnit = null;
 export let heavyGun = null, ownGun = null;
 export const squads = [];
 export let fieldGun = null;
+export const mortars = [];
 
 export function setTankUnit(v) { tankUnit = v; }
 export function setHeavyGun(v) { heavyGun = v; }

@@ -9,12 +9,12 @@ import './sim/battle.js';
 import './ui/input.js';
 import { ctx, attach, ownGun, squads } from './core/state.js';
 import * as THREE from 'three';
-import { SHELL, fieldGun, heavyGun, state, tankUnit, units } from './core/state.js';
+import { SHELL, fieldGun, heavyGun, mortars, state, tankUnit, units } from './core/state.js';
 import { SNOW_COUNT, albatros, artilleryLight, balloonAnchor, balloonGroup, bigFlakes, biplane, camera, flickerLights, fogObj, fxLightScale, glowStatic, mist, moonLight, prop, renderer, scene, searchlightPivot, smoke, snowBig, snowGeo, tetherEnd, tetherLine, updateCamera, updateFlashLights, windTime, chimneySources, glow, snowPos, snowSpd, windowGlowMat } from './world/world.js';
-import { barField, barkProj, camRight, drawFrame, ringField, shellPool, spawnExplosion, spawnSmoke, syncFxSize, updateFires, updateFlare, updateGrenades, updateShockRings, updateTracers, barks, camBack, shells, tonePass } from './render/render.js';
+import { barField, barkProj, camRight, drawBar, drawFrame, ringField, shellPool, spawnExplosion, spawnSmoke, syncFxSize, updateFires, updateFlare, updateGrenades, updateMortarBombs, updateShockRings, updateTracers, barks, camBack, shells, tonePass } from './render/render.js';
 import { bayonetLabel, btnBayonet, drawMinimap, hudTankHpBar, hudTankHpTxt, isCtxMenuOpen, updateDossierTooltip, updateMoraleHUD, updateSquadCards, updateUnitBadges, wpRing } from './ui/hud.js';
 import { checkRout, crowds } from './units/soldier.js';
-import { drawFieldGunBar, hurtFieldGun, tickBombs, updateAlbatrosAI, updateArty, updateFieldGun, updateGhost, updatePhase, updateRescue, updateSquads, beginTurn, ghost, houseHeldBy, orderDefend, orderRetreat, readyMade, spawnSkirmish, startAssault, startCounter, triggerGeneralAssault } from './sim/battle.js';
+import { drawFieldGunBar, hurtFieldGun, manMortar, tickBombs, updateAlbatrosAI, updateArty, updateFieldGun, updateGhost, updatePhase, updateRescue, updateSquads, beginTurn, ghost, houseHeldBy, orderDefend, orderRetreat, readyMade, spawnSkirmish, startAssault, startCounter, triggerGeneralAssault } from './sim/battle.js';
 import { sfx } from './audio/sfx.js';
 import { bindInput, unitNear } from './ui/input.js';
 
@@ -39,11 +39,11 @@ export function stepBattle(dt) {
     state.time += dt;
     if (state.bayonetCooldown > 0) state.bayonetCooldown = Math.max(0, state.bayonetCooldown - dt);
     tickBombs(dt);
-    heavyGun.update(dt); if (ownGun) ownGun.update(dt); state.houseGap -= dt;
+    heavyGun.update(dt); if (ownGun) ownGun.update(dt); for (const m of mortars) { if (m.ready && (!m.man('mortarGunner') || !m.man('mortarLoader'))) manMortar(m); m.update(dt); } state.houseGap -= dt;
     updateSquads(dt); updatePhase(dt); updateRescue(dt); updateFieldGun(dt); updateArty(dt);
     updateAlbatrosAI(dt);
     for (const u of units) u.update(dt);
-    state.grenadeGap -= dt; updateGrenades(dt); checkRout(dt);
+    state.grenadeGap -= dt; updateGrenades(dt); updateMortarBombs(dt); checkRout(dt);
     for (let i = shells.length - 1; i >= 0; i--) {
         const s = shells[i]; s.t += dt / s.duration;
         if (s.antiTank && !s.whistled && s.t >= 0.35 && s.t < 1) { s.whistled = true; sfx.playShellWhistle(s.target, Math.max(0.28, (1 - s.t) * s.duration), 1); }
@@ -118,9 +118,9 @@ export function animate() {
     camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camBack.setFromMatrixColumn(camera.matrixWorld, 2);
     sfx.listen(camera.position, state.camTarget, camRight);
     barField.begin(); ringField.begin();
-    for (const u of units) { if (u.type === 'infantry' && (u.alive || u.surrendered)) u.updateBars(); if (u.drawBody) u.drawBody(); }
+    for (const u of units) { if ((u.type === 'infantry' || u.type === 'sniper') && (u.alive || u.surrendered)) u.updateBars(); if (u.drawBody) u.drawBody(); }
     crowds.friendly.flush(); crowds.enemy.flush();
-    drawFieldGunBar(); barField.end(); ringField.end();
+    drawFieldGunBar(); for (const m of mortars) if (m.ready && m.root.visible) drawBar(m.root.position, 1.7, 1, m.hp / m.maxHp, 0x6ee7b7); barField.end(); ringField.end();
     state.moraleHudTimer -= dt; if (state.moraleHudTimer <= 0) { state.moraleHudTimer = 0.3; updateMoraleHUD(); updateSquadCards(); }
 
     updateTracers(dt); updateShockRings(dt);
@@ -223,6 +223,7 @@ window.oyun = {
     state: ctx.state,
     get units() { return ctx.units; },
     get squads() { return ctx.squads; },
+    get mortars() { return mortars; },
     spawnSkirmish, startAssault, beginTurn, startCounter, houseHeldBy, readyMade, orderDefend, orderRetreat, triggerGeneralAssault,
     step(sec) {
         simHold = true;

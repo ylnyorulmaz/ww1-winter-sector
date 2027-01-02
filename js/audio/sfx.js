@@ -249,9 +249,11 @@ export const sfx = (() => {
     // ---------------------------------------------------------------------
     const LIMITS = {
         rifle:    { max: 8, gap: 0.022 },
+        sniper:   { max: 3, gap: 0.08 },
         mg:       { max: 6, gap: 0.042 },
         cannon:   { max: 4, gap: 0.055 },
         blast:    { max: 5, gap: 0.050 },
+        mortar:   { max: 3, gap: 0.16 },
         ricochet: { max: 5, gap: 0.045 },
         impact:   { max: 5, gap: 0.050 },
         voice:    { max: 6, gap: 0.120 },
@@ -1106,6 +1108,64 @@ export const sfx = (() => {
             }
         }
 
+        // Scoped rifle from a roof or tree line: a harder crack and a longer tail off the snow
+        playSniper(at) {
+            const release = this._acquire('sniper', true);
+            if (!release) return;
+
+            const ctx = this.ctx;
+            const pVar = rand(0.94, 1.06);
+            const sp = this._spatialOut(at, { gain: 0.78, reverb: 0.62, inside: false });
+            const t0 = ctx.currentTime + sp.h.lag;
+            const totalDur = 0.95;
+
+            const shaper = ctx.createWaveShaper();
+            shaper.curve = this.warmCurve;
+            shaper.connect(sp.input);
+
+            const crackSrc = this._noiseSrc(this.whiteBuf, t0, t0 + 0.08);
+            const crackBP = ctx.createBiquadFilter();
+            crackBP.type = 'bandpass';
+            crackBP.frequency.setValueAtTime(this._safeFreq(2680 * pVar), t0);
+            crackBP.frequency.exponentialRampToValueAtTime(this._safeFreq(640 * pVar), t0 + 0.06);
+            crackBP.Q.value = 1.15;
+            const crackG = ctx.createGain();
+            crackG.gain.setValueAtTime(0.001, t0);
+            crackG.gain.linearRampToValueAtTime(1.05, t0 + 0.0014);
+            crackG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.05);
+            crackSrc.connect(crackBP); crackBP.connect(crackG); crackG.connect(shaper);
+
+            const bodyOsc = ctx.createOscillator();
+            bodyOsc.type = 'triangle';
+            bodyOsc.frequency.setValueAtTime(148 * pVar, t0);
+            bodyOsc.frequency.exponentialRampToValueAtTime(42 * pVar, t0 + 0.09);
+            const bodyG = ctx.createGain();
+            bodyG.gain.setValueAtTime(0.001, t0);
+            bodyG.gain.linearRampToValueAtTime(1.0, t0 + 0.002);
+            bodyG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+            bodyOsc.connect(bodyG); bodyG.connect(shaper);
+            bodyOsc.start(t0); bodyOsc.stop(t0 + 0.18);
+
+            const tailSrc = this._noiseSrc(this.pinkBuf, t0, t0 + totalDur);
+            const tailLP = ctx.createBiquadFilter();
+            tailLP.type = 'lowpass';
+            tailLP.frequency.setValueAtTime(this._safeFreq(1800 * pVar), t0);
+            tailLP.frequency.exponentialRampToValueAtTime(160, t0 + 0.7);
+            const tailG = ctx.createGain();
+            tailG.gain.setValueAtTime(0.001, t0);
+            tailG.gain.linearRampToValueAtTime(0.62, t0 + 0.008);
+            tailG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.88);
+            tailSrc.connect(tailLP); tailLP.connect(tailG); tailG.connect(shaper);
+
+            this._scheduleRelease(release, () => {
+                try { shaper.disconnect(); } catch (_) {}
+                sp.cleanup();
+            }, sp.h.lag + totalDur + 0.08);
+
+            if (Math.random() < 0.7) this._playBulletSnap(at, 0.2);
+            if (sp.h.far < 48) this._playBoltCycle(at, sp.h.lag + 0.55);
+        }
+
         // Supersonic bullet snap passing through cold air
         _playBulletSnap(at, gain = 0.16) {
             if (!this.ctx || this._muted || this.live >= GLOBAL_SOFT_CAP) return;
@@ -1394,6 +1454,112 @@ export const sfx = (() => {
                 try { drive.disconnect(); } catch (_) {}
                 sp.cleanup();
             }, sp.h.lag + totalDur + 0.08);
+        }
+
+        // Stokes tube: a hollow fump, a short pipe ring, and the winter air closing over it
+        playMortarFire(at) {
+            const release = this._acquire('mortar', true);
+            if (!release) return;
+            const ctx = this.ctx;
+            const pVar = rand(0.94, 1.06);
+            const sp = this._spatialOut(at, { gain: 0.92, reverb: 0.48 });
+            const t0 = ctx.currentTime + sp.h.lag;
+            const totalDur = 0.72;
+
+            const air = this._noiseSrc(this.pinkBuf, t0, t0 + 0.28);
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(this._safeFreq(420 * pVar), t0);
+            bp.frequency.exponentialRampToValueAtTime(this._safeFreq(160 * pVar), t0 + 0.16);
+            bp.Q.value = 1.35;
+            const airG = ctx.createGain();
+            airG.gain.setValueAtTime(0.001, t0);
+            airG.gain.linearRampToValueAtTime(1.05, t0 + 0.008);
+            airG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
+            air.connect(bp); bp.connect(airG); airG.connect(sp.input);
+
+            const pipe = ctx.createOscillator();
+            pipe.type = 'sine';
+            pipe.frequency.setValueAtTime(186 * pVar, t0);
+            pipe.frequency.exponentialRampToValueAtTime(92 * pVar, t0 + 0.22);
+            const pipeG = ctx.createGain();
+            pipeG.gain.setValueAtTime(0.001, t0);
+            pipeG.gain.linearRampToValueAtTime(0.42, t0 + 0.006);
+            pipeG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.34);
+            pipe.connect(pipeG); pipeG.connect(sp.input);
+            pipe.start(t0); pipe.stop(t0 + 0.36);
+
+            const body = ctx.createOscillator();
+            body.type = 'triangle';
+            body.frequency.setValueAtTime(78 * pVar, t0);
+            body.frequency.exponentialRampToValueAtTime(38 * pVar, t0 + 0.18);
+            const bodyG = ctx.createGain();
+            bodyG.gain.setValueAtTime(0.001, t0);
+            bodyG.gain.linearRampToValueAtTime(0.7, t0 + 0.01);
+            bodyG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.28);
+            body.connect(bodyG); bodyG.connect(sp.input);
+            body.start(t0); body.stop(t0 + 0.3);
+
+            this._scheduleRelease(release, sp.cleanup, sp.h.lag + totalDur);
+        }
+
+        // Lighter than a field shell: a short falling hiss as the bomb comes down
+        playMortarWhistle(at, duration = 0.55) {
+            this.playShellWhistle(at, Math.max(0.28, duration * 0.72), 1);
+        }
+
+        // Between a Mills bomb and a field gun: a hard crack with a short earth thump
+        playMortarBlast(at) {
+            const release = this._acquire('blast', true);
+            if (!release) return;
+            const ctx = this.ctx;
+            const pVar = rand(0.94, 1.06);
+            const sp = this._spatialOut(at, { gain: 1.08, reverb: 0.58 });
+            const t0 = ctx.currentTime + sp.h.lag;
+            const totalDur = 1.55;
+
+            const drive = ctx.createWaveShaper();
+            drive.curve = this.hardCurve;
+            drive.connect(sp.input);
+
+            const snap = this._noiseSrc(this.whiteBuf, t0, t0 + 0.12);
+            const snapLP = ctx.createBiquadFilter();
+            snapLP.type = 'lowpass';
+            snapLP.frequency.setValueAtTime(this._safeFreq(3600 * pVar), t0);
+            snapLP.frequency.exponentialRampToValueAtTime(280, t0 + 0.1);
+            const snapG = ctx.createGain();
+            snapG.gain.setValueAtTime(0.001, t0);
+            snapG.gain.linearRampToValueAtTime(1.02, t0 + 0.002);
+            snapG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.11);
+            snap.connect(snapLP); snapLP.connect(snapG); snapG.connect(drive);
+
+            const sub = ctx.createOscillator();
+            sub.type = 'sine';
+            sub.frequency.setValueAtTime(86 * pVar, t0);
+            sub.frequency.exponentialRampToValueAtTime(28, t0 + 0.32);
+            const subG = ctx.createGain();
+            subG.gain.setValueAtTime(0.001, t0);
+            subG.gain.linearRampToValueAtTime(1.05, t0 + 0.005);
+            subG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.48);
+            sub.connect(subG); subG.connect(sp.input);
+            sub.start(t0); sub.stop(t0 + 0.5);
+
+            const rumble = this._noiseSrc(this.brownBuf, t0, t0 + 1.15);
+            const rLP = ctx.createBiquadFilter();
+            rLP.type = 'lowpass';
+            rLP.frequency.setValueAtTime(this._safeFreq(1400 * pVar), t0);
+            rLP.frequency.exponentialRampToValueAtTime(120, t0 + 1.0);
+            const rG = ctx.createGain();
+            rG.gain.setValueAtTime(0.001, t0);
+            rG.gain.linearRampToValueAtTime(0.82, t0 + 0.016);
+            rG.gain.exponentialRampToValueAtTime(0.001, t0 + 1.12);
+            rumble.connect(rLP); rLP.connect(rG); rG.connect(drive);
+
+            this.duck(at, 0.38, 0.4);
+            this._scheduleRelease(release, () => {
+                try { drive.disconnect(); } catch (_) {}
+                sp.cleanup();
+            }, sp.h.lag + totalDur + 0.06);
         }
 
         // Incoming Artillery Shell Whistle (high-to-low descending bandpass air shriek)

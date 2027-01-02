@@ -72,6 +72,7 @@
                     <span class="font-bold text-emerald-300 whitespace-nowrap"><span id="hud-friendly-inf">40 / 40</span> <span id="hud-morale-txt" class="text-[10px] text-red-300"></span></span>
                     <div class="flex items-center gap-1 mt-0.5" title="Dost ortalama moral"><span class="text-[8px] text-slate-400 uppercase">Moral</span><div class="w-12 h-1.5 rounded-full bg-slate-800 overflow-hidden border border-slate-600/60"><div id="hud-morale-bar" class="h-full transition-all duration-300" style="width: 80%"></div></div></div>
                     <span id="hud-own-mg" class="roomy text-[10px] whitespace-nowrap"></span>
+                    <span id="hud-own-mortar" class="roomy text-[10px] whitespace-nowrap"></span>
                 </div>
                 <div class="flex flex-col">
                     <span class="text-[9px] text-orange-300/90 uppercase font-semibold">MARK I ZIRH</span>
@@ -142,7 +143,7 @@
 
         <!-- Fixed-Height Action Grid: zero layout shift across all phases & build/orders toggles -->
         <div id="deck-controls" class="mt-2">
-            <!-- Left 8-slot grid: swaps cleanly between Orders and Build in the exact same height -->
+            <!-- Left fixed-height grid: swaps cleanly between Orders and Build in the exact same height -->
             <div id="deck-main-grid">
                 <div id="orders" class="cmd-grid font-mono-tech text-[11px]">
                     <button id="btn-sel-all" class="btn-mil rounded-lg font-semibold text-slate-100" data-tip-title="[6] HEPSİ" data-tip-body="Dört piyade mangasını ve Mark I tankını aynı anda seçer."><span class="key">[6] </span>HEPSİ</button>
@@ -151,19 +152,20 @@
                     <button id="btn-bayonet" class="btn-bayonet rounded-lg font-bold text-rose-50" data-tip-title="[B] SÜNGÜ HÜCUMU" data-tip-body="Siper düdüğüyle seçili piyadeyi yakın dövüş hücumuna kaldırır (14 sn bekleme)."><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
                     <button id="btn-bomb" class="btn-charge rounded-lg font-bold text-amber-50" data-tip-title="[G] EL BOMBASI" data-tip-body="Seçili askerlerin hedef siper, makineli yuvası veya pencereye Mills bombası atmasını sağlar."><span class="key">[G] </span><span id="bomb-count">BOMBA ×20</span><span id="bomb-cd"></span></button>
                     <button id="btn-arty" class="btn-charge rounded-lg font-bold text-amber-50" data-tip-title="SAHRA TOPÇUSU" data-tip-body="Haritada seçtiğin noktaya 2 saniye içinde 5 mermilik yoğun topçu barajı indirir.">TOPÇU 2</button>
-                    <button id="btn-dig" class="btn-build rounded-lg font-bold text-stone-100" data-tip-title="[F] İNŞA" data-tip-body="İkmal puanıyla siper, kum torbası, dikenli tel veya Vickers makineli yuvası kurar."><span class="key">[F] </span>İNŞA</button>
+                    <button id="btn-dig" class="btn-build rounded-lg font-bold text-stone-100" data-tip-title="[F] İNŞA" data-tip-body="İkmal puanıyla siper, kum torbası, dikenli tel, Vickers veya Stokes havan kurar."><span class="key">[F] </span>İNŞA</button>
                     <button id="btn-promote" class="btn-promote rounded-lg font-bold text-emerald-50" disabled data-tip-title="[P] KOMUTAN SEÇ" data-tip-body="Komutanını kaybeden mangadan bir askeri onbaşı yapıp moral ve emir hızını geri kazandırır."><span class="key">[P] </span>KOMUTAN</button>
                 </div>
 
-                <div id="build" class="cmd-grid font-mono-tech text-[11px]">
+                <div id="build" class="cmd-grid cmd-grid-build font-mono-tech text-[11px]">
                     <div id="supply" class="supply-pill rounded-lg font-bold text-amber-200 flex items-center justify-center" title="Kalan ikmal puanı">İKMAL 100</div>
                     <button id="build-gun" class="btn-build rounded-lg font-semibold text-stone-100" data-tip-title="[N] MAKİNELİ YERİ (40 İkmal)" data-tip-body="Kum torbalı Vickers ağır makineli yuvası kurar; yakındaki iki asker başına geçer."></button>
                     <button id="build-trench" class="btn-build rounded-lg font-semibold text-stone-100" data-tip-title="[Z] SİPER (25 İkmal)" data-tip-body="4 askerlik güçlü siper kazar; piyadeye en yüksek ateş koruması ve moral desteği verir."></button>
                     <button id="build-bags" class="btn-build rounded-lg font-semibold text-stone-100" data-tip-title="[X] KUM TORBASI (10 İkmal)" data-tip-body="Hızlı kurulan 3 kişilik kum torbası mevzisi yerleştirir, tüfek ateşini yarı yarıya keser."></button>
                     <button id="build-wire" class="btn-build rounded-lg font-semibold text-stone-100" data-tip-title="[V] DİKENLİ TEL (10 İkmal)" data-tip-body="Karşı taarruzda kuzeyden gelen düşman piyadesini yavaşlatacak tel engeli çeker."></button>
+                    <button id="build-mortar" class="btn-build rounded-lg font-semibold text-stone-100" data-tip-title="[H] STOKES HAVAN (55 İkmal)" data-tip-body="Dolaylı ateş açan Stokes havan mevzisi kurar; siper ve MG 08 yuvalarını üstten vurur."></button>
                     <button id="btn-undo" class="btn-mil rounded-lg font-semibold text-slate-200" data-tip-title="GERİ AL" data-tip-body="Son yerleştirdiğin mevziyi kaldırır ve ikmal puanını eksiksiz iade eder.">GERİ AL</button>
                     <button id="btn-ready-made" class="btn-mil rounded-lg font-semibold text-sky-200" data-tip-title="HAZIR DÜZEN" data-tip-body="Kalan ikmal puanıyla önerilen siper, kum torbası ve Vickers savunma düzenini otomatik kurar.">HAZIR DÜZEN</button>
-                    <button id="btn-orders" class="btn-mil rounded-lg font-bold text-slate-100" data-tip-title="[F] EMİRLERE DÖN" data-tip-body="İnşa menüsünü kapatır ve birlik emir butonlarına geri döner."><span class="key">[F] </span>EMİRLER</button>
+                    <button id="btn-orders" class="btn-mil rounded-lg font-bold text-slate-100 col-span-2" data-tip-title="[F] EMİRLERE DÖN" data-tip-body="İnşa menüsünü kapatır ve birlik emir butonlarına geri döner."><span class="key">[F] </span>EMİRLER</button>
                 </div>
             </div>
 

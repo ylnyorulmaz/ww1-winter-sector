@@ -673,7 +673,7 @@ export const flickerLights = [], chimneySources = [];
 export const COVER_KIND = {
     bags: { label: 'Kum torbası arkasında', bonus: 15, hit: 0.5 }, wall: { label: 'Duvar arkasında', bonus: 15, hit: 0.45 },
     trench: { label: 'Siperde', bonus: 20, hit: 0.35 }, crater: { label: 'Mermi çukurunda', bonus: 10, hit: 0.65 },
-    barricade: { label: 'Barikatın arkasında', bonus: 15, hit: 0.45 }, window: { label: 'Evin penceresinde', bonus: 20, hit: 0.17 }, indoors: { label: 'Evin içinde', bonus: 16, hit: 0.6 }, nest: { label: 'Makineli yuvasında', bonus: 20, hit: 0.07, flank: 0.5 }, gunpit: { label: 'Makineli yerinde', bonus: 20, hit: 0.24 }
+    barricade: { label: 'Barikatın arkasında', bonus: 15, hit: 0.45 }, window: { label: 'Evin penceresinde', bonus: 20, hit: 0.17 }, indoors: { label: 'Evin içinde', bonus: 16, hit: 0.6 }, nest: { label: 'Makineli yuvasında', bonus: 20, hit: 0.07, flank: 0.5 }, gunpit: { label: 'Makineli yerinde', bonus: 20, hit: 0.24 }, mortarPit: { label: 'Havan mevzisinde', bonus: 16, hit: 0.32 }
 };
 export const coverSpots = [], buildings = []; // buildings: footprints nobody can walk or see through
 for (const c of SHELL_HOLES) for (let i = 0; i < 3; i++) coverSpots.push({ x: c.x + Math.cos(i * 2.094 + 0.5) * c.r * 0.45, z: c.z + Math.sin(i * 2.094 + 0.5) * c.r * 0.45, side: 'friendly', kind: COVER_KIND.crater });
@@ -880,7 +880,20 @@ export function sees(a, b) {
         const s = inside.atPost; if (!s) return false;
         const dx = other.x - s.x, dz = other.z - s.z; if ((dx * s.nx + dz * s.nz) / (Math.hypot(dx, dz) || 1) < 0.34) return false;
     }
-    return clearLine(p.x, p.z, q.x, q.z, 0, a.indoors || b.indoors ? house : null);
+    const roof = (a.type === 'sniper' && a.postKind === 'roof') || (b.type === 'sniper' && b.postKind === 'roof');
+    return clearLine(p.x, p.z, q.x, q.z, 0, a.indoors || b.indoors || roof ? house : null);
+}
+
+// Three kinds of hide: the farm roof, the north pine line, and a trench or barricade corner.
+export function sniperPosts() {
+    const roof = fromHouse(0.6, -0.8);
+    return [
+        { kind: 'roof', x: roof.x, z: roof.z, y: HOUSE.floorY + HOUSE.h + 1.65 },
+        { kind: 'tree', x: 28.4, z: -31.2, y: null },
+        { kind: 'tree', x: -20.6, z: -33.2, y: null },
+        { kind: 'brush', x: BARRICADE.x + 0.4, z: BARRICADE.z - 1.4, y: null },
+        { kind: 'brush', x: 4.8, z: -20.2, y: null }
+    ];
 }
 
 // Solid low obstacles (stone walls, sandbag emplacements, barricade, watchtowers) that the Mark I tank cannot clip through
