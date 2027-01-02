@@ -132,7 +132,10 @@
         #build { display: none; } body.building #build { display: flex; } body.building #orders { display: none !important; } body.prep .battle { display: none !important; } body:not(.prep) .before { display: none !important; } body:not(.prep):not(.turn) .plan { display: none !important; }
         .btn-build { background: linear-gradient(180deg, rgba(87, 70, 42, 0.92) 0%, rgba(54, 43, 26, 0.96) 100%); border: 1px solid rgba(214, 180, 120, 0.45); } .btn-build.on { border-color: #fde68a; box-shadow: 0 0 0 1px #fde68a inset; color: #fef3c7; } .btn-build:disabled { opacity: 0.38; }
         .btn-build small { color: #fbbf24; font-size: inherit; margin-left: 3px; }
-        #drop-overlay { pointer-events: none; opacity: 0; transition: opacity 0.2s ease; }
+        #drop-overlay { pointer-events: none; opacity: 0; transition: opacity 0.2s ease; display: none; }
+        body.dev #drop-overlay { display: flex; }
+        #bomb-cd { display: none; margin-left: 4px; padding: 1px 5px; border-radius: 4px; background: rgba(15, 23, 42, 0.85); color: #fde68a; font-size: 10px; }
+        #bomb-cd.on { display: inline; }
         #drop-overlay.active { opacity: 1; }
     </style>
 
@@ -243,7 +246,8 @@
             <button id="btn-cover" class="btn-mil rounded-lg px-2.5 py-1.5 text-sky-200 font-bold"><span class="key">[C] </span>SİPER AL</button>
             <button id="btn-retreat" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold"><span class="key">[R] </span>GERİ ÇEKİL</button>
             <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-rose-50 font-bold"><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
-            <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[G] </span><span id="bomb-count">BOMBA</span></button>
+            <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[G] </span><span id="bomb-count">BOMBA</span><span id="bomb-cd"></span></button>
+            <button id="btn-ready" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold" style="display:none"><span class="key">[SPACE] </span>HAZIRIM</button>
             <button id="btn-dig" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-bold"><span class="key">[F] </span>KAZ</button>
             <button id="btn-arty" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold">TOPÇU 2</button>
             <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled><span class="key">[P] </span>KOMUTAN SEÇ</button>
@@ -1685,6 +1689,7 @@
         }
         createWatchtower(-18, 22, true);
         createWatchtower(19, -24, false);
+        buildings.push({ x: -18, z: 22, c: 1, s: 0, hw: 1.5, hd: 1.5 }, { x: 19, z: -24, c: 1, s: 0, hw: 1.5, hd: 1.5 });
 
         // Telegraph Poles
         (function buildTelegraph() {
@@ -1793,7 +1798,7 @@
         const tw = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.85), plMat); tw.position.set(0, 0.45, 0.35); biplane.add(tw);
         const bw = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.08, 0.8), plMat); bw.position.set(0, -0.25, 0.35); biplane.add(bw);
         const prop = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 0.05), darkWoodMat); prop.position.set(0, 0, 1.68); biplane.add(prop);
-        biplane.position.set(-72, 27, -10); biplane.rotation.y = Math.PI * 0.42;
+        biplane.position.set(-72, 38, -10); biplane.rotation.y = Math.PI * 0.42;
         scene.add(biplane);
         let albatros = null;
         new GLTFLoader().load('albatrosd1.glb', (gltf) => {
@@ -1831,7 +1836,7 @@
         function spawnBark(worldPos, text, style = 'friendly', speaker = null, must = false) {
             if (speaker) for (let i = barks.length - 1; i >= 0; i--) if (barks[i].speaker === speaker) { barks[i].el.remove(); barks.splice(i, 1); }
             if (barks.some(b => b.text === text)) return;
-            if (barks.length > 9) { const old = must ? barks.findIndex(b => !b.must) : -1; if (old < 0) return; barks[old].el.remove(); barks.splice(old, 1); }
+            if (barks.length >= 4) { const old = barks.findIndex(b => !b.must); const drop = old >= 0 ? old : 0; barks[drop].el.style.opacity = '0'; barks[drop].el.remove(); barks.splice(drop, 1); }
             const el = document.createElement('div'), [back, color, border] = BARK_STYLES[style] || BARK_STYLES.friendly;
             el.className = 'bark-tag'; el.textContent = text;
             el.style.background = back; el.style.color = color; el.style.border = `1px solid ${border}`;
@@ -1845,7 +1850,8 @@
         const around = (r) => (Math.random() - 0.5) * 2 * r;
 
         function spawnSmoke(pos, color = 0x4b5563, opacity = 0.45, maxLife = 1.6, scaleSpeed = 2.4) {
-            smoke.add(pos.x, pos.y, pos.z, { vx: 0.7 + around(0.2), vy: 0.7 + Math.random() * 0.5, vz: 0.2 + around(0.2), size: 0.55, grow: scaleSpeed * 0.75, life: maxLife * 1.25, alpha: opacity * 0.9, color: smokeTint(color), spin: around(0.5), drag: 0.15 });
+            const grow = Math.min(1.15, scaleSpeed * 0.45), life = Math.min(2.6, maxLife * 1.05);
+            smoke.add(pos.x, pos.y, pos.z, { vx: 0.55 + around(0.35), vy: 0.45 + Math.random() * 0.35, vz: 0.18 + around(0.28), size: 0.42, grow, life, alpha: Math.min(0.42, opacity * 0.85), color: smokeTint(color), spin: around(0.5), drag: 0.22 });
         }
 
         function spawnRicochetSparks(pos) {
@@ -2354,10 +2360,11 @@
                         if (this.root.position.distanceTo(this.lastTrackPos) > 0.72) { spawnTwinTracks(this.root.position, this.root.rotation.y); this.lastTrackPos.copy(this.root.position); }
                     } else if (moveGoal === this.targetPos) this.targetPos = null;
                 }
-                for (const b of buildings) if (insideBuilding(b, this.root.position.x, this.root.position.z, 2.2)) { // it does not drive through houses
-                    const dx = this.root.position.x - b.x, dz = this.root.position.z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c, ex = b.hw + 2.2 - Math.abs(lx), ez = b.hd + 2.2 - Math.abs(lz), mx = ex < ez ? Math.sign(lx || 1) * ex : 0, mz = ex < ez ? 0 : Math.sign(lz || 1) * ez;
+                for (const b of buildings) if (insideBuilding(b, this.root.position.x, this.root.position.z, 3.4)) { // hull and tracks stay outside walls, towers and gun pits
+                    const dx = this.root.position.x - b.x, dz = this.root.position.z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c, ex = b.hw + 3.4 - Math.abs(lx), ez = b.hd + 3.4 - Math.abs(lz), mx = ex < ez ? Math.sign(lx || 1) * ex : 0, mz = ex < ez ? 0 : Math.sign(lz || 1) * ez;
                     this.root.position.x += mx * b.c + mz * b.s; this.root.position.z += -mx * b.s + mz * b.c;
                 }
+                for (const pit of [GUN_NEST, ownGun && ownGun.ready ? ownGun.at : null]) if (pit && Math.hypot(this.root.position.x - pit.x, this.root.position.z - pit.z) < 3.1) { const d = Math.hypot(this.root.position.x - pit.x, this.root.position.z - pit.z) || 1; this.root.position.x = pit.x + (this.root.position.x - pit.x) / d * 3.1; this.root.position.z = pit.z + (this.root.position.z - pit.z) / d * 3.1; }
                 if (heavyGun.ready && Math.hypot(this.root.position.x - GUN_NEST.x, this.root.position.z - GUN_NEST.z) < 2.4) heavyGun.wreck('Mark I makineli yuvasını ezip geçti!');
                 this.speed = currentSpeed; this.odometer += currentSpeed * dt;
                 if (this.odometer > this.breakdownAt) { this.knockOut('Motor arızalandı, yerinden kıpırdamıyor'); return; }
@@ -2368,7 +2375,7 @@
                 if (this.rearTailWheels) { this.rearTailWheels.children[0].rotation.x += currentSpeed * dt * 1.4; this.rearTailWheels.children[1].rotation.x += currentSpeed * dt * 1.4; }
 
                 const tx = this.root.position.x, tz = this.root.position.z;
-                this.root.position.y = getTerrainHeight(tx, tz);
+                this.root.position.y = Math.max(getTerrainHeight(tx, tz), getTerrainHeight(tx + 1.4, tz), getTerrainHeight(tx - 1.4, tz), getTerrainHeight(tx, tz + 2.2), getTerrainHeight(tx, tz - 2.2));
                 const sy = Math.sin(this.root.rotation.y), cy = Math.cos(this.root.rotation.y);
                 const pitch = Math.atan2(getTerrainHeight(tx - sy * 1.5, tz - cy * 1.5) - getTerrainHeight(tx + sy * 1.5, tz + cy * 1.5), 3.0);
                 const roll = Math.atan2(getTerrainHeight(tx - cy * 1.2, tz + sy * 1.2) - getTerrainHeight(tx + cy * 1.2, tz - sy * 1.2), 2.4) + turnDelta * 2.2;
@@ -2805,7 +2812,7 @@
             drawBody() {
                 if (this.settled > 1.5) return;
                 this.frame.position.copy(this.root.position); this.frame.rotation.y = this.root.rotation.y; this.frame.updateMatrixWorld(true);
-                for (const [key, copy, o] of this.bones) this.crowd.place(this.slot, key, copy, this.root.visible && o.visible ? o.matrixWorld : GONE);
+                for (const [key, copy, o] of this.bones) this.crowd.place(this.slot, key, copy, o && this.root.visible && o.visible ? o.matrixWorld : GONE);
                 if (!this.root.visible) this.settled = 9;
             }
 
@@ -2969,7 +2976,7 @@
                 this.moraleTarget = THREE.MathUtils.clamp(goal, 0, 100);
                 this.moraleFactors = f.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
                 this.mood = readMood(this);
-                if (this.alone && this.morale < 60 && this.aloneShoutCD <= 0) { this.aloneShoutCD = 14; shoutFrom(this, SHOUTS.alone, 'panic'); }
+                if (friends === 0 && this.morale < 60 && this.aloneShoutCD <= 0) { this.aloneShoutCD = 14; shoutFrom(this, SHOUTS.alone, 'panic'); }
             }
 
             updateMorale(dt) {
@@ -3050,6 +3057,11 @@
                 const dx = x - this.root.position.x, dz = z - this.root.position.z, go = Math.min(1, speed * dt / dist);
                 this.root.rotation.y = Math.atan2(dx, dz); this.atPost = null;
                 this.root.position.x += dx * go; this.root.position.z += dz * go;
+                if (!this.indoors) for (const b of buildings) if (insideBuilding(b, this.root.position.x, this.root.position.z, 0.42)) {
+                    const ddx = this.root.position.x - b.x, ddz = this.root.position.z - b.z, lx = ddx * b.c - ddz * b.s, lz = ddx * b.s + ddz * b.c, ex = b.hw + 0.55 - Math.abs(lx), ez = b.hd + 0.55 - Math.abs(lz);
+                    const mx = ex < ez ? Math.sign(lx || 1) * ex : 0, mz = ex < ez ? 0 : Math.sign(lz || 1) * ez;
+                    this.root.position.x += mx * b.c + mz * b.s; this.root.position.z += -mx * b.s + mz * b.c;
+                }
                 const before = Math.floor(this.stridePhase / Math.PI); this.stridePhase += dt * (4 + speed * 1.9);
                 if (!this.indoors && Math.floor(this.stridePhase / Math.PI) !== before) { // one print for each step that lands
                     const yaw = this.root.rotation.y, side = before % 2 ? 0.11 : -0.11, px = this.root.position.x + Math.cos(yaw) * side, pz = this.root.position.z - Math.sin(yaw) * side;
@@ -3231,7 +3243,7 @@
                 spawnMuzzleFlash(muzzle, 0.85); this.boltTimer = 0.75;
                 if (this.isProne()) this.fireCD *= 1.3; else if (this.drill && this.drill.kind === 'tank') this.fireCD *= 1.5;
                 const hitChance = (this.team === 'friendly' ? RIFLE_HIT.friendly + this.rankLevel * 0.12 : RIFLE_HIT.enemy) * exp.aim * (this.root.position.distanceTo(target.root.position) < 8 ? 1.45 : 1) * (wild ? 0.25 : shaken ? 0.65 : 1) * (target.exposure ? target.exposure(this) : 1) * (this.attacker ? 1 : 1);
-                if (Math.random() < hitChance) target.takeDamage(RIFLE_DAMAGE + this.rankLevel * 6 + Math.random() * 8, this);
+                if (Math.random() < hitChance) { if (target.takeDamage) target.takeDamage(RIFLE_DAMAGE + this.rankLevel * 6 + Math.random() * 8, this); }
                 else { if (target.scare) target.scare(1.5); spawnImpact(dest.x + around(0.6), dest.z + around(0.6)); } // it cracked past their ear
             }
 
@@ -3328,6 +3340,7 @@
                         if (c < close) { close = c; this.nearestEnemy = u; }
                         if (s < score && sees(this, u)) { score = s; this.target = u; }
                     }
+                    if (this.team === 'friendly' && fieldGun && fieldGun.alive) { const d = this.root.position.distanceTo(fieldGun.root.position); if (d < RIFLE_RANGE + 10 && (!this.target || d < this.root.position.distanceTo(this.target.root.position))) this.target = fieldGun; }
                     if (this.target) this.lastSeen = state.time;
                 }
                 const nearestEnemy = this.target, nearestDist = nearestEnemy ? this.root.position.distanceTo(nearestEnemy.root.position) : Infinity;
@@ -3457,9 +3470,9 @@
                 this.kit = build(kit, this.base);
                 this.muzzleAt = new THREE.Vector3(); this.reset();
             }
-            reset() {
+            reset(fresh = true) {
                 const y = getTerrainHeight(this.at.x, this.at.z); this.base.position.set(this.at.x, y, this.at.z); this.kit.rotation.y = this.face; this.base.visible = true;
-                this.yaw = this.face; this.pitch = 0; this.opened = false; this.hp = 100; this.ready = true; this.rounds = MG.belt; this.reloading = 0; this.burst = 0; this.shotIn = 1.5; this.pause = 1.2; this.target = null; this.scanIn = 0; this.heat = 0; this.shake = 0;
+                this.yaw = this.face; this.pitch = 0; this.opened = false; if (fresh || this.hp == null) this.hp = 100; this.ready = true; this.rounds = MG.belt; this.reloading = 0; this.burst = 0; this.shotIn = 1.5; this.pause = 1.2; this.target = null; this.scanIn = 0; this.heat = 0; this.shake = 0;
                 this.crew = []; this.swapIn = 0; this.joined = 0; this.lastShot = -99; this.silentSaid = false; this.startled = 0; this.tankBursts = 0; this.tankRetry = 0; this.sawTank = false; this.bounces = 0;
                 this.turret.rotation.set(0, this.face, 0); this.turret.position.set(0, 0, 0); this.gun.rotation.set(0, 0, 0); this.beltIn.visible = this.beltOut.visible = true;
             }
@@ -3670,10 +3683,13 @@
                 const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.4, 8), iron); barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.85, 0.7); g.add(barrel);
                 const shield = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 0.08), iron); shield.position.set(0, 0.85, 0.15); g.add(shield);
                 for (const x of [-0.7, 0.7]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 10), wood); w.rotation.z = Math.PI / 2; w.position.set(x, 0.42, 0); g.add(w); }
-                scene.add(g); fieldGun = { root: g, alive: true, hp: 90, cd: 5 };
+                const hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 2.6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 0.8; g.add(hit);
+                scene.add(g); fieldGun = { root: g, hit, alive: true, hp: 90, maxHp: 90, cd: 5, team: 'enemy', type: 'gun', surrendered: false, indoors: false, takeDamage(dmg) { hurtFieldGun(dmg); }, scare() {}, exposure() { return 1; } };
+                hit.userData.unit = fieldGun; unitHitboxes.push(hit);
             }
             fieldGun.alive = true; fieldGun.hp = 90; fieldGun.cd = 5; fieldGun.root.visible = true;
-            fieldGun.root.position.set(9, getTerrainHeight(9, -47), -47);
+            fieldGun.root.position.set(12, getTerrainHeight(12, -39), -39);
+            if (fieldGun.hit && !unitHitboxes.includes(fieldGun.hit)) unitHitboxes.push(fieldGun.hit);
         }
         function updateFieldGun(dt) {
             if (!fieldGun || !fieldGun.alive || state.battleEnded || state.phase === 'prep' || !tankUnit || !tankUnit.alive) return;
@@ -3683,7 +3699,7 @@
             const aim = tankUnit.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, 0.6, (Math.random() - 0.5) * 2.4));
             const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), shellMaterial(0xfca5a5));
             mesh.position.copy(from); scene.add(mesh);
-            sfx.playCannon(from); flashLight(from, 0xffb84d, 22, 16, 0.1);
+            sfx.playCannon(from); flashLight(from, 0xffb84d, 22, 16, 0.1); spawnMuzzleFlash(from, 2.4);
             shells.push({ mesh, start: from, target: aim, attacker: null, antiTank: true, t: 0, duration: Math.max(0.35, from.distanceTo(aim) / 38) });
             showToast('Sahra topu tanka ateş ediyor.', 1800);
         }
@@ -3701,6 +3717,10 @@
             for (let i = 0; i < 5; i++) { const px = x + around(3.2), pz = z + around(3.2); spawnExplosion(new THREE.Vector3(px, getTerrainHeight(px, pz), pz), null, 5.4, 92); }
             if (fieldGun && fieldGun.alive && Math.hypot(fieldGun.root.position.x - x, fieldGun.root.position.z - z) < 8) hurtFieldGun(70);
         }
+        function drawFieldGunBar() {
+            if (!fieldGun || !fieldGun.alive || !fieldGun.root.visible) return;
+            drawBar(fieldGun.root.position, 2.1, 1, fieldGun.hp / fieldGun.maxHp, 0xfb7185);
+        }
         function spawnSkirmish() {
             const carry = state.pending; state.pending = null;
             state.battleNo = carry ? Math.min(5, (state.battleNo || 1) + 1) : 1;
@@ -3712,7 +3732,8 @@
             state.lossStage = { friendly: 0, enemy: 0 }; state.routTimer = { friendly: 0, enemy: 0 };
             outcomeModal.classList.add('hidden'); outcomeModal.classList.remove('flex'); clearWorks();
 
-            if (!heavyGun) heavyGun = new HeavyGun(); heavyGun.reset(); HOUSE.hits = 0; for (const s of HOUSE.windows) s.user = null;
+            if (!heavyGun) heavyGun = new HeavyGun(); heavyGun.reset(); if (ownGun) { ownGun.hp = 100; ownGun.ready = false; if (ownGun.base) ownGun.base.visible = false; } HOUSE.hits = 0; for (const s of HOUSE.windows) s.user = null;
+            resetCamera();
             state.bombCooldown = 0; setBombAim(false);
             const startZ = 20;
             tankUnit = new MarkITank(getRoadCenterX(startZ), startZ);
@@ -3775,7 +3796,7 @@
         // [P]: a squad that lost its leader gets a new one. The man under the pointer if he belongs to it, otherwise the fittest.
         function appointLeader() {
             sfx.init();
-            const headless = squads.filter((s) => !s.leader && s.men.some((u) => u.alive));
+            const headless = squads.filter((s) => (!s.leader || !s.leader.alive) && s.men.some((u) => u.alive));
             if (!headless.length) { showToast('Üç manganın da komutanı başında.', 2200); return; }
             const at = state.hoveredUnit, squad = at && headless.includes(at.squad) ? at.squad : headless.find((s) => s.men.some((u) => u.selected)) || headless[0];
             const man = at && at.squad === squad && at.alive && !at.panic ? at : bestLeader(squad);
@@ -3853,7 +3874,7 @@
             fill(builtBags, 'bags', ([x, y, z, yaw, tilt, s, shade]) => { d.position.set(x, y, z); d.rotation.set(0, yaw, tilt); d.scale.setScalar(s); pieceTint.setScalar(shade); });
             fill(builtPlanks, 'planks', ([x, y, z, yaw, lay, tilt, s]) => { d.position.set(x, y, z); d.rotation.set(lay, yaw, tilt); d.scale.set(1, s, 1); pieceTint.setScalar(0.9); });
             fill(builtPosts, 'posts', ([x, y, z, tx, tz, len]) => { d.position.set(x, y, z); d.rotation.set(tx, 0, tz); d.scale.set(1, len, 1); pieceTint.setScalar(1); });
-            const line = works.flatMap((w) => w.wire.slice(0, Math.floor(w.wire.length * w.done / 6) * 6)); builtWire.visible = line.length > 0; builtWire.geometry.dispose(); builtWire.geometry = new THREE.BufferGeometry(); builtWire.geometry.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
+            const line = works.filter((w) => w.kind === 'wire').flatMap((w) => w.wire.slice(0, Math.floor(w.wire.length * w.done / 6) * 6)); builtWire.visible = line.length > 0; builtWire.geometry.dispose(); builtWire.geometry = new THREE.BufferGeometry(); if (line.length) builtWire.geometry.setAttribute('position', new THREE.Float32BufferAttribute(line, 3)); builtWire.geometry.computeBoundingSphere();
             soilMarks.clear(); for (const w of works) if (w.kind === 'trench' && w.done > 0.1) for (const o of [-1.8, 0, 1.8]) soilMarks.add(w.x + o, w.z, o, 4.2, 4.0, 0.03);
         }
         function setDone(w, done) {
@@ -3926,7 +3947,7 @@
 
         // ---- Our machine gun: two men of the nearest squad leave it and work the Vickers ---
         function setUpGun(w) {
-            const at = { x: w.x, z: w.z }; if (!ownGun) ownGun = new HeavyGun('friendly', at, Math.PI); ownGun.at = at; ownGun.reset(); ownGun.pit = w; manGun();
+            const at = { x: w.x, z: w.z }; if (!ownGun) ownGun = new HeavyGun('friendly', at, Math.PI); ownGun.at = at; ownGun.reset(!ownGun.pit); ownGun.pit = w; manGun();
         }
         function packGun() { if (!ownGun) return; for (const u of ownGun.crew) { u.role = null; u.atGun = false; } ownGun.crew = []; ownGun.ready = false; ownGun.silentSaid = true; ownGun.base.visible = false; ownGun.pit = null; }
         // from: take them from this squad if it has anyone to give
@@ -3970,7 +3991,8 @@
             const title = `${{ prep: 'HAZIRLIK', assault: 'HÜCUM', turn: 'MEVZİYİ ÇEVİR', counter: 'KARŞI TAARRUZ' }[state.phase]} · ${state.battleNo || 1}/5`;
             const note = { prep: 'Mevzini kur, mangaları yerleştir', assault: 'Kuzeydeki çiftlik evini al', turn: `Almanlar dönmeden kuzeye mevzi kur${left}`, counter: 'Çiftliği tut, dalgaları kır' }[state.phase];
             if (phaseTitle.textContent !== title) phaseTitle.textContent = title; if (phaseNote.textContent !== note) phaseNote.textContent = note;
-            const charge = document.getElementById('btn-charge'); if (charge) charge.innerHTML = state.phase === 'turn' || state.phase === 'counter' ? '<span class="key">[SPACE] </span>SAVUNMA' : '<span class="key">[SPACE] </span>TAARRUZ';
+            const charge = document.getElementById('btn-charge'); if (charge) charge.innerHTML = state.phase === 'counter' ? '<span class="key">[SPACE] </span>SAVUNMA' : state.phase === 'turn' ? '<span class="key">[SPACE] </span>HAZIRIM' : '<span class="key">[SPACE] </span>TAARRUZ';
+            const ready = document.getElementById('btn-ready'); if (ready) ready.style.display = state.phase === 'turn' ? '' : 'none';
             const timed = (state.phase === 'turn' || state.phase === 'counter') && state.phaseLeft > 0, span = state.phase === 'turn' ? 60 : 18;
             phaseGrip.style.display = timed ? 'block' : '';
             if (timed) phaseGrip.firstElementChild.style.width = `${Math.max(0, Math.min(100, (1 - state.phaseLeft / span) * 100))}%`;
@@ -3999,7 +4021,7 @@
             for (const u of squadOf('enemy')) if (u.alive && !u.surrendered && !u.fled) { u.morale = 6; u.routed = true; u.panic = 'flee'; u.panicTime = 0; u.panicGoal = u.fleeGoal(); u.release(); }
             if (heavyGun && heavyGun.ready) heavyGun.wreck('Makineli yuvası sustu');
             enterPhase('turn', 60); state.turnedAt = state.time; state.supply += SUPPLY.turn; bringReserves(); openBuilding(true);
-            state.camTarget.set(HOUSE.x, 0, HOUSE.z - 4); updateCamera();
+            const line = squadOf('friendly').filter((u) => u.alive); if (line.length) { state.camTarget.set(line.reduce((n, u) => n + u.root.position.x, 0) / line.length, 0, line.reduce((n, u) => n + u.root.position.z, 0) / line.length); updateCamera(); }
             const lead = squads.map((s) => s.leader).find(Boolean); if (lead) shoutFrom(lead, ['Ev bizim! Kuzeye dönün, kazın!', 'Çiftlik alındı, mevziyi çevirin!'], 'gold', true);
             showToast('Çiftlik alındı. Takviye ve ikmal geldi. Bir dakikan var: mevziyi kuzeye çevir.', 7000);
         }
@@ -4053,7 +4075,7 @@
                 state.assaultStuck = fit < 4 ? (state.assaultStuck || 0) + dt : 0;
                 if (state.assaultStuck > 18) { endBattle(false, true); return; }
             }
-            if (state.phase === 'turn') { state.phaseLeft = Math.max(0, state.phaseLeft - dt); if (state.phaseLeft <= 0) startCounter(); }
+            if (state.phase === 'turn') { state.phaseLeft = Math.max(0, state.phaseLeft - Math.min(frameDt, 1)); if (state.phaseLeft <= 0) startCounter(); }
             updateCounter(dt);
         }
 
@@ -4070,7 +4092,7 @@
                 barEl.style.width = `${Math.round(m)}%`; barEl.style.background = moraleColor(m, false);
                 txtEl.textContent = panicking ? `${panicking} panikte` : '';
             }
-            const line = (g, el, name, silent, color) => { const manned = g.man('gunner'); el.textContent = !g.ready ? `${name}: parçalandı` : !manned ? `${name}: ${silent}` : g.reloading > 0 ? `${name}: şerit değiştiriyor` : `${name}: ${g.rounds}/${MG.belt}`; el.style.color = !g.ready || !manned ? '#94a3b8' : g.reloading > 0 ? '#fde68a' : color; };
+            const line = (g, el, name, silent, color) => { const manned = g.man('gunner'); el.textContent = !g.ready ? `${name}: parçalandı` : !manned ? `${name}: ${silent}` : `${name}: ${Math.max(0, Math.round(g.hp))} can · ${g.reloading > 0 ? 'şerit' : g.rounds + '/' + MG.belt}`; el.style.color = !g.ready || !manned ? '#94a3b8' : g.reloading > 0 ? '#fde68a' : color; };
             if (heavyGun) line(heavyGun, hudGun, 'MG 08', 'susturuldu', '#fb7185'); const own = document.getElementById('hud-own-mg'); if (ownGun && ownGun.base.visible) line(ownGun, own, 'Vickers', 'boşta', '#6ee7b7'); else own.textContent = '';
         }
 
@@ -4157,7 +4179,7 @@
             selSummaryEl.textContent = parts.length ? `Seçili: ${parts.join(' + ')} (${selInf.length} asker)` : 'Bir manga seç, sonra haritada yerini göster.';
             updateSquadCards();
 
-            btnPromote.disabled = !squads.some((s) => !s.leader && s.men.some((u) => u.alive)); btnPromote.style.display = btnPromote.disabled ? 'none' : ''; // only there when a squad has lost its leader
+            btnPromote.disabled = !squads.some((s) => (!s.leader || !s.leader.alive) && s.men.some((u) => u.alive)); btnPromote.style.display = btnPromote.disabled ? 'none' : ''; // only there when a squad has lost its leader
             btnBayonet.disabled = selInf.length === 0 || state.bayonetCooldown > 0;
         }
 
@@ -4310,8 +4332,13 @@
         }
 
         // [C]: everyone in the picked squads goes to the nearest hiding place. Whoever finds none lies down where he is and shoots from there, until the next order.
+        function pickedMen() {
+            let men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.role);
+            if (!men.length) { const squad = squads.find((s) => s.men.some((u) => u.selected)) || squads.find((s) => s.men.some((u) => u.alive && u.squad === s)); if (squad) { selectSquads([squad]); men = squad.men.filter((u) => u.alive && !u.role); } }
+            return men;
+        }
         function orderCover() {
-            sfx.init(); if (state.phase === 'prep') return; const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.role); if (!men.length) { showToast('Önce bir manga seç.', 2000); return; }
+            sfx.init(); if (state.phase === 'prep') return; const men = pickedMen(); if (!men.length) { showToast('Önce bir manga seç.', 2000); return; }
             for (const u of men) { u.post = null; if (!u.panic && !u.indoors) { u.takeOrder(); u.targetPos = u.focusTarget = null; } }
             for (const u of men) {
                 if (u.panic || u.indoors) continue; hearOrder(u); if (u.cover && u.cover !== COVER_KIND.indoors && !(tankUnit && tankUnit.alive && tankUnit.speed > 0.2 && u.cover.label === 'Tankın arkasında')) continue; // already in a good place
@@ -4338,14 +4365,15 @@
             showToast('Savunma! Siperdekiler kuzeye bakıyor, evdekiler kuzey pencerelerine geçiyor.', 3200);
         }
         function orderRetreat() {
-            sfx.init(); if (state.phase === 'prep') return; const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive), withTank = tankUnit && tankUnit.alive && tankUnit.selected;
+            sfx.init(); if (state.phase === 'prep') return; const men = pickedMen(), withTank = tankUnit && tankUnit.alive && tankUnit.selected;
             if (!men.length && !withTank) { showToast('Önce bir manga seç.', 2000); return; }
             const second = state.phase === 'turn' || state.phase === 'counter';
             const home = coverSpots.filter((s) => s.kind === COVER_KIND.trench && (second ? s.z > 2 && s.z < 18 : s.z > 24)), taken = new Set(); let stubborn = 0;
-            if (second && !home.length) home.push({ x: -8, z: 10 }, { x: 0, z: 11 }, { x: 8, z: 10 });
+            if (!home.length) home.push({ x: -8, z: second ? 10 : 27 }, { x: 0, z: second ? 11 : 28 }, { x: 8, z: second ? 10 : 27 });
             for (const s of new Set(men.map((u) => u.squad))) { lead(s, SHOUTS.orderRetreat); if (s.leader) sfx.playTrenchWhistle(s.leader.root.position); }
             for (const u of men) {
                 const p = u.root.position; let spot = null, best = Infinity; for (const s of home) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < best && !taken.has(s)) { best = d; spot = s; } } if (!spot) continue;
+                if (taken.has(spot)) spot = { x: spot.x + ((taken.size % 5) - 2) * 1.1, z: spot.z + 1.2 };
                 taken.add(spot); u.post = new THREE.Vector3(spot.x, 0, spot.z);
                 if (u.panic) { if (u.panic !== 'freeze') { u.panic = 'flee'; u.panicTime = 0; u.panicGoal = u.post.clone(); u.release(); u.cheer(6); } continue; }
                 leaveGun(u); u.stopBayonetCharge(); u.takeOrder(); hearOrder(u); u.focusTarget = null; u.targetPos = u.post.clone(); u.fallingBack = true;
@@ -4358,7 +4386,8 @@
         // First press: everyone advances on the strongpoint. Once the line is close, the next press sends them in: trenches, nest and house, room by room.
         function triggerGeneralAssault() {
             if (state.phase === 'prep') { startAssault(); return; }
-            if (state.phase === 'turn' || state.phase === 'counter') { orderDefend(); return; }
+            if (state.phase === 'turn') { state.phaseLeft = 0; startCounter(); return; }
+            if (state.phase === 'counter') { orderDefend(); return; }
             sfx.init(); selectByFilter('all');
             const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && !u.panic && !u.role), close = men.filter((u) => u.root.position.z < 1).length, left = squadOf('enemy').filter((u) => u.alive && !u.surrendered).length;
             if (men.length && (close > men.length * 0.55 || left <= 4 && close)) {
@@ -4377,8 +4406,8 @@
             for (const u of men) { u.takeOrder(); u.focusTarget = u.post = null; }
             const northFirst = state.phase === 'turn' || state.phase === 'counter';
             const free = HOUSE.windows.filter((s) => (!s.user || s.user.team === 'enemy') && (!northFirst || s.nz < -0.2)).concat(northFirst ? HOUSE.windows.filter((s) => s.nz >= -0.2 && (!s.user || s.user.team === 'enemy')) : []); let n = 0; // windows still held by the enemy are taken with the rifle butt
-            const rest = []; for (const u of men) { const s = free[n]; if (s) { n++; if (s.user) { u.targetPos = Object.assign(new THREE.Vector3(s.x, 0, s.z), { spot: s }); } else u.goTo(s); } else rest.push(u); }
-            const goals = formation(rest, new THREE.Vector3(0, 0, -22)); for (const u of rest) u.targetPos = goals.get(u);
+            const rest = []; for (const u of men) { const s = free[n]; if (s) { n++; u.goTo(s); } else rest.push(u); }
+            rest.forEach((u, i) => { const door = HOUSE.doors[i % HOUSE.doors.length].out; u.targetPos = standable(door.x + ((i % 5) - 2) * 1.1, door.z + (i % 2) * 0.8); });
             wpRing.material.color.setHex(0x34d399); wpRing.position.set(HOUSE.doors[0].out.x, getTerrainHeight(HOUSE.doors[0].out.x, HOUSE.doors[0].out.z) + 0.14, HOUSE.doors[0].out.z); wpRing.visible = true;
             showToast(`${n} asker eve giriyor.`, 2400);
         }
@@ -4425,7 +4454,8 @@
         }
         function updateBombButton() {
             const left = units.reduce((n, u) => n + (u.team === 'friendly' && u.alive && u.bombs || 0), 0);
-            bombCount.textContent = state.bombCooldown > 0 ? `BOMBA ${Math.ceil(state.bombCooldown)}s` : state.aimingBomb ? 'VAZGEÇ' : `BOMBA ×${left}`;
+            bombCount.textContent = state.aimingBomb ? 'VAZGEÇ' : `BOMBA ×${left}`;
+            const cd = document.getElementById('bomb-cd'); if (cd) { cd.textContent = state.bombCooldown > 0 ? `${Math.ceil(state.bombCooldown)}s` : ''; cd.classList.toggle('on', state.bombCooldown > 0); }
             btnBomb.disabled = state.bombCooldown > 0 || left === 0;
         }
         function tickBombs(dt) {
@@ -4463,7 +4493,9 @@
         // What a click or a tap on the map tells the picked squads to do
         function orderAt(x, y) {
             const foe = unitNear(x, y, onTouch() ? 20 : 8, (u) => u.team === 'enemy' && !u.surrendered), { groundHits } = raycastAt(x, y);
-            if (foe && state.phase !== 'prep') issueGroupOrder(foe.root.position, foe);
+            const gunHit = fieldGun && fieldGun.alive && groundHits[0] && Math.hypot(groundHits[0].point.x - fieldGun.root.position.x, groundHits[0].point.z - fieldGun.root.position.z) < 2.6;
+            if (gunHit && state.phase !== 'prep') issueGroupOrder(fieldGun.root.position, fieldGun);
+            else if (foe && state.phase !== 'prep') issueGroupOrder(foe.root.position, foe);
             else if (state.phase !== 'prep' && raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
             else if (groundHits.length && ownGun && ownGun.ready && Math.hypot(groundHits[0].point.x - ownGun.at.x, groundHits[0].point.z - ownGun.at.z) < 2.4 && !(ownGun.man('gunner') && ownGun.man('loader'))) manGun(squads.find(isPicked));
             else if (groundHits.length) issueGroupOrder(groundHits[0].point, null);
@@ -4527,6 +4559,7 @@
             }
         });
 
+        let hoverAt = 0;
         window.addEventListener('pointermove', (e) => {
             if (fingers.has(e.pointerId)) { touchMove(e); return; }
             state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY;
@@ -4556,11 +4589,13 @@
             if (e.pointerType === 'touch') return;
             if (state.tool) { updateGhost(e.target === renderer.domElement); return; }
             if (state.pinned) pinCard(null);
-            // Hover Dossier Raycast
-            state.hoveredUnit = e.target === renderer.domElement ? unitNear(e.clientX, e.clientY, 10) : null;
+            if (e.target !== renderer.domElement) { state.hoveredUnit = null; updateDossierTooltip(); return; }
+            const now = performance.now(); if (now - hoverAt < 40) return; hoverAt = now;
+            state.hoveredUnit = unitNear(e.clientX, e.clientY, 10);
             updateDossierTooltip();
         });
 
+        renderer.domElement.addEventListener('pointerleave', () => { if (!state.pinned) { state.hoveredUnit = null; updateDossierTooltip(); } });
         window.addEventListener('pointercancel', (e) => { touchUp(e); state.aimDown = state.isMarquee = state.isCamDrag = false; marqueeBox.style.display = 'none'; });
         window.addEventListener('pointerup', (e) => {
             if (fingers.has(e.pointerId)) { touchUp(e); return; }
@@ -4629,9 +4664,15 @@
             state.weatherEnabled = !state.weatherEnabled; snowPoints.visible = state.weatherEnabled;
             scene.fog = state.weatherEnabled ? fogObj : null; e.target.textContent = `Snow: ${state.weatherEnabled ? 'ON' : 'OFF'}`;
         });
-        document.getElementById('btn-reset-cam').addEventListener('click', () => {
-            const v = viewStart(); state.camTarget.set(v.x, 0, v.z); state.camYaw = Math.PI * 0.22; state.camZoom = v.zoom; updateCamera();
-        });
+        function resetCamera() {
+            const v = viewStart(); state.camTarget.set(v.x, 0, v.z); state.camYaw = Math.PI * 0.22; state.camZoom = v.zoom; state.shake = 0; updateCamera();
+        }
+        document.getElementById('btn-reset-cam').addEventListener('click', () => resetCamera());
+        document.getElementById('btn-ready').addEventListener('click', () => { if (state.phase === 'turn') { state.phaseLeft = 0; startCounter(); } });
+        document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => b.blur()));
+        const devMode = new URLSearchParams(location.search).get('dev') === '1';
+        document.body.classList.toggle('dev', devMode);
+        if (!devMode) { const load = document.querySelector('label[for="glb-input"]'); if (load) load.style.display = 'none'; }
 
         // Optional GLB Loader
         const gltfLoader = new GLTFLoader();
@@ -4733,6 +4774,7 @@
             if (pace.shadows) { pace.shadows = false; renderer.shadowMap.enabled = false; moonLight.castShadow = false; }
         }
         let simHold = false;
+        let frameDt = 0.016;
         function stepBattle(dt) {
             state.time += dt;
             if (state.bayonetCooldown > 0) state.bayonetCooldown = Math.max(0, state.bayonetCooldown - dt);
@@ -4751,7 +4793,7 @@
         }
         function animate() {
             requestAnimationFrame(animate);
-            const frame = clock.getDelta(), dt = Math.min(frame, 0.25);
+            const frame = clock.getDelta(), dt = Math.min(frame, 0.25); frameDt = frame;
             keepSmooth(frame);
             if (simHold) { drawFrame(); return; }
             stepBattle(dt);
@@ -4781,7 +4823,7 @@
             barField.begin(); ringField.begin();
             for (const u of units) { if (u.type === 'infantry' && (u.alive || u.surrendered)) u.updateBars(); if (u.drawBody) u.drawBody(); }
             crowds.friendly.flush(); crowds.enemy.flush();
-            barField.end(); ringField.end();
+            drawFieldGunBar(); barField.end(); ringField.end();
             state.moraleHudTimer -= dt; if (state.moraleHudTimer <= 0) { state.moraleHudTimer = 0.3; updateMoraleHUD(); updateSquadCards(); }
 
             updateTracers(dt); updateShockRings(dt);
@@ -4808,7 +4850,7 @@
 
             // Chimney smoke & Living Background
             state.chimneyTimer += dt;
-            if (state.chimneyTimer >= 0.7) { state.chimneyTimer = 0; const src = chimneySources[Math.floor(Math.random() * chimneySources.length)]; if (src) spawnSmoke(src, 0x6b7788, 0.3, 2.8, 2.5); }
+            if (state.chimneyTimer >= 1.1) { state.chimneyTimer = 0; const src = chimneySources[Math.floor(Math.random() * chimneySources.length)]; if (src) spawnSmoke(src, 0x6b7788, 0.28, 2.2, 1.3); }
             if (searchlightPivot) searchlightPivot.rotation.y = Math.sin(state.time * 0.42) * 0.85;
 
             state.artilleryTimer -= dt;
@@ -4819,8 +4861,8 @@
             balloonGroup.position.y = balloonAnchor.y + 21 + Math.cos(state.time * 0.9) * 0.6;
             tetherLine.geometry.setFromPoints([balloonAnchor, balloonGroup.position.clone().add(new THREE.Vector3(0, -4, 0))]);
 
-            biplane.position.x += 11 * dt; biplane.position.z += 3 * dt; if (albatros) albatros.update(dt, 1); else prop.rotation.z += 30 * dt;
-            if (biplane.position.x > 85) biplane.position.set(-85, 26 + Math.random() * 5, -24 + Math.random() * 24);
+            biplane.position.x += 11 * dt; biplane.position.z += 3 * dt; biplane.position.y = Math.max(biplane.position.y, 36); if (albatros) albatros.update(dt, 1); else prop.rotation.z += 30 * dt;
+            if (biplane.position.x > 85) biplane.position.set(-85, 38 + Math.random() * 3, -24 + Math.random() * 24);
             const planeDist = biplane.position.distanceTo(state.camTarget);
             const planeClosing = (11 * (state.camTarget.x - biplane.position.x) + 3 * (state.camTarget.z - biplane.position.z)) / (Math.hypot(11, 3) * planeDist);
             sfx.updateContinuous(tankUnit ? { x: tankUnit.root.position.x, y: tankUnit.root.position.y + 1, z: tankUnit.root.position.z, speed: tankUnit.speed, alive: tankUnit.alive } : null, biplane.position, planeClosing);
