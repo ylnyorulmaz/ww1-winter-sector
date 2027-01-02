@@ -110,7 +110,7 @@
         @media (max-width: 640px), (max-height: 480px) {
             .key, .roomy, #help-touch { display: none !important; }
             #top-bar { top: 6px; left: 6px; right: 6px; flex-wrap: nowrap; } #forces { padding: 5px 9px; gap: 10px; flex-wrap: nowrap; }
-            #tools button { padding: 6px 8px; font-size: 10px; } #tools { flex-wrap: nowrap; }
+            #tools button { padding: 6px 8px; font-size: 10px; } #tools { flex-wrap: wrap; max-width: 46vw; }
             #deck { left: 6px; right: 6px; bottom: 6px; width: auto !important; padding: 6px; border-radius: 10px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
             .squad-card { padding: 4px 7px; } .squad-card .pips { gap: 2px; margin: 3px 0; } .squad-card .pips i { width: 6px; height: 6px; }
             #orders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 6px; font-size: 10px; } #orders button { padding: 3px 2px; min-height: 38px; white-space: nowrap; }
@@ -140,7 +140,10 @@
     {
         "imports": {
             "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+            "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+            "postprocessing": "https://cdn.jsdelivr.net/npm/postprocessing@6.36.1/build/index.js",
+            "n8ao": "https://cdn.jsdelivr.net/npm/n8ao@1.10.3/dist/N8AO.js"
         }
     }
     </script>
@@ -218,6 +221,7 @@
             <button id="btn-audio" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-emerald-300">Audio: ON</button>
             <button id="btn-weather" class="roomy btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-sky-200">Snow: ON</button>
             <button id="btn-reset-cam" class="roomy btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-slate-200">Reset Cam</button>
+            <button id="btn-fx" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-amber-200">FX: HIGH</button>
         </div>
     </div>
 
@@ -304,6 +308,8 @@
         import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
         import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
         import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+        import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, SMAAPreset, VignetteEffect, NoiseEffect, ToneMappingEffect, ToneMappingMode, BlendFunction } from 'postprocessing';
+        import { N8AOPostPass } from 'n8ao';
 
         // =========================================================================
         // 1. RICH PROCEDURAL WEB AUDIO API SOUNDSCAPE
@@ -610,6 +616,7 @@
             battleNo: 1,
             pending: null,
             weatherEnabled: true,
+            fx: 'high',
             keys: {},
             camTarget: new THREE.Vector3(viewStart().x, 0, viewStart().z),
             camYaw: Math.PI * 0.22,
@@ -752,6 +759,7 @@
         renderer.shadowMap.type = THREE.PCFShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.16;
+        let fxLightScale = 1;
         container.appendChild(renderer.domElement);
 
         const camera = new THREE.PerspectiveCamera(28, window.innerWidth / window.innerHeight, 1, 360);
@@ -767,7 +775,7 @@
         }
         updateCamera();
 
-        scene.add(new THREE.HemisphereLight(0x6283b0, 0x1e2736, 1.0));
+        const hemiLight = new THREE.HemisphereLight(0x6283b0, 0x1e2736, 1.0); scene.add(hemiLight);
 
         const moonLight = new THREE.DirectionalLight(0xbcd5f5, 2.35);
         moonLight.position.set(38, 58, 26);
@@ -874,19 +882,19 @@
                 const attr = (name, n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
                 this.place = attr('place', 4); this.tint = attr('tint', 4); this.turn = attr('turn', 1); this.geometry = g;
                 const material = new THREE.ShaderMaterial({
-                    uniforms: { map: { value: texture }, fogDensity: { value: 0.0076 }, fogTint: { value: new THREE.Color(0x101a2a) } },
+                    uniforms: { map: { value: texture }, fogDensity: { value: 0.0076 }, fogTint: { value: new THREE.Color(0x101a2a) }, boost: { value: 1 } },
                     vertexShader: `attribute vec4 place; attribute vec4 tint; attribute float turn; varying vec2 vUv; varying vec4 vTint; varying float vDepth;
                         void main() { vUv = uv; vTint = tint; vec4 p = viewMatrix * vec4(place.xyz, 1.0); float c = cos(turn), s = sin(turn);
                         p.xy += mat2(c, s, -s, c) * position.xy * place.w; vDepth = -p.z; gl_Position = projectionMatrix * p; }`,
-                    fragmentShader: `uniform sampler2D map; uniform float fogDensity; uniform vec3 fogTint; varying vec2 vUv; varying vec4 vTint; varying float vDepth;
+                    fragmentShader: `uniform sampler2D map; uniform float fogDensity; uniform vec3 fogTint; uniform float boost; varying vec2 vUv; varying vec4 vTint; varying float vDepth;
                         void main() { float a = texture2D(map, vUv).a * vTint.a; if (a < 0.004) discard; float f = exp(-fogDensity * fogDensity * vDepth * vDepth);
-                        gl_FragColor = vec4(${additive ? 'vTint.rgb * f' : 'mix(fogTint, vTint.rgb, f)'}, a);
+                        gl_FragColor = vec4(${additive ? 'vTint.rgb * f * boost' : 'mix(fogTint, vTint.rgb, f)'}, a);
                         #include <tonemapping_fragment>
                         #include <colorspace_fragment>
                         }`,
                     transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending
                 });
-                this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 6 : 5; scene.add(this.mesh);
+                this.material = material; this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 6 : 5; scene.add(this.mesh);
             }
             // size and grow in world units (per life), alpha at its strongest, color as a THREE.Color (kept, not copied)
             add(x, y, z, o) {
@@ -917,7 +925,7 @@
         const flashPool = Array.from({ length: 2 }, () => { const l = new THREE.PointLight(0xffffff, 0, 30, 1.4); scene.add(l); return { light: l, peak: 0, life: 1, age: 1 }; });
         function flashLight(pos, color, intensity, distance, life) {
             const slot = flashPool.reduce((a, b) => (a.light.intensity <= b.light.intensity ? a : b));
-            slot.light.position.copy(pos); slot.light.color.setHex(color); slot.light.distance = distance; slot.peak = intensity; slot.life = life; slot.age = 0; slot.light.intensity = intensity;
+            slot.light.position.copy(pos); slot.light.color.setHex(color); slot.light.distance = distance; slot.peak = intensity * fxLightScale; slot.life = life; slot.age = 0; slot.light.intensity = slot.peak;
         }
         function updateFlashLights(dt) { for (const s of flashPool) { s.age += dt; s.light.intensity = Math.max(0, 1 - s.age / s.life) * s.peak; } }
 
@@ -1344,6 +1352,7 @@
         const brickMat = new THREE.MeshStandardMaterial({ map: createBrickTexture(), roughness: 0.9 });
         const plasterMat = plain(0x8b8478), roofMat = withSnow(plain(0x3a4250, 0.86), 0.95, { heavy: true });
         const windowGlowMat = new THREE.MeshStandardMaterial({ color: 0xffb854, emissive: 0xff8c24, emissiveIntensity: 2.3, roughness: 0.2 });
+        const bloomMats = [{ mat: windowGlowMat, low: 2.3, high: 3.4 }];
         const HALO_WARM = new THREE.Color(1.0, 0.46, 0.14), HALO_FIRE = new THREE.Color(1.0, 0.34, 0.07), HALO_LAMP = new THREE.Color(1.0, 0.86, 0.62);
         const halo = (x, y, z, size, color, alpha, flicker = 0.12) => glowStatic.add(x, y, z, { size, color, alpha, flicker, life: Infinity });
         const glowStatic = new PuffField(64, glowTexture, true);
@@ -1627,7 +1636,8 @@
                 for (let s = -segLen / 2 + 0.55; s < segLen / 2; s += 0.98) { putBag(cx + s, cy + 1.10, cz - 1.25, 0); if (Math.random() < 0.72) putBag(cx + s + 0.45, cy + 1.38, cz - 1.28, 0, 0.06); }
                 if (Math.floor((x + 60) / segLen) % 3 === 0) { // a brazier to warm the hands on
                     const bx = cx + 0.6, bz = cz + 0.35, by = getTerrainHeight(bx, bz);
-                    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.5, 9, 1, true), new THREE.MeshStandardMaterial({ color: 0x3a2a22, emissive: 0x8a2a08, emissiveIntensity: 0.9, roughness: 0.8, side: THREE.DoubleSide }));
+                    const drumMat = new THREE.MeshStandardMaterial({ color: 0x3a2a22, emissive: 0x8a2a08, emissiveIntensity: 0.9, roughness: 0.8, side: THREE.DoubleSide }); bloomMats.push({ mat: drumMat, low: 0.9, high: 2.8 });
+                    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.5, 9, 1, true), drumMat);
                     drum.position.set(bx, by + 0.3, bz); g.add(drum);
                     fires.push({ x: bx, y: by + 0.55, z: bz, size: 0.42, rate: 9, smoke: 0.9 }); halo(bx, by + 0.7, bz, 4.2, HALO_FIRE, 0.42);
                     if (x > -20 && x < 0) { const bl = new THREE.PointLight(0xff7722, 6.5, 14, 1.5); bl.position.set(bx, by + 1.3, bz); g.add(bl); flickerLights.push({ light: bl, base: 6.5, phase: Math.random() * 10 }); }
@@ -1759,7 +1769,7 @@
             const fl = new THREE.PointLight(0xff6a1e, 20.0, 22, 1.4); fl.position.set(c.x, y + 1.6, c.z); scene.add(fl);
             flickerLights.push({ light: fl, base: 20.0, phase: Math.random() * 10 });
             fires.push({ x: c.x, y: y + 0.15, z: c.z, size: 1.15, rate: 22, smoke: 3.4 }); halo(c.x, y + 0.8, c.z, 9, HALO_FIRE, 0.4, 0.16);
-            for (let i = 0; i < 5; i++) { const log = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 1.5 + Math.random(), 5), new THREE.MeshStandardMaterial({ color: 0x14100d, emissive: 0x5a1804, emissiveIntensity: 0.8, roughness: 1 })); log.position.set(c.x + Math.cos(i * 1.3) * 0.5, y + 0.25, c.z + Math.sin(i * 1.3) * 0.5); log.rotation.set(Math.random() * 1.2 - 0.6, i * 1.3, 1.1 + Math.random() * 0.4); scene.add(log); }
+            for (let i = 0; i < 5; i++) { const logMat = new THREE.MeshStandardMaterial({ color: 0x14100d, emissive: 0x5a1804, emissiveIntensity: 0.8, roughness: 1 }); bloomMats.push({ mat: logMat, low: 0.8, high: 2.6 }); const log = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 1.5 + Math.random(), 5), logMat); log.position.set(c.x + Math.cos(i * 1.3) * 0.5, y + 0.25, c.z + Math.sin(i * 1.3) * 0.5); log.rotation.set(Math.random() * 1.2 - 0.6, i * 1.3, 1.1 + Math.random() * 0.4); scene.add(log); }
         }
 
         // Mist lying in the low ground, drifting with the wind
@@ -2299,7 +2309,7 @@
                 for (let i = 0; i < 5; i++) smoke.add(muzzleWorld.x, muzzleWorld.y, muzzleWorld.z, { vx: ahead.x * (2 + i * 1.3) + around(0.4), vy: 0.4, vz: ahead.z * (2 + i * 1.3) + around(0.4), size: 0.5, grow: 2.2, life: 1.5, alpha: 0.5, color: POWDER, drag: 2 });
                 state.shake = Math.min(1, state.shake + 0.18);
 
-                const shellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                const shellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), shellMaterial(0xfef08a));
                 shellMesh.position.copy(muzzleWorld); scene.add(shellMesh);
                 const wide = SHELL.spread * (this.speed > 0.5 ? 1.8 : 1); // firing on the move is guesswork
                 const aimPoint = target.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * wide, 0.4, (Math.random() - 0.5) * wide)), s = target.atPost;
@@ -3671,7 +3681,7 @@
             fieldGun.cd -= dt; if (fieldGun.cd > 0) return; fieldGun.cd = 7.2 + Math.random();
             const from = fieldGun.root.position.clone().add(new THREE.Vector3(0, 1.1, 0.8));
             const aim = tankUnit.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, 0.6, (Math.random() - 0.5) * 2.4));
-            const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfca5a5 }));
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), shellMaterial(0xfca5a5));
             mesh.position.copy(from); scene.add(mesh);
             sfx.playCannon(from); flashLight(from, 0xffb84d, 22, 16, 0.1);
             shells.push({ mesh, start: from, target: aim, attacker: null, antiTank: true, t: 0, duration: Math.max(0.35, from.distanceTo(aim) / 38) });
@@ -4641,7 +4651,70 @@
             const f = e.dataTransfer?.files?.[0];
             if (f && (f.name.toLowerCase().endsWith('.glb') || f.name.toLowerCase().endsWith('.gltf'))) loadCustomGLB(f);
         });
-        window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+        function shellMaterial(color) {
+            const mat = new THREE.MeshBasicMaterial({ color });
+            if (state.fx === 'high') { mat.color.multiplyScalar(2.2); mat.toneMapped = false; }
+            return mat;
+        }
+        const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
+        const n8aoPass = new N8AOPostPass(scene, camera, window.innerWidth, window.innerHeight);
+        n8aoPass.configuration.aoRadius = 2.2;
+        n8aoPass.configuration.distanceFalloff = 1.0;
+        n8aoPass.configuration.intensity = 2.2;
+        n8aoPass.configuration.halfRes = true;
+        n8aoPass.configuration.transparencyAware = true;
+        n8aoPass.configuration.gammaCorrection = false;
+        n8aoPass.configuration.screenSpaceRadius = false;
+        const bloomPass = new EffectPass(camera, new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.25, luminanceSmoothing: 0.2, intensity: 0.55, radius: 0.7 }));
+        const tonePass = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+        const finalPass = new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM }), new VignetteEffect({ offset: 0.35, darkness: 0.45 }), new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: true }), tonePass);
+        finalPass.effects[2].blendMode.opacity.value = 0.035;
+        composer.addPass(new RenderPass(scene, camera));
+        composer.addPass(n8aoPass);
+        composer.addPass(bloomPass);
+        composer.addPass(finalPass);
+        const vignetteEl = document.querySelector('.vignette');
+        function syncFxSize() {
+            const w = window.innerWidth, h = window.innerHeight;
+            composer.setSize(w, h);
+            n8aoPass.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+        }
+        function applyBloomLook(on) {
+            for (const item of bloomMats) { item.mat.emissiveIntensity = on ? item.high : item.low; item.mat.toneMapped = !on; }
+            glow.material.uniforms.boost.value = on ? 2.2 : 1;
+            glowStatic.material.uniforms.boost.value = on ? 2.2 : 1;
+        }
+        function applyLightScale(scale) {
+            fxLightScale = scale;
+            scene.traverse((o) => {
+                if (!o.isLight || o === artilleryLight) return;
+                if (o.userData.baseIntensity == null) o.userData.baseIntensity = o.intensity;
+                o.intensity = o.userData.baseIntensity * scale;
+            });
+            for (const fl of flickerLights) { if (fl.base0 == null) fl.base0 = fl.base; fl.base = fl.base0 * scale; }
+        }
+        function applyFxMode(mode) {
+            state.fx = mode;
+            const on = mode !== 'off', bloom = mode === 'high';
+            bloomPass.enabled = bloom;
+            n8aoPass.configuration.aoSamples = mode === 'low' ? 8 : 16;
+            n8aoPass.configuration.denoiseSamples = mode === 'low' ? 4 : 8;
+            applyBloomLook(bloom);
+            applyLightScale(on ? 1.16 : 1);
+            renderer.toneMapping = on ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.16;
+            if (vignetteEl) vignetteEl.style.display = on ? 'none' : '';
+            const btn = document.getElementById('btn-fx');
+            if (btn) btn.textContent = `FX: ${mode.toUpperCase()}`;
+            try { localStorage.setItem('ww1-fx', mode); } catch (e) {}
+            if (on) syncFxSize();
+        }
+        function drawFrame() { if (state.fx === 'off') renderer.render(scene, camera); else composer.render(); }
+        const savedFx = (() => { try { return localStorage.getItem('ww1-fx'); } catch (e) { return null; } })();
+        applyFxMode(savedFx === 'high' || savedFx === 'low' || savedFx === 'off' ? savedFx : (coarsePointer ? 'low' : 'high'));
+        document.getElementById('btn-fx').addEventListener('click', () => applyFxMode(state.fx === 'high' ? 'low' : state.fx === 'low' ? 'off' : 'high'));
+
+        window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); if (state.fx !== 'off') syncFxSize(); });
 
         // =========================================================================
         // 12. MAIN SIMULATION LOOP
@@ -4655,7 +4728,7 @@
             if (pace.time < 0.6) return;
             const avg = pace.time / pace.frames; pace.time = pace.frames = 0;
             if (avg < 0.02) return;
-            if (pace.ratio > 1) { pace.ratio = Math.max(1, pace.ratio - 0.25); renderer.setPixelRatio(pace.ratio); return; }
+            if (pace.ratio > 1) { pace.ratio = Math.max(1, pace.ratio - 0.25); renderer.setPixelRatio(pace.ratio); if (state.fx !== 'off') syncFxSize(); return; }
             if (pace.snow > 700) { pace.snow = Math.max(700, pace.snow - 350); const big = Math.min(snowBig, Math.floor(pace.snow * 0.16)); bigFlakes.setDrawRange(0, big); snowGeo.setDrawRange(big, pace.snow - big); return; }
             if (pace.shadows) { pace.shadows = false; renderer.shadowMap.enabled = false; moonLight.castShadow = false; }
         }
@@ -4680,7 +4753,7 @@
             requestAnimationFrame(animate);
             const frame = clock.getDelta(), dt = Math.min(frame, 0.25);
             keepSmooth(frame);
-            if (simHold) { renderer.render(scene, camera); return; }
+            if (simHold) { drawFrame(); return; }
             stepBattle(dt);
 
             bayonetLabel.textContent = state.bayonetCooldown > 0 ? `SÜNGÜ ${Math.ceil(state.bayonetCooldown)}s` : 'SÜNGÜ';
@@ -4740,7 +4813,7 @@
 
             state.artilleryTimer -= dt;
             if (state.artilleryTimer <= 0) { state.artilleryTimer = 6 + Math.random() * 7; state.artilleryFlash = 1.6; sfx.playDistantArtillery(); }
-            if (state.artilleryFlash > 0) { state.artilleryFlash = Math.max(0, state.artilleryFlash - dt * 4); artilleryLight.intensity = state.artilleryFlash; }
+            if (state.artilleryFlash > 0) { state.artilleryFlash = Math.max(0, state.artilleryFlash - dt * 4); artilleryLight.intensity = state.artilleryFlash * fxLightScale; }
 
             balloonGroup.position.x = balloonAnchor.x + Math.sin(state.time * 0.6) * 1.3;
             balloonGroup.position.y = balloonAnchor.y + 21 + Math.cos(state.time * 0.9) * 0.6;
@@ -4770,10 +4843,10 @@
             }
             if (state.hoveredUnit) updateDossierTooltip();
 
-            renderer.render(scene, camera);
+            drawFrame();
         }
 
-        window.oyun = { state, get units() { return units; }, get squads() { return squads; }, spawnSkirmish, startAssault, beginTurn, startCounter, houseHeldBy, readyMade, orderDefend, orderRetreat, triggerGeneralAssault, step(sec) { simHold = true; for (let t = 0; t < sec; t += 0.05) stepBattle(0.05); simHold = false; } };
+        window.oyun = { state, get units() { return units; }, get squads() { return squads; }, spawnSkirmish, startAssault, beginTurn, startCounter, houseHeldBy, readyMade, orderDefend, orderRetreat, triggerGeneralAssault, step(sec) { simHold = true; for (let t = 0; t < sec; t += 0.05) stepBattle(0.05); simHold = false; }, fxInfo() { return { mode: state.fx, window: windowGlowMat.emissiveIntensity, windowTone: windowGlowMat.toneMapped, boost: glow.material.uniforms.boost.value, toneMapping: renderer.toneMapping, exposureSet: Object.prototype.hasOwnProperty.call(tonePass, 'exposure') }; } };
         window.onload = () => { spawnSkirmish(); animate(); };
     </script>
 </body>
