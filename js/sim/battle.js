@@ -7,6 +7,7 @@ import { around, drawBar, footprints, grenades, mortarBombPool, mortarBombs, sco
 import { btnBomb, dossierTooltip, endBattle, outcomeModal, pathLine, phaseTitle, refreshAimBanner, selectSquads, showToast, wpRing, bombCount, bombLabel, phaseGrip, phaseNote } from '../ui/hud.js';
 import { pinCard, raycastAt, raycaster, resetCamera, unitNear } from '../ui/input.js';
 import { sfx } from '../audio/sfx.js';
+import { beginAtmosphere } from '../world/atmosphere.js';
 
 // =========================================================================
 // 9. SPAWN SKIRMISH, PROMOTION LIMITS & BAYONET CHARGE
@@ -110,7 +111,7 @@ export function drawFieldGunBar() {
 }
 export function spawnSkirmish() {
     const carry = state.pending; state.pending = null;
-    state.battleNo = carry ? Math.min(5, (state.battleNo || 1) + 1) : 1;
+    state.battleNo = carry ? Math.min(5, (state.battleNo || 1) + 1) : 1; beginAtmosphere(state.battleNo);
     clearUnits();
     state.time = 0; state.battleEnded = false; state.endWhy = null; state.stats.shellsFired = 0; state.stats.rallies = 0; state.bayonetCooldown = 0;
     state.houseOurs = false; state.wave = 0; state.waveDue = 0; state.reservesIn = false; state.farmLost = 0; state.turnedAt = 0; state.lull = 0;
