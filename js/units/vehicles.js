@@ -265,7 +265,7 @@ export class MarkITank {
         let enemyTarget = (this.focusTarget && this.focusTarget.alive) ? this.focusTarget : null;
         if (!enemyTarget && state.phase !== 'prep') {
             let bestD = 36;
-            for (const u of units) if (u.team === 'enemy' && u.alive && !u.surrendered) { const d = this.root.position.distanceTo(u.root.position) - (u.atGun ? 5 : 0); if (d < bestD && sees(this, u)) { bestD = d; enemyTarget = u; } }
+            for (const u of units) if (u.team === 'enemy' && u.alive && !u.surrendered && !(u.type === 'sniper' && !u.revealed)) { const d = this.root.position.distanceTo(u.root.position) - (u.atGun ? 5 : 0); if (d < bestD && sees(this, u)) { bestD = d; enemyTarget = u; } }
         }
 
         let moveGoal = this.targetPos;
@@ -503,7 +503,7 @@ export class HeavyGun {
     pickTarget() {
         const { x, z } = this.position; let best = null, score = Infinity;
         for (const u of units) {
-            if (u.team === this.team || !u.alive || u.surrendered || u.type !== 'infantry' || u.indoors && !(this.ours && u.atPost)) continue;
+            if (u.team === this.team || !u.alive || u.surrendered || (u.type !== 'infantry' && !(u.type === 'sniper' && u.revealed)) || u.indoors && !(this.ours && u.atPost)) continue;
             const dx = u.root.position.x - x, dz = u.root.position.z - z, d = Math.hypot(dx, dz), yaw = this.toward(dx, dz);
             if (d > MG.range || d < 1.5 || !this.inArc(yaw) || this.ours && !this.clearTo(u)) continue;
             let s = d + (u.drill && u.drill.kind === 'prone' ? 7 : 0) + (u.cover ? 5 : 0) + (this.behindSteel(u) ? 14 : 0) + (u.panic === 'flee' ? 6 : 0) + Math.abs(yaw - this.yaw) * 5 + (u.indoors ? 9 : 0);
@@ -586,7 +586,7 @@ export class HeavyGun {
         if (tankUnit && !this.ours) { const dx = tankUnit.root.position.x - x, dz = tankUnit.root.position.z - z, along = dx * sx + dz * cz; if (along > 0 && Math.abs(dx * cz - dz * sx) < 1.75) { stop = Math.max(1, along - 1.9); steel = true; } }
         const near = [];
         for (const u of units) {
-            if (u.team === this.team || u.type !== 'infantry' || !u.alive || u.surrendered || u.indoors && !(this.ours && u.atPost)) continue;
+            if (u.team === this.team || (u.type !== 'infantry' && !(u.type === 'sniper' && u.revealed)) || !u.alive || u.surrendered || u.indoors && !(this.ours && u.atPost)) continue;
             const dx = u.root.position.x - x, dz = u.root.position.z - z, along = dx * sx + dz * cz; if (along < 1 || along > stop) continue;
             const across = Math.abs(dx * cz - dz * sx); if (across < 1.9) u.underFire((1 - across / 2.4) * 0.16); if (across < 0.55) near.push([along, u]);
         }

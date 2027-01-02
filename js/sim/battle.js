@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { ALLIED_LIVES, ALLIED_NAMES, ENEMY_LIVES, ENEMY_NAMES, FRIENDS, HALF_MAP, MILLS, SQUADS, fieldGun, heavyGun, setFieldGun, setHeavyGun, setOwnGun, setTankUnit, squads, state, tankUnit, units, onTouch, ownGun, unitHitboxes } from '../core/state.js';
-import { COVER_KIND, CRATERS, DUG, FIRE_TRENCHES, GUN_NEST, GroundMarks, HOUSE, bagGeo, clearScenery, coverSpots, fires, flashLight, flat, getRoadCenterX, getTerrainHeight, groundWithoutWorks, insideBuilding, puffTexture, refreshGround, restoreScenery, sandbagMat, scene, smoke, updateCamera, woodMat, BARRICADE, buildings, darkWoodMat, glow } from '../world/world.js';
+import { COVER_KIND, CRATERS, DUG, FIRE_TRENCHES, GUN_NEST, GroundMarks, HOUSE, bagGeo, clearScenery, coverSpots, fires, flashLight, flat, getRoadCenterX, getTerrainHeight, groundWithoutWorks, insideBuilding, puffTexture, refreshGround, restoreScenery, sandbagMat, scene, smoke, updateCamera, woodMat, BARRICADE, buildings, darkWoodMat, glow, sniperPosts } from '../world/world.js';
 import { HeavyGun, MarkITank, SHOUTS, SQUAD_EXPERIENCE, wreckLight } from '../units/vehicles.js';
-import { InfantrySoldier, crowds, findCoverSpot, lossStage, shoutFrom, squadOf } from '../units/soldier.js';
+import { InfantrySoldier, Sniper, crowds, findCoverSpot, lossStage, shoutFrom, squadOf } from '../units/soldier.js';
 import { around, drawBar, footprints, grenades, scorches, shockRings, spawnBark, spawnExplosion, spawnMuzzleFlash, stains, takeShell, tracers, tracks, barks, shells } from '../render/render.js';
 import { btnBomb, dossierTooltip, endBattle, outcomeModal, pathLine, phaseTitle, refreshAimBanner, selectSquads, showToast, wpRing, bombCount, bombLabel, phaseGrip, phaseNote } from '../ui/hud.js';
 import { pinCard, raycastAt, raycaster, resetCamera, unitNear } from '../ui/input.js';
@@ -14,6 +14,7 @@ import { sfx } from '../audio/sfx.js';
 export function clearUnits() {
     for (const u of units) { // free what the last battle put on the graphics card (the soldiers' parts are shared and stay)
         scene.remove(u.root); if (u.type === 'tank') u.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+        if (u.type === 'sniper') u.dispose();
         if (u.type === 'tank') { u.leftTreadTex.dispose(); u.rightTreadTex.dispose(); u.root.traverse((o) => { if (o.isMesh && o.material.map && o.material.userData.snowAmount) o.material.map.dispose(); }); }
     }
     pinCard(null); units.length = 0; unitHitboxes.length = 0; squads.length = 0; state.selectedUnits.clear(); for (const crowd of Object.values(crowds)) crowd.reset();
@@ -147,6 +148,8 @@ export function spawnSkirmish() {
         if (inside) u.moveIn(place[0]); else if (place[2]) u.goTo(place[2]);
     });
     units.find(u => u.team === 'enemy' && u.experience === 2).isLeader = true;
+    const posts = sniperPosts(), first = posts[state.battleNo % 2 ? 0 : 1];
+    units.push(new Sniper(`sniper_${state.battleNo}`, first, state.battleNo % 2 ? 'Gewehr 98' : 'Lee-Enfield'));
     ['gunner', 'loader', 'carrier'].forEach((role, i) => { // and the machine gun team of three
         const at = heavyGun.station(role), u = new InfantrySoldier(`enemy_mg_${role}`, 'enemy', ENEMY_NAMES[10 + i], at.x, at.z, i === 0 ? 2 : 1); u.regiment = '112th Baden, MG Kompanie'; u.role = role; u.atGun = true; units.push(u); heavyGun.crew.push(u);
     });
@@ -419,6 +422,10 @@ export function spawnWave() {
         const u = new InfantrySoldier(`wave_${state.wave}_${i}`, 'enemy', ENEMY_NAMES[idx], x, z + 8, i === 0 ? 2 : i < 4 ? 1 : 0);
         [u.age, u.home, u.trade] = ENEMY_LIVES[idx]; u.attacker = true; u.bombs = i % 3 === 0 ? 1 : 0; u.leap = 0; u.friend = null;
         u.targetPos = new THREE.Vector3(x * 0.35, 0, -36); units.push(u);
+    }
+    if (state.wave < 2) {
+        const posts = sniperPosts(), post = posts[state.wave === 0 ? 2 : 3];
+        units.push(new Sniper(`sniper_wave_${state.wave}`, post, state.wave === 0 ? 'Gewehr 98' : 'Lee-Enfield'));
     }
     state.wave++; state.waveDue = 34; state.waveAt = state.time; state.phaseLeft = 0;
     showToast(`${state.wave}. dalga kuzeyden geliyor.`, 3200);

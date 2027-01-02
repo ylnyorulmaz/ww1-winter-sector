@@ -92,6 +92,8 @@ export const sfx = (() => {
         // .303 Lee-Enfield and 7.92 Mauser: the blast of a full-power rifle peaks near 250-320 Hz; the longer Mauser barrel lets it out a little lower and softer
         enfield: [4, () => bakeBlast({ len: 0.5, pulse: vary(0.00052, 0.08), bright: 12500, dark: 700, dull: 0.03, quick: 0.011, slow: 0.07, slowShare: 0.07, gas: 2.6, thump: [vary(300, 0.08), 150, 0.022, 0.3], drive: 1.5 })],
         mauser: [4, () => bakeBlast({ len: 0.55, pulse: vary(0.00066, 0.08), bright: 10500, dark: 560, dull: 0.034, quick: 0.013, slow: 0.08, slowShare: 0.08, gas: 2.4, thump: [vary(250, 0.08), 120, 0.024, 0.26], drive: 1.5 })],
+        // A scoped rifle from a roof or a tree line: the same cartridge, a harder crack and a longer tail off the snow
+        sniper: [3, () => bakeBlast({ len: 1.35, pulse: vary(0.0007, 0.06), bright: 11800, dark: 420, dull: 0.05, quick: 0.02, slow: 0.28, slowShare: 0.16, gas: 2.8, thump: [vary(210, 0.06), 78, 0.05, 0.42], drive: 1.7 })],
         // Hotchkiss in the tank: the same cartridge behind steel, so the plate answers
         hotchkiss: [3, () => { const out = bakeBlast({ len: 0.4, pulse: 0.0006, bright: 9500, dark: 650, dull: 0.026, quick: 0.01, slow: 0.05, slowShare: 0.07, gas: 2.3, thump: [260, 140, 0.02, 0.3], drive: 1.6 }); strike(out, 0.004, metal(vary(410, 0.06)), 0.035, 0.1, 0); strike(out, 0.05, metal(1150), 0.012, 0.07); return level(out); }],
         // MG 08: a rifle shot every 120 ms, with the heavy lock running back and slamming home between them
@@ -210,6 +212,7 @@ export const sfx = (() => {
             if (this.tooSoon('rifle', 0.011)) return; this.play(german ? 'mauser' : 'enfield', at, { gain: 0.4, echo: 0.1, inside, bend: 0.07 });
             if (german && !inside) this.bulletPast(at, 0.13); if (!inside && Math.random() < 0.4) this.play('bolt', at, { gain: 0.05, echo: 0, wait: 0.42, spare: true });
         }
+        playSniper(at) { this.play('sniper', at, { gain: 0.62, echo: 0.28, bend: 0.04 }); if (this.ctx && Math.random() < 0.7) this.bulletPast(at, 0.16); }
         playTankGun(at) { this.play('hotchkiss', at, { gain: 0.38, echo: 0.09 }); }
         playMachineGun(at) { this.play('mg08', at, { gain: 0.6, echo: 0.1, bend: 0.018 }); if (this.ctx && Math.random() < 0.5) this.bulletPast(at, 0.13); }
         playCannon(at) { if (!this.ctx || this.muted) return; this.play('sixPounder', at, { gain: 1.05, echo: 0.2, bend: 0.03 }); this.duck(at, 0.45, 0.35); }
