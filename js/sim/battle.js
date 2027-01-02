@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { ALLIED_LIVES, ALLIED_NAMES, ENEMY_LIVES, ENEMY_NAMES, FRIENDS, HALF_MAP, MILLS, SQUADS, fieldGun, heavyGun, setFieldGun, setHeavyGun, setOwnGun, setTankUnit, squads, state, tankUnit, units, onTouch, ownGun, unitHitboxes } from '../core/state.js';
+import { ALLIED_LIVES, ALLIED_NAMES, ENEMY_LIVES, ENEMY_NAMES, FRIENDS, HALF_MAP, MILLS, MORTAR, SQUADS, fieldGun, heavyGun, mortars, setFieldGun, setHeavyGun, setOwnGun, setTankUnit, squads, state, tankUnit, units, onTouch, ownGun, unitHitboxes } from '../core/state.js';
 import { COVER_KIND, CRATERS, DUG, FIRE_TRENCHES, GUN_NEST, GroundMarks, HOUSE, bagGeo, clearScenery, coverSpots, fires, flashLight, flat, getRoadCenterX, getTerrainHeight, groundWithoutWorks, insideBuilding, puffTexture, refreshGround, restoreScenery, sandbagMat, scene, smoke, updateCamera, woodMat, BARRICADE, buildings, darkWoodMat, glow, sniperPosts } from '../world/world.js';
-import { HeavyGun, MarkITank, SHOUTS, SQUAD_EXPERIENCE, wreckLight } from '../units/vehicles.js';
+import { HeavyGun, MarkITank, SHOUTS, SQUAD_EXPERIENCE, StokesMortar, wreckLight } from '../units/vehicles.js';
 import { InfantrySoldier, Sniper, crowds, findCoverSpot, lossStage, shoutFrom, squadOf } from '../units/soldier.js';
-import { around, drawBar, footprints, grenades, scorches, shockRings, spawnBark, spawnExplosion, spawnMuzzleFlash, stains, takeShell, tracers, tracks, barks, shells } from '../render/render.js';
+import { around, drawBar, footprints, grenades, mortarBombPool, mortarBombs, scorches, shockRings, spawnBark, spawnExplosion, spawnMuzzleFlash, stains, takeShell, tracers, tracks, barks, shells } from '../render/render.js';
 import { btnBomb, dossierTooltip, endBattle, outcomeModal, pathLine, phaseTitle, refreshAimBanner, selectSquads, showToast, wpRing, bombCount, bombLabel, phaseGrip, phaseNote } from '../ui/hud.js';
 import { pinCard, raycastAt, raycaster, resetCamera, unitNear } from '../ui/input.js';
 import { sfx } from '../audio/sfx.js';
@@ -23,6 +23,7 @@ export function clearUnits() {
     for (const b of barks) b.el.remove(); barks.length = 0;
     for (const g of grenades) scene.remove(g.mesh); grenades.length = 0; for (const r of shockRings) r.mesh.visible = false;
     for (const sh of shells) scene.remove(sh.mesh); shells.length = tracers.length = 0;
+    for (const b of mortarBombs) { scene.remove(b.mesh); mortarBombPool.push(b.mesh); } mortarBombs.length = 0;
 }
 
 export function updateRescue(dt) {
@@ -225,7 +226,8 @@ export const WORKS = {
     gun: { name: 'Makineli yeri', label: 'MAKİNELİ', key: 'N', cost: 40, half: 2.0, deep: 2.0, labour: 26 },
     trench: { name: 'Siper', label: 'SİPER', key: 'Z', cost: 25, half: 2.7, deep: 1.7, labour: 36 },
     bags: { name: 'Kum torbası', label: 'KUM TORBASI', key: 'X', cost: 10, half: 1.9, deep: 1.0, labour: 16 },
-    wire: { name: 'Dikenli tel', label: 'TEL', key: 'V', cost: 10, half: 2.9, deep: 0.5, labour: 16 }
+    wire: { name: 'Dikenli tel', label: 'TEL', key: 'V', cost: 10, half: 2.9, deep: 0.5, labour: 16 },
+    mortar: { name: 'Stokes havan', label: 'HAVAN', key: 'H', cost: 55, half: 2.2, deep: 2.2, labour: 28 }
 }; // labour: seconds of work for one man
 export const DIG_PACE = { assault: 1, turn: 3, counter: 1 }, DIGGERS = { assault: 2, turn: 3, counter: 2 };
 // The layout for those who would rather fight: placed in this order for as long as the points last
@@ -249,6 +251,8 @@ export function makePieces(w) {
         for (const row of [0, 1, 2]) for (let i = 0; i < 4 - (row > 1 ? 1 : 0); i++) { const px = x - half + 0.5 + i * 0.97 + (row % 2) * 0.45, y = getTerrainHeight(px, z); if (row === 1 && i === 3) continue; if (row === 0) { bag(px, y + 0.16, z - 0.22, 0); bag(px, y + 0.16, z + 0.22, 0); } else bag(px + (row > 1 ? 0.1 : 0), y + 0.16 + row * 0.3, z, 0, 0.03); }
     } else if (w.kind === 'gun') { // a ring of bags, open towards the south, the top row leaves a gap to shoot through
         const y = getTerrainHeight(x, z); for (let row = 0; row < 3; row++) for (let a = -2.0; a <= 2.0; a += 0.5) { const b = a + (row % 2) * 0.24; if (row === 2 && Math.abs(b) < 0.75 || b > 2.05) continue; bag(x + Math.sin(b) * 1.75, y + 0.15 + row * 0.29, z - Math.cos(b) * 1.75, -b); }
+    } else if (w.kind === 'mortar') { // a half ring of bags, open to the south so the crew can work the tube
+        const y = getTerrainHeight(x, z); for (let row = 0; row < 2; row++) for (let a = -1.7; a <= 1.7; a += 0.48) { const b = a + (row % 2) * 0.22; if (b > 1.75) continue; bag(x + Math.sin(b) * 1.85, y + 0.15 + row * 0.28, z - Math.cos(b) * 1.85, -b); }
     } else if (w.kind === 'wire') {
         for (let o = -half + 0.2; o <= half; o += 1.35) { const y = getTerrainHeight(x + o, z); w.posts.push([x + o, y + 0.42, z, 0.7, 0, 1.2], [x + o, y + 0.42, z, -0.7, 0, 1.2]); }
         for (let i = 0; i < 150; i++) for (const j of [i, i + 1]) { const o = -half + 0.2 + j * (half * 2 - 0.3) / 150, a = j * 0.66; w.wire.push(x + o, getTerrainHeight(x + o, z) + 0.46 + Math.sin(a) * 0.36, z + Math.cos(a) * 0.38); }
@@ -273,7 +277,7 @@ export function drawWorks() {
 export function setDone(w, done) {
     w.done = done;
     if (w.ditch && Math.abs(w.ditch.deep - done) > 0.2 || w.ditch && done === 1) { w.ditch.deep = done; refreshGround(w.x, w.z); }
-    if (done >= 1 && !w.spots) { makeSpots(w); if (w.kind === 'gun') setUpGun(w); }
+    if (done >= 1 && !w.spots) { makeSpots(w); if (w.kind === 'gun') setUpGun(w); if (w.kind === 'mortar') setUpMortar(w); }
     drawWorks();
 }
 export function addWork(kind, x, z, done = 1) {
@@ -298,9 +302,10 @@ export function updateSites(dt) {
 export function removeWork(w) {
     works.splice(works.indexOf(w), 1); if (w.spots) for (const s of w.spots) { const i = coverSpots.indexOf(s); if (i >= 0) coverSpots.splice(i, 1); }
     if (w.kind === 'gun' && ownGun && ownGun.pit === w) packGun();
+    if (w.kind === 'mortar') { const pit = mortars.find((m) => m.pit === w); if (pit) pit.pack(); }
     if (w.ditch) { DUG.splice(DUG.indexOf(w.ditch), 1); refreshGround(w.x, w.z); } drawWorks();
 }
-export function clearWorks() { packGun(); while (works.length) removeWork(works[0]); restoreScenery(); setTool(null); }
+export function clearWorks() { packGun(); for (const m of mortars) m.pack(); while (works.length) removeWork(works[0]); restoreScenery(); setTool(null); }
 
 // Why something cannot be built here, or null
 export const overlaps = (x, z, hw, hd, x2, z2, hw2, hd2) => Math.abs(x - x2) < hw + hw2 && Math.abs(z - z2) < hd + hd2;
@@ -316,6 +321,7 @@ export function buildProblem(kind, x, z) {
     for (const t of FIRE_TRENCHES) if (overlaps(x, z, half, deep, t.x, t.z, t.half + 0.4, 1.8)) return 'Burada zaten siper var.';
     if (overlaps(x, z, half, deep, GUN_NEST.x, GUN_NEST.z, 3.2, 3.2) || overlaps(x, z, half, deep, BARRICADE.x, BARRICADE.z, 3.6, 1.4)) return 'Burada zaten mevzi var.';
     if (kind === 'gun' && ownGun && ownGun.ready) return 'Makinelimiz zaten kurulu.';
+    if (kind === 'mortar' && works.filter((w) => w.kind === 'mortar').length >= MORTAR.pits) return 'En fazla iki havan mevzisi kurulur.';
     for (const c of CRATERS) if (Math.hypot(Math.max(0, Math.abs(x - c.x) - half), z - c.z) < (c.burning ? c.r * 0.7 + 1 : kind === 'trench' ? c.r * 0.8 : 0)) return c.burning ? 'Burası yanıyor.' : 'Burası zaten çukur.';
     if (tankUnit && overlaps(x, z, half, deep, tankUnit.root.position.x, tankUnit.root.position.z, 1.8, 3)) return 'Burada tank duruyor.';
     return null;
@@ -350,7 +356,21 @@ export function manGun(from = null) {
     const men = units.filter(fit).sort((a, b) => far(a) - far(b)); need.forEach((role, i) => { const u = men[i]; if (!u) return; u.takeOrder(); u.targetPos = u.focusTarget = u.post = null; u.hunt = false; u.role = role; g.crew.push(u); });
     g.silentSaid = false; if (g.crew[0]) shoutFrom(g.crew[0], SHOUTS.manGun, 'gold');
 }
-export const leaveGun = (u) => { if (!u.role) return; u.role = null; u.atGun = false; if (ownGun) ownGun.crew = ownGun.crew.filter((o) => o !== u); };
+export function setUpMortar(w) {
+    const at = { x: w.x, z: w.z }; let pit = mortars.find((m) => m.pit === w) || mortars.find((m) => !m.ready);
+    if (!pit) pit = new StokesMortar(at, w); pit.at = at; pit.pit = w; pit.place(); manMortar(pit);
+}
+export function manMortar(pit) {
+    pit.crew = pit.crew.filter((u) => u.alive && u.role); const need = ['mortarGunner', 'mortarLoader'].filter((r) => !pit.crew.some((u) => u.role === r)); if (!need.length) return;
+    const fit = (u) => u.type === 'infantry' && u.team === 'friendly' && u.alive && !u.panic && !u.role && !u.rankLevel && !u.surrendered, far = (u) => Math.hypot(u.root.position.x - pit.at.x, u.root.position.z - pit.at.z);
+    const men = units.filter(fit).sort((a, b) => far(a) - far(b)); need.forEach((role, i) => { const u = men[i]; if (!u) return; u.takeOrder(); u.targetPos = u.focusTarget = u.post = null; u.hunt = false; u.role = role; pit.crew.push(u); });
+}
+export function orderMortar(pit, x, z) {
+    if (!pit || !pit.ready) return;
+    if (!pit.inRange(x, z)) { showToast(Math.hypot(x - pit.at.x, z - pit.at.z) < MORTAR.min ? 'Havan bu kadar yakına düşmez.' : 'Havan menzili dışında.', 2000); return; }
+    pit.barrage = { x, z }; showToast('Havan o bölgeye baskı ateşi açacak.', 2200);
+}
+export const leaveGun = (u) => { if (!u.role) return; u.role = null; u.atGun = false; if (ownGun) ownGun.crew = ownGun.crew.filter((o) => o !== u); for (const m of mortars) m.crew = m.crew.filter((o) => o !== u); };
 
 // ---- The ghost under the pointer, and the lines around the zone ---
 export const ghost = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false })); ghost.visible = false; ghost.renderOrder = 7; scene.add(ghost);

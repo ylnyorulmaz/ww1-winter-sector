@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COVER_KIND, GONE, GUN_NEST, HOUSE, clearLine, coverSpots, getRoadCenterX, getTerrainHeight, insideBuilding, leaderBadgeMats, moraleBadgeMats, paintedPart, planWay, scene, sees, smoke, withSnow, buildings } from '../world/world.js';
 import { DIG_PACE, beginTurn, digOn, leaveGun, loseLeader, standable, updateBombButton, works } from '../sim/battle.js';
 import { EXPERIENCE, LOSS_STAGES, MOODS, MORALE_SHAKEN, PANIC, RALLY_RANGE, SHOUTS, firstName, ago, MORALE_BREAK, MORALE_RECOVER, RALLY_RANGE_NCO } from './vehicles.js';
-import { GRENADE_RANGE, HALF_MAP, MILLS, RANK_BONUS, RIFLE_RANGE, fieldGun, heavyGun, state, tankUnit, units, RIFLE_DAMAGE, RIFLE_HIT, ownGun, unitHitboxes } from '../core/state.js';
+import { GRENADE_RANGE, HALF_MAP, MILLS, RANK_BONUS, RIFLE_RANGE, fieldGun, heavyGun, mortars, state, tankUnit, units, RIFLE_DAMAGE, RIFLE_HIT, ownGun, unitHitboxes } from '../core/state.js';
 import { around, drawBar, footprints, ringField, spawnBark, spawnGrenade, spawnImpact, spawnMuzzleFlash, spawnScopeGlint, spawnTracer, stains, throwMills, BREATH, DIRT, DUST } from '../render/render.js';
 import { checkBattleOutcome, endBattle, showToast, updateHUD } from '../ui/hud.js';
 import { sfx } from '../audio/sfx.js';
@@ -55,6 +55,7 @@ export function coverAt(u) {
     const x = u.root.position.x, z = u.root.position.z;
     if (Math.hypot(x - GUN_NEST.x, z - GUN_NEST.z) < GUN_NEST.r - 0.2) return COVER_KIND.nest;
     if (ownGun && ownGun.ready && Math.hypot(x - ownGun.at.x, z - ownGun.at.z) < 1.9) return COVER_KIND.gunpit;
+    if (mortars.some((m) => m.ready && Math.hypot(x - m.at.x, z - m.at.z) < 2.1)) return COVER_KIND.mortarPit;
     if (tankUnit && u.team === 'friendly') {
         const d = Math.hypot(x - tankUnit.root.position.x, z - tankUnit.root.position.z);
         if (d < 4.6 && z > tankUnit.root.position.z - 1.5) return { label: tankUnit.alive ? 'Tankın arkasında' : 'Enkazın arkasında', bonus: 16, hit: 0.45 };
@@ -387,7 +388,7 @@ export class InfantrySoldier {
 
     getRankTitle() {
         const exp = EXPERIENCE[this.experience].label;
-        if (this.role) return `${{ gunner: 'Makineli nişancısı', loader: 'Şeritçi', carrier: 'Cephaneci' }[this.role]} · ${exp}`;
+        if (this.role) return `${{ gunner: 'Makineli nişancısı', loader: 'Şeritçi', carrier: 'Cephaneci', mortarGunner: 'Havan nişancısı', mortarLoader: 'Havan doldurucusu' }[this.role]} · ${exp}`;
         if (this.team === 'enemy') return this.isLeader ? 'Çavuş (Unteroffizier)' : `Er (Schütze) · ${exp}`;
         if (this.rankLevel === 2) return `Çavuş (Sergeant) · ${exp}`;
         if (this.rankLevel === 1) return `Onbaşı (Corporal) · ${exp}`;
@@ -878,7 +879,8 @@ export class InfantrySoldier {
         this.updateMorale(dt);
         this.root.position.y = this.groundY();
         if (this.panic) { this.updatePanic(dt, nearestEnemy, nearestDist); return; }
-        if (this.role && (this.team === 'friendly' ? ownGun : heavyGun).work(this, dt)) return;
+        if (this.role === 'mortarGunner' || this.role === 'mortarLoader') { const pit = mortars.find((m) => m.crew.includes(this)); if (pit && pit.work(this, dt)) return; this.role = null; this.atGun = false; }
+        if (this.role && (this.team === 'friendly' ? ownGun : heavyGun) && (this.team === 'friendly' ? ownGun : heavyGun).work(this, dt)) return;
         if (this.team === 'friendly') this.updateDrill(dt); else this.updatePost(dt);
         if (this.bombOrder && this.updateBomb(dt)) return;
         if (this.dig && this.updateDig(dt)) return;

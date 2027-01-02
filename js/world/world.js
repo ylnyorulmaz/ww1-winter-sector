@@ -673,7 +673,7 @@ export const flickerLights = [], chimneySources = [];
 export const COVER_KIND = {
     bags: { label: 'Kum torbası arkasında', bonus: 15, hit: 0.5 }, wall: { label: 'Duvar arkasında', bonus: 15, hit: 0.45 },
     trench: { label: 'Siperde', bonus: 20, hit: 0.35 }, crater: { label: 'Mermi çukurunda', bonus: 10, hit: 0.65 },
-    barricade: { label: 'Barikatın arkasında', bonus: 15, hit: 0.45 }, window: { label: 'Evin penceresinde', bonus: 20, hit: 0.17 }, indoors: { label: 'Evin içinde', bonus: 16, hit: 0.6 }, nest: { label: 'Makineli yuvasında', bonus: 20, hit: 0.07, flank: 0.5 }, gunpit: { label: 'Makineli yerinde', bonus: 20, hit: 0.24 }
+    barricade: { label: 'Barikatın arkasında', bonus: 15, hit: 0.45 }, window: { label: 'Evin penceresinde', bonus: 20, hit: 0.17 }, indoors: { label: 'Evin içinde', bonus: 16, hit: 0.6 }, nest: { label: 'Makineli yuvasında', bonus: 20, hit: 0.07, flank: 0.5 }, gunpit: { label: 'Makineli yerinde', bonus: 20, hit: 0.24 }, mortarPit: { label: 'Havan mevzisinde', bonus: 16, hit: 0.32 }
 };
 export const coverSpots = [], buildings = []; // buildings: footprints nobody can walk or see through
 for (const c of SHELL_HOLES) for (let i = 0; i < 3; i++) coverSpots.push({ x: c.x + Math.cos(i * 2.094 + 0.5) * c.r * 0.45, z: c.z + Math.sin(i * 2.094 + 0.5) * c.r * 0.45, side: 'friendly', kind: COVER_KIND.crater });

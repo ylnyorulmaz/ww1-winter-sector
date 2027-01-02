@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { N8AOPostPass } from 'n8ao';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, SMAAPreset, VignetteEffect, NoiseEffect, ToneMappingEffect, ToneMappingMode, BlendFunction } from 'postprocessing';
 import { COVER_KIND, GroundMarks, HOUSE, artilleryLight, bloomMats, camera, fires, flashLight, flickerLights, flat, getTerrainHeight, glowStatic, inHouse, puffTexture, renderer, scene, setFxLightScale, smoke, glow } from '../world/world.js';
-import { MILLS, heavyGun, state, tankUnit, units, ownGun } from '../core/state.js';
+import { MILLS, MORTAR, heavyGun, mortars, state, tankUnit, units, ownGun } from '../core/state.js';
 import { SHOUTS } from '../units/vehicles.js';
 import { barksLayer } from '../ui/hud.js';
 import { sfx } from '../audio/sfx.js';
@@ -210,13 +210,66 @@ export function spawnExplosion(pos, attacker, radius = 6.2, damage = 140, mills 
         for (let i = 0; i < 6; i++) smoke.add(x + around(0.25), y + 0.8 + i * 0.45, z + around(0.25), { vx: 0.5, vy: 2.4 - i * 0.2, size: 0.9, grow: 2.6, life: 2.6 + i * 0.25, alpha: 0.55, color: i % 2 ? POWDER : SOOT, drag: 0.7, spin: around(0.5) });
     }
     for (const gun of [heavyGun, ownGun]) if (gun) gun.blast(pos, mills ? 78 : damage > 80 ? 48 : 15);
+    for (const pit of mortars) pit.blast(pos, mills ? 62 : damage > 80 ? 40 : 14);
     state.shake = Math.min(1, state.shake + 0.55 * k);
 
     for (const u of units) {
-        if (!u.alive || u.type === 'tank') continue;
+        if (!u.alive || u.type === 'tank' || u.type === 'mortar') continue;
         const d = Math.hypot(u.root.position.x - pos.x, u.root.position.z - pos.z, (u.root.position.y - pos.y) * 0.8), wall = walled !== !!u.indoors ? 0.3 : 1; // a wall between them takes most of it
         if (d < radius * 1.8) u.scare(15 * (1 - d / (radius * 2)) * (wall < 1 ? 0.6 : 1));
         if (d < radius) u.takeDamage(damage * (1 - d / (radius * 1.15)) * wall * (u.cover && !(mills && d < 1.35) ? (u.cover === COVER_KIND.nest ? 0.3 : 0.6) : 1) * (u.isProne() ? 0.6 : 1) * (mills && attacker && u.team === attacker.team ? 0.5 : mills && u.team === 'friendly' && (!attacker || attacker.team === 'friendly') ? 0.5 : 1), attacker);
+    }
+}
+
+// Stokes bomb: a high arc, a thin smoke thread, then a blast between a Mills bomb and a field shell
+export const mortarBombs = [], mortarBombPool = [];
+export const mortarBombGeo = new THREE.CylinderGeometry(0.055, 0.072, 0.3, 6);
+export const mortarBombMat = new THREE.MeshStandardMaterial({ color: 0x3c4338, roughness: 0.55, metalness: 0.4 });
+export const mortarFrom = new THREE.Vector3(), mortarTo = new THREE.Vector3();
+export function launchMortarBomb(from, x, z, attacker) {
+    const mesh = mortarBombPool.pop() || new THREE.Mesh(mortarBombGeo, mortarBombMat);
+    mesh.castShadow = true; scene.add(mesh); mesh.position.copy(from);
+    mortarTo.set(x, getTerrainHeight(x, z) + 0.08, z);
+    const dist = Math.hypot(x - from.x, z - from.z);
+    mortarBombs.push({ mesh, sx: from.x, sy: from.y, sz: from.z, tx: mortarTo.x, ty: mortarTo.y, tz: mortarTo.z, t: 0, duration: 1.35 + dist * 0.02, high: 8.5 + dist * 0.16, attacker, whistled: false });
+}
+export function updateMortarBombs(dt) {
+    for (let i = mortarBombs.length - 1; i >= 0; i--) {
+        const b = mortarBombs[i]; b.t += dt / b.duration;
+        if (b.t >= 1) {
+            scene.remove(b.mesh); mortarBombPool.push(b.mesh); mortarBombs.splice(i, 1);
+            mortarTo.set(b.tx, b.ty, b.tz); spawnMortarBlast(mortarTo, b.attacker); continue;
+        }
+        const k = b.t;
+        b.mesh.position.set(b.sx + (b.tx - b.sx) * k, b.sy + (b.ty - b.sy) * k + Math.sin(k * Math.PI) * b.high, b.sz + (b.tz - b.sz) * k);
+        b.mesh.rotation.x = -0.6 + k * 1.4;
+        if (Math.random() < dt * 28) smoke.add(b.mesh.position.x, b.mesh.position.y, b.mesh.position.z, { size: 0.12, grow: 0.35, life: 0.55, alpha: 0.32, color: POWDER });
+        if (!b.whistled && k > 0.62) { b.whistled = true; mortarTo.set(b.tx, b.ty + 4, b.tz); sfx.playMortarWhistle(mortarTo, Math.max(0.28, (1 - k) * b.duration)); }
+    }
+}
+export function spawnMortarBlast(pos, attacker) {
+    const { x, y, z } = pos, k = 0.92;
+    sfx.playMortarBlast(pos);
+    flashLight(mortarFrom.set(x, y + 1.1, z), 0xff8a33, 38, 24, 0.38);
+    glow.add(x, y + 0.45, z, { size: 4.6, grow: 2.4, life: 0.15, fadeIn: 0.01, color: FLASH });
+    for (let i = 0; i < 6; i++) glow.add(x + around(0.45), y + 0.35, z + around(0.45), { vx: around(2.6), vy: 1.4 + Math.random() * 2.8, vz: around(2.6), size: 1.25, grow: 1.3, life: 0.26 + Math.random() * 0.2, fadeIn: 0.04, color: pickOne(FLAME), drag: 2 });
+    for (let i = 0; i < 16; i++) smoke.add(x + around(0.45), y + 0.15, z + around(0.45), { vx: around(2.4), vy: (4.2 + Math.random() * 7) * k, vz: around(2.4), gravity: -14, size: 0.62, grow: 1.6, life: 0.9 + Math.random() * 0.45, alpha: 0.9, color: DIRT });
+    for (let i = 0; i < 8; i++) smoke.add(x, y + 0.25, z, { vx: around(5.5), vy: 3.2 + Math.random() * 5, vz: around(5.5), gravity: -16, size: 0.22, life: 0.75, alpha: 1, color: DIRT, ground: true });
+    for (let i = 0; i < 6; i++) smoke.add(x + around(0.7), y + 0.7 + Math.random() * 0.6, z + around(0.7), { vx: 0.5, vy: 0.8 + Math.random() * 0.6, vz: around(0.25), size: 1.5, grow: 3.2, life: 2.8 + Math.random(), alpha: 0.55, color: i % 2 ? SOOT : DIRT, spin: around(0.35) });
+    scorches.add(x, z, Math.random() * 6.28, 3.4, 3.4, 0.05);
+    state.shake = Math.min(1, state.shake + 0.42);
+    for (const gun of [heavyGun, ownGun]) if (gun) gun.blast(pos, 36);
+    for (const pit of mortars) pit.blast(pos, 28);
+    if (heavyGun && heavyGun.ready && Math.hypot(heavyGun.position.x - x, heavyGun.position.z - z) < MORTAR.radius + 1.2) for (const u of heavyGun.crew) if (u.alive) u.underFire(0.85);
+    for (const u of units) {
+        if (!u.alive || u.type === 'tank' || u.type === 'mortar' || u.surrendered) continue;
+        const d = Math.hypot(u.root.position.x - x, u.root.position.z - z);
+        if (d < MORTAR.radius * 1.7 && u.underFire) u.underFire(0.55 * (1 - d / (MORTAR.radius * 1.7)));
+        if (d < MORTAR.radius * 1.8 && u.scare) u.scare(12 * (1 - d / (MORTAR.radius * 2)));
+        if (d < MORTAR.radius && u.takeDamage) {
+            const wall = u.indoors ? 0.35 : 1, cover = u.cover ? 0.62 : 1, prone = u.isProne && u.isProne() ? 0.6 : 1, friend = u.team === 'friendly' ? 0.45 : 1;
+            u.takeDamage(MORTAR.damage * (1 - d / (MORTAR.radius * 1.15)) * wall * cover * prone * friend, attacker);
+        }
     }
 }
 
