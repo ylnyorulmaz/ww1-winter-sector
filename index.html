@@ -97,7 +97,13 @@
             text-align: left; min-width: 0; flex: 1 1 0; cursor: pointer; transition: border-color 0.14s ease, background 0.14s ease; font-family: 'JetBrains Mono', monospace;
         }
         .squad-card:hover { background: rgba(51, 65, 85, 0.9); }
-        .squad-card.on { border-color: var(--squad); background: linear-gradient(180deg, rgba(51, 65, 85, 0.95) 0%, rgba(30, 41, 59, 0.97) 100%); }
+        .squad-card.on { border-color: var(--squad); box-shadow: 0 0 0 2px var(--squad), 0 0 16px color-mix(in srgb, var(--squad) 55%, transparent); background: linear-gradient(180deg, rgba(51, 65, 85, 0.98) 0%, rgba(30, 41, 59, 0.98) 100%); }
+        #squad-tank { --squad: #fbbf24; }
+        #aim-banner { display: none; position: fixed; top: 78px; left: 50%; transform: translateX(-50%); z-index: 24; pointer-events: none; padding: 6px 12px; border-radius: 8px; background: rgba(15, 23, 42, 0.92); border: 1px solid #fbbf24; color: #fde68a; font: 700 12px 'JetBrains Mono', monospace; }
+        body.aiming #aim-banner, body.aiming #aim-banner.on { display: block; }
+        body.aiming canvas { cursor: crosshair; }
+        #orders button.armed { outline: 2px solid #fde68a; }
+        #orders button[hidden], #build button[hidden] { display: none !important; }
         .squad-card.gone { opacity: 0.4; cursor: default; }
         .squad-card > * { pointer-events: none; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .squad-card .pips { display: flex; gap: 3px; margin: 4px 0; overflow: visible; }
@@ -129,7 +135,7 @@
         #phase-grip { height: 5px; border-radius: 3px; background: #1e293b; margin-top: 4px; overflow: hidden; display: none; } #phase-grip > div { height: 100%; background: #f87171; }
         body.turn #phase-grip, body.counter #phase-grip { display: block; }
         @media (max-width: 1180px) { #phase-bar { top: 84px; left: 50%; } }
-        #build { display: none; } body.building #build { display: flex; } body.building #orders { display: none !important; } body.prep .battle { display: none !important; } body:not(.prep) .before { display: none !important; } body:not(.prep):not(.turn) .plan { display: none !important; }
+        #build { display: none; } body.building #build { display: flex; } body.prep .battle { display: none !important; } body:not(.prep) .before { display: none !important; } body:not(.prep):not(.turn) .plan { display: none !important; }
         .btn-build { background: linear-gradient(180deg, rgba(87, 70, 42, 0.92) 0%, rgba(54, 43, 26, 0.96) 100%); border: 1px solid rgba(214, 180, 120, 0.45); } .btn-build.on { border-color: #fde68a; box-shadow: 0 0 0 1px #fde68a inset; color: #fef3c7; } .btn-build:disabled { opacity: 0.38; }
         .btn-build small { color: #fbbf24; font-size: inherit; margin-left: 3px; }
         #drop-overlay { pointer-events: none; opacity: 0; transition: opacity 0.2s ease; display: none; }
@@ -235,22 +241,23 @@
     <div id="toast" style="top:110px" class="fixed left-4 z-20 hud-panel rounded-lg px-3.5 py-2 text-xs font-mono-tech text-amber-200 border-amber-500/40 opacity-0 transition-opacity duration-300 pointer-events-none">
         Ready.
     </div>
+    <div id="aim-banner">Haritaya sol tıkla · sağ tık veya Esc vazgeç</div>
 
     <!-- Bottom-Left: squads and orders -->
     <div id="deck" class="fixed bottom-3 left-3 z-20 hud-panel rounded-xl p-3 pointer-events-auto" style="width:min(640px, calc(100vw - 24px))">
         <div id="squad-cards" class="flex gap-1.5"></div>
+        <div id="sel-summary" class="mt-2 text-[11px] font-mono-tech text-emerald-300"></div>
         <div id="orders" class="mt-2 flex flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
-            <button id="btn-sel-tank" class="btn-mil rounded-lg px-2.5 py-1.5 text-amber-200 font-semibold"><span class="key">[4] </span>TANK</button>
-            <button id="btn-sel-all" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-semibold"><span class="key">[5] </span>HEPSİ</button>
-            <button id="btn-charge" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[SPACE] </span>TAARRUZ</button>
-            <button id="btn-cover" class="btn-mil rounded-lg px-2.5 py-1.5 text-sky-200 font-bold"><span class="key">[C] </span>SİPER AL</button>
-            <button id="btn-retreat" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold"><span class="key">[R] </span>GERİ ÇEKİL</button>
-            <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-rose-50 font-bold"><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
-            <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold"><span class="key">[G] </span><span id="bomb-count">BOMBA</span><span id="bomb-cd"></span></button>
-            <button id="btn-ready" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold" style="display:none"><span class="key">[SPACE] </span>HAZIRIM</button>
-            <button id="btn-dig" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-bold"><span class="key">[F] </span>KAZ</button>
-            <button id="btn-arty" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold">TOPÇU 2</button>
-            <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled><span class="key">[P] </span>KOMUTAN SEÇ</button>
+            <button id="btn-sel-all" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-semibold" title="Bütün mangaları ve tankı seçer"><span class="key">[5] </span>HEPSİ</button>
+            <button id="btn-charge" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold" title="Seçili birlikler kuzeye ilerler"><span class="key">[SPACE] </span>TAARRUZ</button>
+            <button id="btn-cover" class="btn-mil rounded-lg px-2.5 py-1.5 text-sky-200 font-bold" title="Seçili piyade en yakın sipere gider"><span class="key">[C] </span>SİPER AL</button>
+            <button id="btn-retreat" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold" title="Seçili birlik kendi hattına döner"><span class="key">[R] </span>GERİ ÇEKİL</button>
+            <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-rose-50 font-bold" title="Seçili piyade süngüyle yüklenir"><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
+            <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold" title="Sonra haritada hedefe tıkla"><span class="key">[G] </span><span id="bomb-count">BOMBA</span><span id="bomb-cd"></span></button>
+            <button id="btn-ready" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold" style="display:none" title="Mevzi süresini bitirir"><span class="key">[SPACE] </span>HAZIRIM</button>
+            <button id="btn-dig" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-bold" title="İnşa sırasını açar, emirler yerinde kalır"><span class="key">[F] </span>İNŞA</button>
+            <button id="btn-arty" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold" title="Sonra topçunun vuracağı yere tıkla">TOPÇU 2</button>
+            <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled title="Komutan olacak askere tıkla"><span class="key">[P] </span>KOMUTAN SEÇ</button>
         </div>
         <div id="build" class="mt-2 flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
             <div id="supply" class="rounded-lg px-2.5 py-1.5 font-bold text-amber-200 flex items-center justify-center" style="background:rgba(15,23,42,0.8)" title="İkmal puanı">İKMAL 0</div>
@@ -260,10 +267,9 @@
             <button id="build-wire" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
             <button id="btn-undo" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-200">GERİ AL</button>
             <button id="btn-ready-made" class="plan btn-mil rounded-lg px-2.5 py-1.5 text-sky-200">HAZIR DÜZEN</button>
-            <button id="btn-orders" class="battle btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold"><span class="key">[F] </span>EMİRLER</button>
-            <button id="btn-begin" class="before wide btn-charge rounded-lg px-3 py-1.5 text-amber-50 font-bold"><span class="key">[SPACE] </span>SAVAŞA BAŞLA</button>
+            <button id="btn-orders" class="battle btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold" title="İnşa sırasını kapatır"><span class="key">[F] </span>KAPAT</button>
+            <button id="btn-begin" class="before wide btn-charge rounded-lg px-3 py-1.5 text-amber-50 font-bold" title="Hazırlığı bitirir, hücum başlar"><span class="key">[SPACE] </span>SAVAŞA BAŞLA</button>
         </div>
-        <div id="sel-summary" class="roomy mt-2 text-[11px] font-mono-tech text-emerald-300"></div>
         <div id="help-mouse" class="roomy mt-1.5 pt-1.5 border-t border-slate-700/60 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
             <span><strong class="text-slate-200">1 2 3 / tıkla:</strong> manga seç</span>
             <span><strong class="text-slate-200">Shift+1 2 3:</strong> ekle</span>
@@ -634,7 +640,7 @@
             hoveredUnit: null, pinned: false,      // pinned: a finger opened the card, it stays until the next tap
             mouseScreen: { x: 0, y: 0 },
             bayonetCooldown: 0,
-            bombCooldown: 0, aimingBomb: false, aimDown: false,
+            bombCooldown: 0, aimingBomb: false, aimDown: false, aimingArty: false, pickingLeader: false, pointerOnCanvas: true,
             houseGap: 0,                            // the garrison falls back into the house one man at a time
             battleEnded: false,
             phase: 'prep', phaseLeft: 0,            // prep, assault, turn, counter; seconds left where there is a clock
@@ -664,7 +670,7 @@
         const selSummaryEl = document.getElementById('sel-summary');
         const btnBayonet = document.getElementById('btn-bayonet');
         const bayonetLabel = document.getElementById('bayonet-label'), bombCount = document.getElementById('bomb-count');
-        document.getElementById('squad-cards').innerHTML = SQUADS.map((s) => `<button id="squad-${s.no}" class="squad-card" style="--squad:${s.css}"><span class="text-[11px] font-bold"><span style="color:${s.css}">${s.no}. MANGA</span> <span id="squad-${s.no}-count" class="text-slate-100"></span></span><span id="squad-${s.no}-pips" class="pips"></span><span id="squad-${s.no}-leader" class="text-[10px] text-slate-300"></span><span id="squad-${s.no}-doing" class="text-[10px] text-slate-400"></span></button>`).join('');
+        document.getElementById('squad-cards').innerHTML = SQUADS.map((s) => `<button id="squad-${s.no}" class="squad-card" style="--squad:${s.css}" title="${s.no}. mangayı seç"><span class="text-[11px] font-bold"><span style="color:${s.css}">${s.no}. MANGA</span> <span id="squad-${s.no}-count" class="text-slate-100"></span></span><span id="squad-${s.no}-pips" class="pips"></span><span id="squad-${s.no}-leader" class="text-[10px] text-slate-300"></span><span id="squad-${s.no}-doing" class="text-[10px] text-slate-400"></span></button>`).join('') + `<button id="squad-tank" class="squad-card" title="Mark I tankını seç"><span class="text-[11px] font-bold" style="color:#fcd34d">TANK</span><span id="squad-tank-count" class="text-slate-100"></span><span class="text-[10px] text-slate-400">Iron Duke</span></button>`;
         const phaseTitle = document.getElementById('phase-title'), phaseNote = document.getElementById('phase-note'), phaseGrip = document.getElementById('phase-grip');
         const btnBomb = document.getElementById('btn-bomb'), bombLabel = document.getElementById('bomb-label'), hudGun = document.getElementById('hud-mg');
         const btnPromote = document.getElementById('btn-promote');
@@ -761,6 +767,8 @@
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarsePointer ? 1.25 : 1.5));
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFShadowMap;
+        renderer.shadowMap.autoUpdate = false;
+        renderer.shadowMap.needsUpdate = true;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.16;
         let fxLightScale = 1;
@@ -1402,11 +1410,7 @@
             add(new THREE.BoxGeometry(0.95, 1.75, 0.1), bareWoodMat, 0, 0.87, d / 2 + 0.03);
             add(new THREE.BoxGeometry(1.5, 0.16, 0.7), roofMat, 0, 2.0, d / 2 + 0.3);
 
-            if (lit) {
-                const light = new THREE.PointLight(0xff9233, 7.5, 18, 1.5);
-                light.position.set(0, h * 0.65, d / 2 + 1.6); g.add(light);
-                flickerLights.push({ light, base: 7.5, phase: Math.random() * 10 });
-            }
+            if (lit) halo(x, getTerrainHeight(x, z) + h * 0.55, z + d * 0.4, 7, HALO_WARM, 0.28, 0.08);
             scene.add(g);
         }
         const withSnowBrick = withSnow(new THREE.MeshStandardMaterial({ map: brickMat.map, roughness: 0.9 }), 0.9);
@@ -1771,9 +1775,7 @@
         for (const c of CRATERS) {
             if (!c.burning) continue;
             const y = getTerrainHeight(c.x, c.z);
-            const fl = new THREE.PointLight(0xff6a1e, 20.0, 22, 1.4); fl.position.set(c.x, y + 1.6, c.z); scene.add(fl);
-            flickerLights.push({ light: fl, base: 20.0, phase: Math.random() * 10 });
-            fires.push({ x: c.x, y: y + 0.15, z: c.z, size: 1.15, rate: 22, smoke: 3.4 }); halo(c.x, y + 0.8, c.z, 9, HALO_FIRE, 0.4, 0.16);
+            fires.push({ x: c.x, y: y + 0.15, z: c.z, size: 1.15, rate: 22, smoke: 3.4 }); halo(c.x, y + 0.8, c.z, 9, HALO_FIRE, 0.55, 0.16);
             for (let i = 0; i < 5; i++) { const logMat = new THREE.MeshStandardMaterial({ color: 0x14100d, emissive: 0x5a1804, emissiveIntensity: 0.8, roughness: 1 }); bloomMats.push({ mat: logMat, low: 0.8, high: 2.6 }); const log = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 1.5 + Math.random(), 5), logMat); log.position.set(c.x + Math.cos(i * 1.3) * 0.5, y + 0.25, c.z + Math.sin(i * 1.3) * 0.5); log.rotation.set(Math.random() * 1.2 - 0.6, i * 1.3, 1.1 + Math.random() * 0.4); scene.add(log); }
         }
 
@@ -1788,6 +1790,7 @@
         env.scale.set(0.75, 0.78, 1.85); env.castShadow = true; balloonGroup.add(env);
         const bsk = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.75, 0.85), darkWoodMat); bsk.position.set(0, -4.0, 0.4); balloonGroup.add(bsk);
         scene.add(balloonGroup);
+        const tetherEnd = new THREE.Vector3();
         const tetherLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([balloonAnchor, balloonGroup.position.clone()]), new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.5 }));
         scene.add(tetherLine);
 
@@ -2165,7 +2168,7 @@
                 this.root.add(this.hitbox); unitHitboxes.push(this.hitbox);
 
                 const rg = new THREE.RingGeometry(2.7, 3.0, 42); rg.rotateX(-Math.PI / 2);
-                this.selRing = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+                this.selRing = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
                 this.selRing.position.y = 0.14; this.selRing.visible = false; this.root.add(this.selRing);
 
                 this.targetPos = null; this.focusTarget = null;
@@ -2315,7 +2318,7 @@
                 for (let i = 0; i < 5; i++) smoke.add(muzzleWorld.x, muzzleWorld.y, muzzleWorld.z, { vx: ahead.x * (2 + i * 1.3) + around(0.4), vy: 0.4, vz: ahead.z * (2 + i * 1.3) + around(0.4), size: 0.5, grow: 2.2, life: 1.5, alpha: 0.5, color: POWDER, drag: 2 });
                 state.shake = Math.min(1, state.shake + 0.18);
 
-                const shellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), shellMaterial(0xfef08a));
+                const shellMesh = takeShell(0xfef08a, false);
                 shellMesh.position.copy(muzzleWorld); scene.add(shellMesh);
                 const wide = SHELL.spread * (this.speed > 0.5 ? 1.8 : 1); // firing on the move is guesswork
                 const aimPoint = target.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * wide, 0.4, (Math.random() - 0.5) * wide)), s = target.atPost;
@@ -3264,7 +3267,7 @@
             updateBars() {
                 const shaken = this.morale < MORALE_SHAKEN, close = this.selected && state.selectedUnits.size <= 8, showHp = close || this.hp < this.maxHp, showMorale = close || shaken || !!this.panic; // thirty full bars would only hide the men
                 const at = this.root.position;
-                if (this.selected) ringField.add(at.x, at.y + 0.08, at.z, 1, 1, 1, this.squad ? this.squad.color : 0x34d399);
+                if (this.selected) ringField.add(at.x, at.y + 0.08, at.z, 1.28, 1, 1.28, this.squad ? this.squad.color : 0x34d399);
                 if (this.auraColor) { const s = 1.34 + Math.sin(state.time * 3.5) * 0.08; ringField.add(at.x, at.y + 0.06, at.z, s, 1, s, this.auraColor); }
                 if (showHp) drawBar(at, 1.85, 1, this.hp / this.maxHp, this.team === 'friendly' ? (this.hp / this.maxHp > 0.4 ? 0x34d399 : 0xfbbf24) : 0xfb7185);
                 if (showMorale) drawBar(at, 1.72, 0.7, this.morale / 100, this.panic ? 0xef4444 : shaken ? 0xf59e0b : 0x60a5fa);
@@ -3338,7 +3341,7 @@
                         if (u.team === this.team || !u.alive || u.surrendered) continue;
                         const d = this.root.position.distanceTo(u.root.position), s = d + (u.type === 'tank' ? 14 : 0) + (u.panic === 'flee' ? 8 : 0), c = s + (!!u.indoors !== !!this.indoors ? 4 : 0);
                         if (c < close) { close = c; this.nearestEnemy = u; }
-                        if (s < score && sees(this, u)) { score = s; this.target = u; }
+                        if (d < RIFLE_RANGE + 8 && s < score && sees(this, u)) { score = s; this.target = u; }
                     }
                     if (this.team === 'friendly' && fieldGun && fieldGun.alive) { const d = this.root.position.distanceTo(fieldGun.root.position); if (d < RIFLE_RANGE + 10 && (!this.target || d < this.root.position.distanceTo(this.target.root.position))) this.target = fieldGun; }
                     if (this.target) this.lastSeen = state.time;
@@ -3697,14 +3700,14 @@
             fieldGun.cd -= dt; if (fieldGun.cd > 0) return; fieldGun.cd = 7.2 + Math.random();
             const from = fieldGun.root.position.clone().add(new THREE.Vector3(0, 1.1, 0.8));
             const aim = tankUnit.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, 0.6, (Math.random() - 0.5) * 2.4));
-            const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), shellMaterial(0xfca5a5));
+            const mesh = takeShell(0xfca5a5, true);
             mesh.position.copy(from); scene.add(mesh);
             sfx.playCannon(from); flashLight(from, 0xffb84d, 22, 16, 0.1); spawnMuzzleFlash(from, 2.4);
             shells.push({ mesh, start: from, target: aim, attacker: null, antiTank: true, t: 0, duration: Math.max(0.35, from.distanceTo(aim) / 38) });
             showToast('Sahra topu tanka ateş ediyor.', 1800);
         }
         function callArtyAt(cx, cy) {
-            const hit = raycastAt(cx, cy).groundHits[0]; state.aimingArty = false;
+            const hit = raycastAt(cx, cy).groundHits[0]; state.aimingArty = false; refreshAimBanner();
             if (!hit || state.artyLeft <= 0 || state.phase === 'prep' || state.battleEnded) return;
             state.artyLeft--; state.artyDue = { x: hit.point.x, z: hit.point.z, t: 2.1 };
             const btn = document.getElementById('btn-arty'); if (btn) btn.textContent = `TOPÇU ${state.artyLeft}`;
@@ -3774,7 +3777,7 @@
             const men = units.filter((u) => u.type === 'infantry'), ours = men.filter((u) => u.team === 'friendly'), theirs = men.filter((u) => u.team === 'enemy');
             for (const [list, lives] of [[ours, ALLIED_LIVES], [theirs, ENEMY_LIVES]]) list.forEach((u, i) => { if (!carry || u.team !== 'friendly') [u.age, u.home, u.trade] = lives[i] || lives[i % lives.length]; u.friend = list[Math.floor(i / 10) * 10 + FRIENDS[i % 10]] || list[(i + 1) % list.length] || null; });
             theirs[10].friend = theirs[11]; theirs[11].friend = theirs[10]; theirs[12].friend = null; // the machine gunner and his loader
-            selectByFilter('all'); updateBombButton(); startPrep();
+            if (squads[0]) selectSquads([squads[0]]); updateBombButton(); startPrep();
         }
 
         // Whoever is fittest to lead: veterans first, then the steadiest. A man in panic leads nobody.
@@ -3798,10 +3801,15 @@
             sfx.init();
             const headless = squads.filter((s) => (!s.leader || !s.leader.alive) && s.men.some((u) => u.alive));
             if (!headless.length) { showToast('Üç manganın da komutanı başında.', 2200); return; }
-            const at = state.hoveredUnit, squad = at && headless.includes(at.squad) ? at.squad : headless.find((s) => s.men.some((u) => u.selected)) || headless[0];
-            const man = at && at.squad === squad && at.alive && !at.panic ? at : bestLeader(squad);
-            if (!man) { showToast(`${squad.no}. manga panikte, komutayı alacak kimse yok!`, 2600); return; }
-            if (man.takeCommand(1)) showToast(`${man.name} artık ${squad.no}. manganın onbaşısı.`);
+            state.pickingLeader = !state.pickingLeader;
+            refreshAimBanner();
+            showToast(state.pickingLeader ? 'Komutan olacak askere tıkla.' : 'Komutan seçimi kapandı.', 2200);
+        }
+        function appointAt(x, y) {
+            const man = unitNear(x, y, 16, (u) => u.team === 'friendly' && u.squad && (!u.squad.leader || !u.squad.leader.alive));
+            state.pickingLeader = false; refreshAimBanner();
+            if (!man || man.panic) { showToast('Komutansız mangadan bir asker seç.', 2000); return; }
+            if (man.takeCommand(1)) showToast(`${man.name} artık ${man.squad.no}. manganın onbaşısı.`);
         }
 
         function triggerBayonetCharge() {
@@ -3970,6 +3978,7 @@
             if (kind && state.supply < WORKS[kind].cost) { showToast(`${WORKS[kind].name} için ${WORKS[kind].cost} ikmal gerekir, ${state.supply} kaldı.`, 2200); kind = null; }
             if (kind) { sfx.init(); setBombAim(false); } state.tool = kind; ghost.visible = false; updateBuildRow();
             if (kind) showToast(`${WORKS[kind].name}: ${onTouch() ? 'kurulacağı yere dokun' : 'yerine tıkla, sağ tık vazgeçer'}.`, 2400);
+            refreshAimBanner();
         }
         function updateGhost(over = true) {
             const hit = over && raycastAt(state.mouseScreen.x, state.mouseScreen.y).groundHits[0]; ghost.visible = !!hit; if (!hit) return;
@@ -4075,7 +4084,7 @@
                 state.assaultStuck = fit < 4 ? (state.assaultStuck || 0) + dt : 0;
                 if (state.assaultStuck > 18) { endBattle(false, true); return; }
             }
-            if (state.phase === 'turn') { state.phaseLeft = Math.max(0, state.phaseLeft - Math.min(frameDt, 1)); if (state.phaseLeft <= 0) startCounter(); }
+            if (state.phase === 'turn') { state.phaseLeft = Math.max(0, state.phaseLeft - dt); if (state.phaseLeft <= 0) startCounter(); }
             updateCounter(dt);
         }
 
@@ -4144,15 +4153,16 @@
                 `;
             }
 
-            if (html !== cardShown) dossierTooltip.innerHTML = cardShown = html;
+            if (html !== cardShown) { dossierTooltip.innerHTML = cardShown = html; dossierTooltip.dataset.w = ''; }
             dossierTooltip.style.display = 'block';
-            const pad = 16;
-            const w = dossierTooltip.offsetWidth, h = dossierTooltip.offsetHeight;
+            if (!dossierTooltip.dataset.w) { dossierTooltip.dataset.w = String(dossierTooltip.offsetWidth); dossierTooltip.dataset.h = String(dossierTooltip.offsetHeight); }
+            const pad = 16, w = +dossierTooltip.dataset.w, h = +dossierTooltip.dataset.h;
             let lx = state.mouseScreen.x + pad, ly = state.mouseScreen.y + pad;
             if (lx + w > window.innerWidth - 6) lx = state.mouseScreen.x - w - pad;
             ly = Math.max(6, Math.min(ly, window.innerHeight - h - 6));
-            dossierTooltip.style.left = `${lx}px`;
-            dossierTooltip.style.top = `${ly}px`;
+            dossierTooltip.style.left = '0px';
+            dossierTooltip.style.top = '0px';
+            if (!state.pinned) dossierTooltip.style.transform = `translate(${lx}px, ${ly}px)`;
         }
 
         const wpGeo = new THREE.RingGeometry(0.55, 0.85, 24); wpGeo.rotateX(-Math.PI / 2);
@@ -4176,11 +4186,24 @@
             const selInf = selArr.filter(u => u.type === 'infantry');
 
             const chosen = squads.filter(isPicked).map((s) => `${s.no}.`), parts = [...(chosen.length === 3 ? ['bütün mangalar'] : chosen.length ? [`${chosen.join(' ve ')} manga`] : []), ...(hasTank ? ['Mark I "Iron Duke"'] : [])];
-            selSummaryEl.textContent = parts.length ? `Seçili: ${parts.join(' + ')} (${selInf.length} asker)` : 'Bir manga seç, sonra haritada yerini göster.';
+            const doing = squads.filter(isPicked).map((s) => squadDoing(s)[0]).filter((v, i, a) => a.indexOf(v) === i).join(', ');
+            selSummaryEl.textContent = parts.length ? `${parts.join(' + ')} · ${selInf.length} asker${doing ? ' · ' + doing : ''}` : 'Bir manga veya tank seç.';
             updateSquadCards();
 
-            btnPromote.disabled = !squads.some((s) => (!s.leader || !s.leader.alive) && s.men.some((u) => u.alive)); btnPromote.style.display = btnPromote.disabled ? 'none' : ''; // only there when a squad has lost its leader
+            const tankOnly = hasTank && selInf.length === 0;
+            for (const id of ['btn-cover', 'btn-bayonet', 'btn-bomb']) { const b = document.getElementById(id); if (b) b.hidden = tankOnly; }
+            btnPromote.disabled = !squads.some((s) => (!s.leader || !s.leader.alive) && s.men.some((u) => u.alive)); btnPromote.style.display = btnPromote.disabled ? 'none' : '';
             btnBayonet.disabled = selInf.length === 0 || state.bayonetCooldown > 0;
+            refreshAimBanner();
+        }
+        function refreshAimBanner() {
+            const on = !!(state.tool || state.aimingBomb || state.aimingArty || state.pickingLeader);
+            document.body.classList.toggle('aiming', on);
+            const banner = document.getElementById('aim-banner');
+            if (banner) banner.textContent = state.pickingLeader ? 'Komutan olacak askere tıkla · Esc vazgeç' : 'Haritaya sol tıkla · sağ tık veya Esc vazgeç';
+            document.getElementById('btn-bomb')?.classList.toggle('armed', !!state.aimingBomb);
+            document.getElementById('btn-arty')?.classList.toggle('armed', !!state.aimingArty);
+            document.getElementById('btn-promote')?.classList.toggle('armed', !!state.pickingLeader);
         }
 
         function checkBattleOutcome() {
@@ -4258,9 +4281,19 @@
                 const el = (part) => document.getElementById(`squad-${s.no}${part}`), alive = s.men.filter((u) => u.alive).length, [doing, alarm] = squadDoing(s);
                 el('').className = `squad-card${isPicked(s) ? ' on' : ''}${alive ? '' : ' gone'}`;
                 el('-count').textContent = `${alive}/${s.men.length}`;
-                el('-pips').innerHTML = s.men.map((u) => `<i style="background:${u.alive ? moraleColor(u.morale, u.panic) : '#334155'}"></i>`).join(''); // one dot for each man, in the colour of his morale
+                const pips = el('-pips'); if (pips.childElementCount !== s.men.length) pips.innerHTML = s.men.map(() => '<i></i>').join('');
+                s.men.forEach((u, i) => { const pip = pips.children[i], color = u.alive ? moraleColor(u.morale, u.panic) : '#334155'; if (pip.style.background !== color) pip.style.background = color; });
                 el('-leader').textContent = s.leader ? `${s.leader.rankLevel === 2 ? 'Çvş.' : 'Onb.'} ${s.leader.name}` : s.lost ? `† ${s.lost.name}` : '—';
-                const mood = alarm ? null : squadMood(s); el('-doing').innerHTML = mood ? `<span class="roomy">${doing} · </span><span style="color:${MOOD_TONE[mood.tone]}">${mood.short}</span>` : doing; el('-doing').className = `text-[10px] ${alarm ? 'alarm' : 'text-slate-400'}`;
+                const mood = alarm ? null : squadMood(s), doingEl = el('-doing'), doingText = mood ? `${doing} · ${mood.short}` : doing;
+                if (doingEl.textContent !== doingText) doingEl.textContent = doingText;
+                doingEl.className = `text-[10px] ${alarm ? 'alarm' : 'text-slate-400'}`;
+                if (mood) doingEl.style.color = MOOD_TONE[mood.tone]; else doingEl.style.color = '';
+            }
+            const tankCard = document.getElementById('squad-tank');
+            if (tankCard && tankUnit) {
+                tankCard.className = `squad-card${tankUnit.selected ? ' on' : ''}${tankUnit.alive ? '' : ' gone'}`;
+                const hp = document.getElementById('squad-tank-count'), label = tankUnit.alive ? `${Math.max(0, Math.round(tankUnit.hp / tankUnit.maxHp * 100))}%` : 'yok';
+                if (hp.textContent !== label) hp.textContent = label;
             }
         }
 
@@ -4333,9 +4366,7 @@
 
         // [C]: everyone in the picked squads goes to the nearest hiding place. Whoever finds none lies down where he is and shoots from there, until the next order.
         function pickedMen() {
-            let men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.role);
-            if (!men.length) { const squad = squads.find((s) => s.men.some((u) => u.selected)) || squads.find((s) => s.men.some((u) => u.alive && u.squad === s)); if (squad) { selectSquads([squad]); men = squad.men.filter((u) => u.alive && !u.role); } }
-            return men;
+            return [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.role);
         }
         function orderCover() {
             sfx.init(); if (state.phase === 'prep') return; const men = pickedMen(); if (!men.length) { showToast('Önce bir manga seç.', 2000); return; }
@@ -4354,8 +4385,9 @@
             return free.sort((a, b) => Math.hypot(a.x - u.root.position.x, a.z - u.root.position.z) - Math.hypot(b.x - u.root.position.x, b.z - u.root.position.z))[0] || null;
         }
         function orderDefend() {
-            sfx.init(); selectByFilter('all');
-            const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.role);
+            sfx.init();
+            const picked = [...state.selectedUnits].filter((u) => u.type === 'infantry' && u.alive && !u.role);
+            const men = picked.length ? picked : squadOf('friendly').filter((u) => u.alive && !u.role);
             for (const u of men) {
                 if (u.panic) continue; u.takeOrder(); u.focusTarget = null;
                 if (u.indoors) { const s = northWindow(u); if (s) u.goTo(s); continue; }
@@ -4388,16 +4420,18 @@
             if (state.phase === 'prep') { startAssault(); return; }
             if (state.phase === 'turn') { state.phaseLeft = 0; startCounter(); return; }
             if (state.phase === 'counter') { orderDefend(); return; }
-            sfx.init(); selectByFilter('all');
-            const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && !u.panic && !u.role), close = men.filter((u) => u.root.position.z < 1).length, left = squadOf('enemy').filter((u) => u.alive && !u.surrendered).length;
+            sfx.init();
+            const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && !u.panic && !u.role), tankOn = tankUnit && tankUnit.alive && tankUnit.selected;
+            if (!men.length && !tankOn) { showToast('Önce bir manga veya tank seç.', 2000); return; }
+            const close = men.filter((u) => u.root.position.z < 1).length, left = squadOf('enemy').filter((u) => u.alive && !u.surrendered).length;
             if (men.length && (close > men.length * 0.55 || left <= 4 && close)) {
                 for (const u of men) { u.takeOrder(); u.targetPos = u.focusTarget = u.post = null; u.hunt = true; }
-                if (tankUnit.alive) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -8); }
+                if (tankOn) { tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -8); }
                 sfx.playTrenchWhistle(men[0].root.position); sfx.playCharge(men[men.length >> 1].root.position); showToast('SON HAMLE! Siperlere ve eve giriliyor!', 3000); return;
             }
-            issueGroupOrder(new THREE.Vector3(0, getTerrainHeight(0, -7), -7), null);
-            if (tankUnit.alive) tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -4.2); // just out of reach of the bundled grenades
-            showToast('GENEL TAARRUZ! Tüm birlikler kuzeydeki çiftlik evine ilerliyor!', 3000);
+            if (men.length) issueGroupOrder(new THREE.Vector3(0, getTerrainHeight(0, -7), -7), null);
+            if (tankOn) tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -4.2); // just out of reach of the bundled grenades
+            showToast('Taarruz: seçili birlikler kuzeye ilerliyor.', 3000);
         }
 
         // Right click on the house: men go in and take the windows, the rest wait at the front
@@ -4419,11 +4453,11 @@
         function setBombAim(on) {
             if (on && state.phase === 'prep') return; if (on) { setTool(null); sfx.init(); if (state.bombCooldown > 0) on = false; else if (!bombMen().length) { showToast('Bombası kalan bir manga seç.', 2600); on = false; } }
             state.aimingBomb = on; state.aimDown = false; bombAim = null; for (const m of [aimMark, aimDot, ...aimReach]) m.visible = false; bombLabel.style.display = 'none';
-            if (on) { state.hoveredUnit = null; dossierTooltip.style.display = 'none'; showToast('Hedefi göster: yeşil menzilde, sarı koşup atarlar, kırmızı uzak.', 3200); } updateBombButton();
+            if (on) { state.hoveredUnit = null; dossierTooltip.style.display = 'none'; showToast('Hedefi göster: yeşil menzilde, sarı koşup atarlar, kırmızı uzak.', 3200); } updateBombButton(); refreshAimBanner();
         }
         function bombMen() {
             const able = (u) => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.panic && !u.surrendered && !u.role && u.bombs > 0 && !u.indoors && !u.bombOrder, chosen = [...state.selectedUnits].filter(able);
-            return chosen.length ? chosen : [...state.selectedUnits].some((u) => u.type === 'infantry') ? [] : units.filter(able);
+            return chosen;
         }
         // What lies under the pointer, and who could throw at it. Near the nest or a window the mark snaps to it, which helps a finger most.
         function updateBombAim() {
@@ -4467,12 +4501,33 @@
         // 11. INPUT HANDLERS
         // =========================================================================
         const raycaster = new THREE.Raycaster(), mouseNDC = new THREE.Vector2();
+        const canvasBox = { left: 0, top: 0, width: 1, height: 1 };
+        function syncCanvasBox() { const r = renderer.domElement.getBoundingClientRect(); canvasBox.left = r.left; canvasBox.top = r.top; canvasBox.width = r.width || 1; canvasBox.height = r.height || 1; }
+        syncCanvasBox();
+        const groundHit = { point: new THREE.Vector3() };
+        function pickGround() {
+            const o = raycaster.ray.origin, d = raycaster.ray.direction;
+            if (d.y > -0.02) return null;
+            let prevT = 0, prev = o.y - getTerrainHeight(o.x, o.z);
+            for (let i = 1; i <= 64; i++) {
+                const t = i * 3.2, x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, above = y - getTerrainHeight(x, z);
+                if (prev > 0 && above <= 0) {
+                    let a = prevT, b = t;
+                    for (let k = 0; k < 7; k++) { const m = (a + b) * 0.5, mx = o.x + d.x * m, my = o.y + d.y * m, mz = o.z + d.z * m; if (my - getTerrainHeight(mx, mz) > 0) a = m; else b = m; }
+                    const hx = o.x + d.x * b, hz = o.z + d.z * b;
+                    if (Math.abs(hx) > HALF_MAP || Math.abs(hz) > HALF_MAP) return null;
+                    groundHit.point.set(hx, getTerrainHeight(hx, hz), hz); return groundHit;
+                }
+                prevT = t; prev = above;
+            }
+            return null;
+        }
         function raycastAt(cx, cy) {
-            const rect = renderer.domElement.getBoundingClientRect();
-            mouseNDC.x = ((cx - rect.left) / rect.width) * 2 - 1;
-            mouseNDC.y = -((cy - rect.top) / rect.height) * 2 + 1;
+            mouseNDC.x = ((cx - canvasBox.left) / canvasBox.width) * 2 - 1;
+            mouseNDC.y = -((cy - canvasBox.top) / canvasBox.height) * 2 + 1;
             raycaster.setFromCamera(mouseNDC, camera);
-            return { unitHits: raycaster.intersectObjects(unitHitboxes, false), groundHits: raycaster.intersectObject(terrainMesh, false) };
+            const ground = pickGround();
+            return { unitHits: raycaster.intersectObjects(unitHitboxes, false), groundHits: ground ? [ground] : [] };
         }
 
         // The soldier or tank under the pointer, or failing that the closest one within a few pixels: from above a man is only a dozen pixels wide
@@ -4530,6 +4585,7 @@
         function touchUp(e) {
             if (!fingers.delete(e.pointerId)) return; pinch = fingers.size === 2 ? pinchNow() : null;
             const t = tap; if (!fingers.size) tap = null; if (!t || t.moved || t.held || e.type === 'pointercancel') return;
+            if (state.pickingLeader) { appointAt(t.x, t.y); return; }
             if (state.aimingArty) { callArtyAt(t.x, t.y); return; }
             if (state.tool) { placeAt(t.x, t.y); return; }
             const u = unitNear(t.x, t.y, 22, (o) => o.team === 'friendly');
@@ -4550,6 +4606,9 @@
                 state.dragStart = { x: e.clientX, y: e.clientY }; container.style.cursor = 'grabbing'; return;
             }
             if (state.aimingArty && e.button === 0) { callArtyAt(e.clientX, e.clientY); return; }
+            if (state.pickingLeader && e.button === 0) { appointAt(e.clientX, e.clientY); return; }
+            if (state.pickingLeader && e.button === 2) { state.pickingLeader = false; refreshAimBanner(); return; }
+            if (state.aimingArty && e.button === 2) { state.aimingArty = false; refreshAimBanner(); return; }
             if (state.tool && e.button === 0) { placeAt(e.clientX, e.clientY); return; } if (state.tool && e.button === 2) { setTool(null); return; }
             if (e.button === 0 && state.aimingBomb) { state.aimDown = true; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; updateBombAim(); return; }
             if (e.button === 0) { state.isMarquee = true; state.marqueeStart = { x: e.clientX, y: e.clientY }; }
@@ -4587,7 +4646,7 @@
             }
             if (state.aimingBomb) { updateBombAim(); return; }
             if (e.pointerType === 'touch') return;
-            if (state.tool) { updateGhost(e.target === renderer.domElement); return; }
+            if (state.tool) { state.pointerOnCanvas = e.target === renderer.domElement; return; }
             if (state.pinned) pinCard(null);
             if (e.target !== renderer.domElement) { state.hoveredUnit = null; updateDossierTooltip(); return; }
             const now = performance.now(); if (now - hoverAt < 40) return; hoverAt = now;
@@ -4633,14 +4692,14 @@
             if (e.code === 'KeyC') orderCover();
             if (e.code === 'KeyR') orderRetreat();
             if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
-            if (e.code === 'Escape') { setBombAim(false); setTool(null); }
+            if (e.code === 'Escape') { setBombAim(false); setTool(null); state.aimingArty = false; state.pickingLeader = false; refreshAimBanner(); }
             if (e.code === 'KeyF' && state.phase !== 'prep') openBuilding(!state.building);
             const buildKey = ['KeyN', 'KeyZ', 'KeyX', 'KeyV'].indexOf(e.code); if (buildKey >= 0 && state.building) { const kind = Object.keys(WORKS)[buildKey]; if (kind) setTool(state.tool === kind ? null : kind); }
             if (e.code === 'Space') { e.preventDefault(); triggerGeneralAssault(); }
         });
         window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
 
-        document.getElementById('btn-sel-tank').addEventListener('click', () => selectByFilter('tank'));
+        document.getElementById('squad-tank').addEventListener('click', () => selectByFilter('tank'));
         for (const { no } of SQUADS) document.getElementById(`squad-${no}`).addEventListener('click', (e) => selectSquads([squads[no - 1]], e.shiftKey || e.ctrlKey || e.metaKey));
         document.getElementById('btn-sel-all').addEventListener('click', () => selectByFilter('all'));
         document.getElementById('btn-charge').addEventListener('click', triggerGeneralAssault);
@@ -4652,7 +4711,7 @@
         for (const kind of Object.keys(WORKS)) document.getElementById(`build-${kind}`).addEventListener('click', () => setTool(state.tool === kind ? null : kind));
         document.getElementById('btn-undo').addEventListener('click', undoWork); document.getElementById('btn-ready-made').addEventListener('click', readyMade);
         document.getElementById('btn-dig').addEventListener('click', () => openBuilding(true)); document.getElementById('btn-orders').addEventListener('click', () => openBuilding(false));
-        document.getElementById('btn-arty').addEventListener('click', () => { if (state.phase === 'prep') { showToast('Topçu, savaş başlayınca çağrılır.', 2000); return; } if (state.artyLeft <= 0) { showToast('Bu savaşta topçu hakkı bitti.', 2000); return; } state.aimingArty = true; showToast('Topçunun vuracağı yere tıkla ya da dokun.', 2400); });
+        document.getElementById('btn-arty').addEventListener('click', () => { if (state.phase === 'prep') { showToast('Topçu, savaş başlayınca çağrılır.', 2000); return; } if (state.artyLeft <= 0) { showToast('Bu savaşta topçu hakkı bitti.', 2000); return; } state.aimingArty = !state.aimingArty; refreshAimBanner(); if (state.aimingArty) showToast('Topçunun vuracağı yere tıkla ya da dokun.', 2400); });
         document.getElementById('btn-begin').addEventListener('click', () => startAssault());
 
         document.getElementById('btn-audio').addEventListener('click', (e) => {
@@ -4692,10 +4751,13 @@
             const f = e.dataTransfer?.files?.[0];
             if (f && (f.name.toLowerCase().endsWith('.glb') || f.name.toLowerCase().endsWith('.gltf'))) loadCustomGLB(f);
         });
-        function shellMaterial(color) {
-            const mat = new THREE.MeshBasicMaterial({ color });
-            if (state.fx === 'high') { mat.color.multiplyScalar(2.2); mat.toneMapped = false; }
-            return mat;
+        const shellPool = [], shellGeo = new THREE.SphereGeometry(0.18, 6, 6), shellGeoSmall = new THREE.SphereGeometry(0.16, 6, 6);
+        function takeShell(color, small) {
+            const mesh = shellPool.pop() || new THREE.Mesh(shellGeo, new THREE.MeshBasicMaterial());
+            mesh.geometry = small ? shellGeoSmall : shellGeo;
+            mesh.material.color.setHex(color);
+            if (state.fx === 'high') { mesh.material.color.multiplyScalar(2.2); mesh.material.toneMapped = false; } else mesh.material.toneMapped = true;
+            scene.add(mesh); return mesh;
         }
         const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
         const n8aoPass = new N8AOPostPass(scene, camera, window.innerWidth, window.innerHeight);
@@ -4738,8 +4800,9 @@
             state.fx = mode;
             const on = mode !== 'off', bloom = mode === 'high';
             bloomPass.enabled = bloom;
-            n8aoPass.configuration.aoSamples = mode === 'low' ? 8 : 16;
-            n8aoPass.configuration.denoiseSamples = mode === 'low' ? 4 : 8;
+            n8aoPass.enabled = mode === 'high';
+            n8aoPass.configuration.aoSamples = 16;
+            n8aoPass.configuration.denoiseSamples = 8;
             applyBloomLook(bloom);
             applyLightScale(on ? 1.16 : 1);
             renderer.toneMapping = on ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
@@ -4752,10 +4815,10 @@
         }
         function drawFrame() { if (state.fx === 'off') renderer.render(scene, camera); else composer.render(); }
         const savedFx = (() => { try { return localStorage.getItem('ww1-fx'); } catch (e) { return null; } })();
-        applyFxMode(savedFx === 'high' || savedFx === 'low' || savedFx === 'off' ? savedFx : (coarsePointer ? 'low' : 'high'));
+        applyFxMode(savedFx === 'high' || savedFx === 'low' || savedFx === 'off' ? savedFx : 'low');
         document.getElementById('btn-fx').addEventListener('click', () => applyFxMode(state.fx === 'high' ? 'low' : state.fx === 'low' ? 'off' : 'high'));
 
-        window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); if (state.fx !== 'off') syncFxSize(); });
+        window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); syncCanvasBox(); if (state.fx !== 'off') syncFxSize(); });
 
         // =========================================================================
         // 12. MAIN SIMULATION LOOP
@@ -4774,7 +4837,8 @@
             if (pace.shadows) { pace.shadows = false; renderer.shadowMap.enabled = false; moonLight.castShadow = false; }
         }
         let simHold = false;
-        let frameDt = 0.016;
+        let frameDt = 0.016, simAcc = 0, shadowTick = 0;
+        const SIM_STEP = 1 / 30;
         function stepBattle(dt) {
             state.time += dt;
             if (state.bayonetCooldown > 0) state.bayonetCooldown = Math.max(0, state.bayonetCooldown - dt);
@@ -4785,7 +4849,7 @@
             state.grenadeGap -= dt; updateGrenades(dt); checkRout(dt);
             for (let i = shells.length - 1; i >= 0; i--) {
                 const s = shells[i]; s.t += dt / s.duration;
-                if (s.t >= 1) { scene.remove(s.mesh); spawnExplosion(s.target, s.attacker, SHELL.radius, SHELL.damage); shells.splice(i, 1); }
+                if (s.t >= 1) { scene.remove(s.mesh); shellPool.push(s.mesh); spawnExplosion(s.target, s.attacker, SHELL.radius, SHELL.damage); shells.splice(i, 1); }
                 else { s.mesh.position.lerpVectors(s.start, s.target, s.t); s.mesh.position.y += Math.sin(s.t * Math.PI) * 1.4; }
                 if (s.t >= 1 && s.antiTank && tankUnit && tankUnit.alive && tankUnit.root.position.distanceTo(s.target) < 5.5) tankUnit.takeDamage(480, null);
                 if (s.t >= 1 && fieldGun && fieldGun.alive && fieldGun.root.position.distanceTo(s.target) < 4.2) hurtFieldGun(46);
@@ -4793,18 +4857,24 @@
         }
         function animate() {
             requestAnimationFrame(animate);
-            const frame = clock.getDelta(), dt = Math.min(frame, 0.25); frameDt = frame;
+            const frame = clock.getDelta(); frameDt = frame;
             keepSmooth(frame);
             if (simHold) { drawFrame(); return; }
-            stepBattle(dt);
+            simAcc += Math.min(frame, 0.5);
+            let steps = 0;
+            while (simAcc >= SIM_STEP && steps < 8) { stepBattle(SIM_STEP); simAcc -= SIM_STEP; steps++; }
+            if (steps === 8) simAcc = 0;
+            const dt = Math.min(frame, 0.25);
 
-            bayonetLabel.textContent = state.bayonetCooldown > 0 ? `SÜNGÜ ${Math.ceil(state.bayonetCooldown)}s` : 'SÜNGÜ';
+            const bayonetText = state.bayonetCooldown > 0 ? `SÜNGÜ ${Math.ceil(state.bayonetCooldown)}s` : 'SÜNGÜ';
+            if (bayonetLabel.textContent !== bayonetText) bayonetLabel.textContent = bayonetText;
             fogObj.density = 0.0076 / Math.max(1, state.camZoom); // from higher up the haze would hide the men
 
             // Camera Pan/Rotate
             const panSpd = 26 * state.camZoom * dt;
-            const right = new THREE.Vector3(Math.cos(state.camYaw), 0, -Math.sin(state.camYaw));
-            const fwd = new THREE.Vector3(-Math.sin(state.camYaw), 0, -Math.cos(state.camYaw));
+            camRight.set(Math.cos(state.camYaw), 0, -Math.sin(state.camYaw));
+            camBack.set(-Math.sin(state.camYaw), 0, -Math.cos(state.camYaw));
+            const right = camRight, fwd = camBack;
             let camMoved = false;
             if (state.keys['KeyW'] || state.keys['ArrowUp']) { state.camTarget.addScaledVector(fwd, panSpd); camMoved = true; }
             if (state.keys['KeyS'] || state.keys['ArrowDown']) { state.camTarget.addScaledVector(fwd, -panSpd); camMoved = true; }
@@ -4843,7 +4913,7 @@
                     b.pos.y += dt * 0.45; barkProj.copy(b.pos).project(camera); const proj = barkProj;
                     b.x = (proj.x * 0.5 + 0.5) * window.innerWidth; b.y = (-proj.y * 0.5 + 0.5) * window.innerHeight; b.w ??= b.el.offsetWidth;
                     for (let n = 0; n < 4; n++) { const hit = barks.slice(i + 1).find(o => Math.abs(o.x - b.x) < (o.w + b.w) / 2 + 4 && Math.abs(o.y - b.y) < 22); if (!hit) break; b.y = hit.y - 23; } // stack lines that would cover each other
-                    b.el.style.left = `${b.x}px`; b.el.style.top = `${b.y}px`;
+                    b.el.style.transform = `translate(${b.x}px, ${b.y}px) translate(-50%, -100%)`;
                     if (b.life > b.maxLife * 0.7) b.el.style.opacity = '0';
                 }
             }
@@ -4859,7 +4929,8 @@
 
             balloonGroup.position.x = balloonAnchor.x + Math.sin(state.time * 0.6) * 1.3;
             balloonGroup.position.y = balloonAnchor.y + 21 + Math.cos(state.time * 0.9) * 0.6;
-            tetherLine.geometry.setFromPoints([balloonAnchor, balloonGroup.position.clone().add(new THREE.Vector3(0, -4, 0))]);
+            tetherEnd.set(balloonGroup.position.x, balloonGroup.position.y - 4, balloonGroup.position.z);
+            tetherLine.geometry.setFromPoints([balloonAnchor, tetherEnd]);
 
             biplane.position.x += 11 * dt; biplane.position.z += 3 * dt; biplane.position.y = Math.max(biplane.position.y, 36); if (albatros) albatros.update(dt, 1); else prop.rotation.z += 30 * dt;
             if (biplane.position.x > 85) biplane.position.set(-85, 38 + Math.random() * 3, -24 + Math.random() * 24);
@@ -4883,7 +4954,9 @@
                 const pct = Math.max(0, Math.round((tankUnit.hp / tankUnit.maxHp) * 100)), label = tankUnit.alive ? `${pct}%` : 'Devre dışı';
                 if (hudTankHpTxt.textContent !== label) { hudTankHpBar.style.width = `${pct}%`; hudTankHpTxt.textContent = label; }
             }
+            if (state.tool) updateGhost(state.pointerOnCanvas !== false);
             if (state.hoveredUnit) updateDossierTooltip();
+            if ((shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
 
             drawFrame();
         }
