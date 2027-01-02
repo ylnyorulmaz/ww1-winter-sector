@@ -180,9 +180,11 @@ export const shockRings = Array.from({ length: 4 }, () => { const g = new THREE.
 export function updateShockRings(dt) { for (const r of shockRings) { if (!r.mesh.visible) continue; r.age += dt / 0.34; if (r.age >= 1) { r.mesh.visible = false; continue; } const s = r.size * (0.15 + 0.85 * (1 - (1 - r.age) ** 2)); r.mesh.scale.set(s, 1, s); r.mesh.material.opacity = 0.5 * (1 - r.age) ** 1.5; } }
 
 export const BRICK = C(0x6e3a2e);
-export function spawnExplosion(pos, attacker, radius = 6.2, damage = 140, mills = false, isGrenade = mills) {
+export function spawnExplosion(pos, attacker, radius = 6.2, damage = 140, mills = false, isGrenade = mills, silentSfx = false) {
     const walled = inHouse(pos.x, pos.z), atHouse = inHouse(pos.x, pos.z, 1.3);
-    if (isGrenade) sfx.playGrenadeBlast(pos, walled, mills ? 1 : 1.15); else sfx.playExplosion(pos, radius < 4 ? 0.8 : 1);
+    if (!silentSfx) {
+        if (isGrenade) sfx.playGrenadeBlast(pos, walled, mills ? 1 : 1.15); else sfx.playExplosion(pos, radius < 4 ? 0.8 : 1);
+    }
     const k = THREE.MathUtils.clamp(radius / 4.6, 0.5, 1.3), { x, y, z } = pos;
     flashLight(pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xff8a33, 46 * k, 30, 0.45);
     glow.add(x, y + 0.5, z, { size: 5.5 * k, grow: 3 * k, life: 0.16, fadeIn: 0.01, color: FLASH });
@@ -236,13 +238,193 @@ export class InstancedOverlay {
     end() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true; }
 }
 export const barkProj = new THREE.Vector3();
-export const barField = new InstancedOverlay(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 260);
-export const ringField = new InstancedOverlay(new THREE.RingGeometry(0.42, 0.56, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), 120);
+export const barField = new InstancedOverlay(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 340);
+export const ringField = new InstancedOverlay(new THREE.RingGeometry(0.42, 0.56, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), 160);
 export const camRight = new THREE.Vector3(), camBack = new THREE.Vector3();
 export function drawBar(pos, y, height, ratio, hex) {
     const w = 0.95, full = w - 0.06, part = Math.max(0.01, ratio) * full, off = (part - full) / 2;
     barField.add(pos.x, pos.y + y, pos.z, w, 0.14 * height, 1, 0x0f172a, camera.quaternion);
     barField.add(pos.x + camRight.x * off + camBack.x * 0.02, pos.y + y + camBack.y * 0.02, pos.z + camRight.z * off + camBack.z * 0.02, part, 0.09 * height, 1, hex, camera.quaternion);
+}
+
+// =========================================================================
+// ALBATROS D.I AIR STRIKE VISUALS (Pre-allocated pools, zero per-frame alloc)
+// =========================================================================
+const airWarnRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.86, 1.0, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthTest: false, depthWrite: false })
+);
+const airWarnFill = new THREE.Mesh(
+    new THREE.CircleGeometry(0.86, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthTest: false, depthWrite: false })
+);
+const airWarnStrip = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 18.5).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthTest: false, depthWrite: false })
+);
+const airWarnStripBorder = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-1.7, 0.03, -9.25), new THREE.Vector3(1.7, 0.03, -9.25),
+        new THREE.Vector3(1.7, 0.03, 9.25), new THREE.Vector3(-1.7, 0.03, 9.25)
+    ]),
+    new THREE.LineBasicMaterial({ color: 0xfca5a5, transparent: true, opacity: 0.88, depthTest: false })
+);
+airWarnStrip.add(airWarnStripBorder);
+for (const m of [airWarnRing, airWarnFill, airWarnStrip]) { m.visible = false; m.renderOrder = 6; m.frustumCulled = false; scene.add(m); }
+
+export function setAirWarning(visible, kind, x, z, dirX, dirZ, urgent = false) {
+    if (!visible) { airWarnRing.visible = airWarnFill.visible = airWarnStrip.visible = false; return; }
+    const y = getTerrainHeight(x, z) + 0.22;
+    const pulse = 0.72 + Math.sin(state.time * 13) * 0.25;
+    if (kind === 'strafe') {
+        airWarnRing.visible = airWarnFill.visible = false;
+        airWarnStrip.visible = true;
+        airWarnStrip.position.set(x, y, z);
+        airWarnStrip.rotation.y = Math.atan2(dirX, dirZ);
+        airWarnStrip.material.color.setHex(urgent ? 0xef4444 : 0xf59e0b);
+        airWarnStrip.material.opacity = (urgent ? 0.26 : 0.17) * pulse;
+        airWarnStripBorder.material.color.setHex(urgent ? 0xfca5a5 : 0xfde68a);
+    } else {
+        airWarnStrip.visible = false;
+        airWarnRing.visible = airWarnFill.visible = true;
+        const rx = kind === 'flechette' ? 7.6 : 4.8;
+        const rz = kind === 'flechette' ? 5.6 : 4.8;
+        const yaw = kind === 'flechette' ? Math.atan2(dirX, dirZ) : 0;
+        airWarnRing.position.set(x, y, z); airWarnRing.rotation.y = yaw; airWarnRing.scale.set(rx, 1, rz);
+        airWarnFill.position.set(x, y, z); airWarnFill.rotation.y = yaw; airWarnFill.scale.set(rx, 1, rz);
+        airWarnRing.material.color.setHex(urgent ? 0xf87171 : 0xfbbf24);
+        airWarnRing.material.opacity = 0.78 * pulse;
+        airWarnFill.material.color.setHex(urgent ? 0xef4444 : 0xf59e0b);
+        airWarnFill.material.opacity = (urgent ? 0.22 : 0.13) * pulse;
+    }
+}
+
+// Pre-allocated InstancedMesh for gleaming 1916 steel Fléchette darts
+const MAX_FLECHETTES = 96;
+const flechetteGeo = new THREE.CylinderGeometry(0.022, 0.005, 1.35, 4);
+const flechetteMat = new THREE.MeshBasicMaterial({ color: 0xe2f2ff, transparent: true, opacity: 0.9 });
+const flechetteMesh = new THREE.InstancedMesh(flechetteGeo, flechetteMat, MAX_FLECHETTES);
+flechetteMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+flechetteMesh.count = 0; flechetteMesh.frustumCulled = false; scene.add(flechetteMesh);
+const flechetteDummy = new THREE.Object3D();
+const flechettePool = Array.from({ length: MAX_FLECHETTES }, () => ({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, groundY: 0, delay: 0, stuck: 0 }));
+
+export function spawnFlechetteVolley(cx, cz, alt, dirX, dirZ, rx = 7.4, rz = 5.4) {
+    const yaw = Math.atan2(dirX, dirZ), cos = Math.cos(yaw), sin = Math.sin(yaw);
+    let spawned = 0;
+    for (let i = 0; i < MAX_FLECHETTES && spawned < 76; i++) {
+        const f = flechettePool[i];
+        if (f.active) continue;
+        const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random());
+        const lx = Math.cos(a) * r * rx, lz = Math.sin(a) * r * rz;
+        const tx = cx + lx * cos + lz * sin, tz = cz - lx * sin + lz * cos;
+        const gy = getTerrainHeight(tx, tz);
+        f.active = true;
+        f.delay = Math.random() * 0.52;
+        f.x = tx - dirX * 4.5 + (Math.random() - 0.5) * 1.4;
+        f.y = alt + Math.random() * 4;
+        f.z = tz - dirZ * 4.5 + (Math.random() - 0.5) * 1.4;
+        const fallT = 0.65 + Math.random() * 0.25;
+        f.vx = (tx - f.x) / fallT;
+        f.vy = -(f.y - gy) / fallT;
+        f.vz = (tz - f.z) / fallT;
+        f.groundY = gy;
+        f.stuck = 0;
+        spawned++;
+    }
+}
+
+export function updateFlechettes(dt) {
+    let n = 0;
+    for (let i = 0; i < MAX_FLECHETTES; i++) {
+        const f = flechettePool[i];
+        if (!f.active) continue;
+        if (f.delay > 0) { f.delay -= dt; continue; }
+        if (f.stuck > 0) {
+            f.stuck -= dt;
+            if (f.stuck <= 0) { f.active = false; continue; }
+            flechetteDummy.position.set(f.x, f.groundY + 0.14, f.z);
+            flechetteDummy.rotation.set(0.15, 0, 0.1);
+            flechetteDummy.scale.set(0.75, 0.36, 0.75);
+            flechetteDummy.updateMatrix();
+            flechetteMesh.setMatrixAt(n++, flechetteDummy.matrix);
+            continue;
+        }
+        f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
+        if (f.y <= f.groundY + 0.05) {
+            f.y = f.groundY;
+            f.stuck = 0.85 + Math.random() * 0.55;
+            if (Math.random() < 0.35) {
+                smoke.add(f.x, f.groundY + 0.08, f.z, { vx: around(0.7), vy: 0.9 + Math.random() * 0.8, vz: around(0.7), gravity: -6, size: 0.22, grow: 0.4, life: 0.32, alpha: 0.55, color: DUST });
+            }
+        }
+        flechetteDummy.position.set(f.x, f.y, f.z);
+        flechetteDummy.rotation.set(0.14, 0, 0.08);
+        flechetteDummy.scale.set(1, 1.35, 1);
+        flechetteDummy.updateMatrix();
+        flechetteMesh.setMatrixAt(n++, flechetteDummy.matrix);
+    }
+    flechetteMesh.count = n;
+    flechetteMesh.visible = n > 0;
+    if (n > 0) flechetteMesh.instanceMatrix.needsUpdate = true;
+}
+
+// Pre-allocated small 1916 finned aerial bombs (2–4 max)
+const airBombGeo = mergeGeometries([
+    new THREE.SphereGeometry(0.18, 8, 7).scale(0.85, 1.65, 0.85),
+    new THREE.CylinderGeometry(0.05, 0.22, 0.28, 4).translate(0, 0.34, 0)
+]);
+const airBombMat = new THREE.MeshStandardMaterial({ color: 0x333b38, roughness: 0.5, metalness: 0.55 });
+const airBombSlots = Array.from({ length: 4 }, () => {
+    const m = new THREE.Mesh(airBombGeo, airBombMat);
+    m.visible = false; m.castShadow = true; scene.add(m);
+    return { active: false, mesh: m, sx: 0, sy: 0, sz: 0, tx: 0, ty: 0, tz: 0, t: 0, dur: 0.92, onImpact: null };
+});
+const airBlastPos = new THREE.Vector3();
+
+export function spawnAirBomb(sx, sy, sz, tx, tz, onImpact) {
+    const b = airBombSlots.find((o) => !o.active);
+    if (!b) return;
+    b.active = true;
+    b.sx = sx; b.sy = sy; b.sz = sz;
+    b.tx = tx; b.ty = getTerrainHeight(tx, tz) + 0.1; b.tz = tz;
+    b.t = 0; b.dur = 0.92;
+    b.onImpact = onImpact || null;
+    b.mesh.position.set(sx, sy, sz);
+    b.mesh.visible = true;
+    sfx.playAirBombWhistle({ x: tx, y: 12, z: tz }, b.dur);
+}
+
+export function updateAirBombs(dt) {
+    for (const b of airBombSlots) {
+        if (!b.active) continue;
+        b.t += dt / b.dur;
+        if (b.t >= 1) {
+            b.active = false; b.mesh.visible = false;
+            airBlastPos.set(b.tx, b.ty, b.tz);
+            sfx.playAirBombBlast(airBlastPos);
+            spawnExplosion(airBlastPos, null, 4.9, 112, true, false, true);
+            if (b.onImpact) b.onImpact(b.tx, b.tz);
+        } else {
+            const p = b.t;
+            // Gravity curve: horizontal velocity carries smoothly while vertical accelerates downward
+            const x = b.sx + (b.tx - b.sx) * p;
+            const z = b.sz + (b.tz - b.sz) * p;
+            const y = b.sy + (b.ty - b.sy) * (p * p);
+            b.mesh.position.set(x, y, z);
+            b.mesh.rotation.set(0.35 + p * 0.65, 0, 0);
+            if (Math.random() < dt * 26) {
+                smoke.add(x, y + 0.25, z, { size: 0.14, grow: 0.3, life: 0.4, alpha: 0.3, color: POWDER });
+            }
+        }
+    }
+}
+
+export function clearAirEffects() {
+    setAirWarning(false);
+    for (const f of flechettePool) f.active = false;
+    flechetteMesh.count = 0; flechetteMesh.visible = false;
+    for (const b of airBombSlots) { b.active = false; b.mesh.visible = false; b.onImpact = null; }
 }
 
 // The Mark I model (mark1.glb). The box tank built in code stays as the placeholder until it loads, and as the fallback.
@@ -321,7 +503,7 @@ export function applyFxMode(mode) {
     renderer.toneMappingExposure = 1.16;
     if (vignetteEl) vignetteEl.style.display = on ? 'none' : '';
     const btn = document.getElementById('btn-fx');
-    if (btn) btn.textContent = `FX: ${mode.toUpperCase()}`;
+    if (btn) btn.textContent = `Grafik: ${{ high: 'YÜKSEK', low: 'DÜŞÜK', off: 'KAPALI' }[mode] || mode.toUpperCase()}`;
     try { localStorage.setItem('ww1-fx', mode); } catch (e) {}
     if (on) syncFxSize();
 }

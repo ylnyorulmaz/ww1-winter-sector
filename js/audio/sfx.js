@@ -259,6 +259,7 @@ export const sfx = (() => {
         whistle:  { max: 2, gap: 0.380 },
         charge:   { max: 1, gap: 2.200 },
         melee:    { max: 4, gap: 0.065 },
+        air:      { max: 5, gap: 0.040 },
         far:      { max: 2, gap: 1.500 },
         ui:       { max: 3, gap: 0.040 }
     };
@@ -273,6 +274,7 @@ export const sfx = (() => {
         constructor() {
             this.ctx = null;
             this._muted = false;
+            this._paused = false;
             this.ear = { x: 0, y: 24, z: 32, rx: 1, rz: 0 };
             this.live = 0;
             this.counts = {};
@@ -291,26 +293,55 @@ export const sfx = (() => {
         set muted(val) {
             const next = !!val;
             this._muted = next;
+            this._applyOutputState();
+        }
+
+        setPaused(paused) {
+            const next = !!paused;
+            if (this._paused === next) return;
+            this._paused = next;
             if (!this.ctx || !this.master) return;
             const now = this.ctx.currentTime;
+            if (next) {
+                this.master.gain.cancelScheduledValues(now);
+                this.master.gain.setTargetAtTime(0, now, 0.018);
+                setTimeout(() => {
+                    if (this._paused && this.ctx && this.ctx.state === 'running' && this.ctx.suspend) {
+                        this.ctx.suspend().catch(() => {});
+                    }
+                }, 70);
+            } else {
+                const restore = () => this._applyOutputState();
+                if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+                    this.ctx.resume().then(restore).catch(restore);
+                } else {
+                    restore();
+                }
+            }
+        }
+
+        _applyOutputState() {
+            if (!this.ctx || !this.master) return;
+            const silent = this._muted || this._paused;
+            const now = this.ctx.currentTime;
             this.master.gain.cancelScheduledValues(now);
-            this.master.gain.setTargetAtTime(next ? 0 : MASTER_GAIN, now, next ? 0.02 : 0.035);
+            this.master.gain.setTargetAtTime(silent ? 0 : MASTER_GAIN, now, silent ? 0.02 : 0.035);
             if (this.ambienceBus) {
                 this.ambienceBus.gain.cancelScheduledValues(now);
-                this.ambienceBus.gain.setTargetAtTime(next ? 0 : 1, now, 0.025);
+                this.ambienceBus.gain.setTargetAtTime(silent ? 0 : 1, now, 0.025);
             }
             if (this.vehicleBus) {
                 this.vehicleBus.gain.cancelScheduledValues(now);
-                this.vehicleBus.gain.setTargetAtTime(next ? 0 : 1, now, 0.025);
+                this.vehicleBus.gain.setTargetAtTime(silent ? 0 : 1, now, 0.025);
             }
-            if (!next && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
+            if (!silent && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
                 this.ctx.resume().catch(() => {});
             }
         }
 
         init() {
             if (this.ctx) {
-                if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+                if (!this._paused && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
                     this.ctx.resume().catch(() => {});
                 }
                 return;
@@ -825,15 +856,15 @@ export const sfx = (() => {
         // -----------------------------------------------------------------
         // Continuous Update (called every frame from main.js)
         // -----------------------------------------------------------------
-        updateContinuous(tank, plane, closing = 0) {
+        updateContinuous(tank, plane, closing = 0, dive = 0) {
             if (!this.ctx || !this._ready) return;
             const now = this.ctx.currentTime;
             const dt = this._lastContTime > 0 ? clamp(now - this._lastContTime, 0.001, 0.1) : 0.016;
             this._lastContTime = now;
 
             const to = (param, v, tc = 0.1) => param.setTargetAtTime(v, now, tc);
-            to(this.master.gain, this._muted ? 0 : MASTER_GAIN, 0.03);
-            to(this.windGain.gain, this._muted ? 0 : 0.062, 0.35);
+            to(this.master.gain, (this._muted || this._paused) ? 0 : MASTER_GAIN, 0.03);
+            to(this.windGain.gain, (this._muted || this._paused) ? 0 : 0.062, 0.35);
 
             // --- Mark I Tank: Engine (idle <-> heavy load), Tracks (clank + squeal), Wreck Fire ---
             if (tank && this.tankEng) {
@@ -861,7 +892,7 @@ export const sfx = (() => {
                 to(this.tankTrackBed.bpf.frequency, Math.min(h.cut, 360 + 520 * rolling), 0.1);
                 to(this.tankTrackBed.pan.pan, h.pan, 0.08);
 
-                if (rolling > 0.08 && !this._muted && !(typeof document !== 'undefined' && document.hidden)) {
+                if (rolling > 0.08 && !this._muted && !this._paused && !(typeof document !== 'undefined' && document.hidden)) {
                     // Track link hit rate scales directly with tank speed
                     const stepRate = 3.6 + 6.4 * speedNorm;
                     this._trackStepAcc += dt * stepRate;
@@ -888,14 +919,16 @@ export const sfx = (() => {
                 to(this.wreckFire.g.gain, 0, 0.2);
             }
 
-            // --- Preserved Albatros D.I Biplane (Balanced mix + Doppler + Ground Bounce) ---
+            // --- Preserved Albatros D.I Biplane (Balanced mix + Doppler + Dive RPM + Ground Bounce) ---
             if (plane && this.plane) {
                 const h = this.hear(plane);
-                const planeGain = 0.092 * h.gain;
+                const dv = clamp(dive || 0, 0, 1);
+                const planeGain = 0.092 * (1 + dv * 0.55) * h.gain;
+                const baseRate = 1 / (1 - 0.14 * clamp(closing, -1, 1));
                 to(this.plane.g.gain, planeGain, 0.12);
-                to(this.plane.tone.frequency, Math.min(h.cut, 320 + 5000 * Math.exp(-h.far / 34)), 0.12);
+                to(this.plane.tone.frequency, Math.min(h.cut, 320 + 5000 * Math.exp(-h.far / 34) + dv * 1850), 0.12);
                 to(this.plane.pan.pan, h.pan, 0.08);
-                to(this.plane.src.playbackRate, 1 / (1 - 0.14 * clamp(closing, -1, 1)), 0.1);
+                to(this.plane.src.playbackRate, baseRate * (1 + dv * 0.34), 0.1);
                 to(this.plane.bounce.delayTime, clamp((2 * 1.7 * clamp(plane.y / h.far, 0.1, 1)) / AIR, 0.0008, 0.045), 0.1);
             }
         }
@@ -2349,6 +2382,237 @@ export const sfx = (() => {
             }
 
             this._scheduleRelease(release, sp.cleanup, 1.05);
+        }
+
+        // =================================================================
+        // 5. ALBATROS D.I AIR STRIKE SFX (100% Procedural Web Audio API)
+        // =================================================================
+
+        // Twin Synchronized Spandau 08/15 Aerial Strafing Burst + Snow Impact Patters
+        playAirStrafe(at) {
+            const release = this._acquire('air', true);
+            if (!release) return;
+
+            const ctx = this.ctx;
+            const sp = this._spatialOut(at, { gain: 0.56, reverb: 0.44 });
+            const t0 = ctx.currentTime + sp.h.lag;
+            const rounds = 5;
+            const gap = 0.056; // ~1050 RPM twin synchronized aerial MGs
+
+            for (let i = 0; i < rounds; i++) {
+                const ts = t0 + i * gap + rand(-0.004, 0.004);
+                const pVar = rand(0.92, 1.08);
+
+                // Overhead propeller-synchronized twin Spandau metallic bark
+                const crack = this._noiseSrc(this.whiteBuf, ts, ts + 0.042);
+                const bp = ctx.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.frequency.setValueAtTime(this._safeFreq(2450 * pVar), ts);
+                bp.frequency.exponentialRampToValueAtTime(620, ts + 0.036);
+                bp.Q.value = 1.6;
+                const cg = ctx.createGain();
+                cg.gain.setValueAtTime(0.001, ts);
+                cg.gain.linearRampToValueAtTime(0.95, ts + 0.002);
+                cg.gain.exponentialRampToValueAtTime(0.001, ts + 0.038);
+                crack.connect(bp); bp.connect(cg); cg.connect(sp.input);
+
+                // Tight mechanical breech punch
+                const punch = ctx.createOscillator();
+                punch.type = 'triangle';
+                punch.frequency.setValueAtTime(215 * pVar, ts);
+                punch.frequency.exponentialRampToValueAtTime(72, ts + 0.032);
+                const pg = ctx.createGain();
+                pg.gain.setValueAtTime(0.001, ts);
+                pg.gain.linearRampToValueAtTime(0.52, ts + 0.002);
+                pg.gain.exponentialRampToValueAtTime(0.001, ts + 0.036);
+                punch.connect(pg); pg.connect(sp.input);
+                punch.start(ts); punch.stop(ts + 0.042);
+
+                // Bullet snapping into frozen snow below (~45ms after muzzle burst)
+                const ti = ts + 0.045 + rand(0, 0.015);
+                const snow = this._noiseSrc(this.pinkBuf, ti, ti + 0.055);
+                const sbp = ctx.createBiquadFilter();
+                sbp.type = 'bandpass';
+                sbp.frequency.value = this._safeFreq(rand(620, 1450));
+                sbp.Q.value = 1.4;
+                const sg = ctx.createGain();
+                sg.gain.setValueAtTime(0.001, ti);
+                sg.gain.linearRampToValueAtTime(0.46, ti + 0.004);
+                sg.gain.exponentialRampToValueAtTime(0.001, ti + 0.048);
+                snow.connect(sbp); sbp.connect(sg); sg.connect(sp.input);
+            }
+
+            this._scheduleRelease(release, sp.cleanup, sp.h.lag + rounds * gap + 0.18);
+        }
+
+        // 1916 Steel Fléchette Rain: chilling metallic curtain whistling from sky + dart thuds/pings
+        playFlechetteRain(at) {
+            const release = this._acquire('air', true);
+            if (!release) return;
+
+            const ctx = this.ctx;
+            const sp = this._spatialOut(at, { gain: 0.62, reverb: 0.56 });
+            const t0 = ctx.currentTime + sp.h.lag;
+            const totalDur = 1.65;
+
+            // Layer 1: Eerie shimmering metallic air hiss (hundreds of finned steel darts slicing air)
+            const rush = this._noiseSrc(this.whiteBuf, t0, t0 + 1.15);
+            const rushBP = ctx.createBiquadFilter();
+            rushBP.type = 'bandpass';
+            rushBP.frequency.setValueAtTime(4800, t0);
+            rushBP.frequency.exponentialRampToValueAtTime(1650, t0 + 1.05);
+            rushBP.Q.value = 2.6;
+            const rushG = ctx.createGain();
+            rushG.gain.setValueAtTime(0.0001, t0);
+            rushG.gain.exponentialRampToValueAtTime(0.52, t0 + 0.28);
+            rushG.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.12);
+            rush.connect(rushBP); rushBP.connect(rushG); rushG.connect(sp.input);
+
+            // Layer 2: Multi-voice sweeping steel whistle harmonics (chilling high-pitched flutter)
+            for (let i = 0; i < 6; i++) {
+                const ts = t0 + i * rand(0.05, 0.11);
+                const d = rand(0.52, 0.85);
+                const o = ctx.createOscillator();
+                o.type = 'sine';
+                const fStart = rand(2900, 4900);
+                o.frequency.setValueAtTime(this._safeFreq(fStart), ts);
+                o.frequency.exponentialRampToValueAtTime(this._safeFreq(fStart * rand(0.36, 0.54)), ts + d);
+                const g = ctx.createGain();
+                g.gain.setValueAtTime(0.0001, ts);
+                g.gain.linearRampToValueAtTime(rand(0.09, 0.16), ts + d * 0.35);
+                g.gain.exponentialRampToValueAtTime(0.0001, ts + d);
+                o.connect(g); g.connect(sp.input);
+                o.start(ts); o.stop(ts + d + 0.02);
+            }
+
+            // Layer 3: Rapid hail of darts piercing snow, timber & steel helmets
+            for (let i = 0; i < 16; i++) {
+                const ti = t0 + 0.42 + Math.random() * 0.88;
+                const metallic = Math.random() < 0.34;
+                if (metallic) {
+                    const ping = ctx.createOscillator();
+                    ping.type = 'sine';
+                    ping.frequency.setValueAtTime(this._safeFreq(rand(1850, 3900)), ti);
+                    ping.frequency.exponentialRampToValueAtTime(this._safeFreq(rand(950, 1650)), ti + 0.075);
+                    const pg = ctx.createGain();
+                    pg.gain.setValueAtTime(0.001, ti);
+                    pg.gain.linearRampToValueAtTime(0.18, ti + 0.002);
+                    pg.gain.exponentialRampToValueAtTime(0.001, ti + 0.07);
+                    ping.connect(pg); pg.connect(sp.input);
+                    ping.start(ti); ping.stop(ti + 0.085);
+                } else {
+                    const imp = this._noiseSrc(this.pinkBuf, ti, ti + 0.05);
+                    const ibp = ctx.createBiquadFilter();
+                    ibp.type = 'bandpass';
+                    ibp.frequency.value = this._safeFreq(rand(420, 1300));
+                    ibp.Q.value = 1.6;
+                    const ig = ctx.createGain();
+                    ig.gain.setValueAtTime(0.001, ti);
+                    ig.gain.linearRampToValueAtTime(rand(0.22, 0.38), ti + 0.003);
+                    ig.gain.exponentialRampToValueAtTime(0.001, ti + 0.044);
+                    imp.connect(ibp); ibp.connect(ig); ig.connect(sp.input);
+                }
+            }
+
+            this._scheduleRelease(release, sp.cleanup, sp.h.lag + totalDur + 0.08);
+        }
+
+        // Compact 1916 Finned Air Bomb Drop Whistle (short, crisp pitch drop)
+        playAirBombWhistle(at, duration = 0.9) {
+            const release = this._acquire('air', true);
+            if (!release) return;
+
+            const ctx = this.ctx;
+            const dur = clamp(duration || 0.9, 0.45, 1.4);
+            const sp = this._spatialOut(at, { gain: 0.42, reverb: 0.42 });
+            const t0 = ctx.currentTime + 0.01;
+            const tEnd = t0 + dur;
+
+            const air = this._noiseSrc(this.whiteBuf, t0, tEnd + 0.03);
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(this._safeFreq(3100), t0);
+            bp.frequency.exponentialRampToValueAtTime(780, tEnd);
+            bp.Q.value = 13.5;
+
+            const whistle = ctx.createOscillator();
+            whistle.type = 'sine';
+            whistle.frequency.setValueAtTime(2950, t0);
+            whistle.frequency.exponentialRampToValueAtTime(740, tEnd);
+            const wg = ctx.createGain();
+            wg.gain.value = 0.22;
+
+            const env = ctx.createGain();
+            env.gain.setValueAtTime(0.0001, t0);
+            env.gain.exponentialRampToValueAtTime(0.92, tEnd - 0.04);
+            env.gain.linearRampToValueAtTime(0.0001, tEnd);
+
+            air.connect(bp); bp.connect(env);
+            whistle.connect(wg); wg.connect(env);
+            env.connect(sp.input);
+            whistle.start(t0); whistle.stop(tEnd + 0.02);
+
+            this._scheduleRelease(release, sp.cleanup, dur + 0.1);
+        }
+
+        // Compact 1916 Aerial Bomb Blast (punchier than Mills grenade, tighter than heavy artillery)
+        playAirBombBlast(at) {
+            const release = this._acquire('blast', true);
+            if (!release) return;
+
+            const ctx = this.ctx;
+            const pVar = rand(0.94, 1.06);
+            const sp = this._spatialOut(at, { gain: 1.12, reverb: 0.62 });
+            const t0 = ctx.currentTime + sp.h.lag;
+            const totalDur = 1.65;
+
+            const drive = ctx.createWaveShaper();
+            drive.curve = this.hardCurve;
+            drive.connect(sp.input);
+
+            // Sharp aerial detonation crack
+            const snap = this._noiseSrc(this.whiteBuf, t0, t0 + 0.11);
+            const sBP = ctx.createBiquadFilter();
+            sBP.type = 'bandpass';
+            sBP.frequency.setValueAtTime(this._safeFreq(3400 * pVar), t0);
+            sBP.frequency.exponentialRampToValueAtTime(520, t0 + 0.09);
+            sBP.Q.value = 0.85;
+            const sG = ctx.createGain();
+            sG.gain.setValueAtTime(0.001, t0);
+            sG.gain.linearRampToValueAtTime(1.15, t0 + 0.002);
+            sG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.095);
+            snap.connect(sBP); sBP.connect(sG); sG.connect(drive);
+
+            // Compact sub-bass punch (128 Hz -> 32 Hz)
+            const sub = ctx.createOscillator();
+            sub.type = 'sine';
+            sub.frequency.setValueAtTime(128 * pVar, t0);
+            sub.frequency.exponentialRampToValueAtTime(32, t0 + 0.28);
+            const subG = ctx.createGain();
+            subG.gain.setValueAtTime(0.001, t0);
+            subG.gain.linearRampToValueAtTime(1.08, t0 + 0.004);
+            subG.gain.exponentialRampToValueAtTime(0.001, t0 + 0.44);
+            sub.connect(subG); subG.connect(sp.input);
+            sub.start(t0); sub.stop(t0 + 0.48);
+
+            // Rolling snow/debris blast body
+            const body = this._noiseSrc(this.brownBuf, t0, t0 + 1.35);
+            const bLP = ctx.createBiquadFilter();
+            bLP.type = 'lowpass';
+            bLP.frequency.setValueAtTime(this._safeFreq(2100 * pVar), t0);
+            bLP.frequency.exponentialRampToValueAtTime(150, t0 + 1.15);
+            const bG = ctx.createGain();
+            bG.gain.setValueAtTime(0.001, t0);
+            bG.gain.linearRampToValueAtTime(0.92, t0 + 0.012);
+            bG.gain.exponentialRampToValueAtTime(0.001, t0 + 1.28);
+            body.connect(bLP); bLP.connect(bG); bG.connect(drive);
+
+            this.duck(at, 0.42, 0.36);
+
+            this._scheduleRelease(release, () => {
+                try { drive.disconnect(); } catch (_) {}
+                sp.cleanup();
+            }, sp.h.lag + totalDur + 0.06);
         }
     }
 

@@ -32,7 +32,9 @@ export const ALLIED_NAMES = [
     'Cecil Ward', 'Norman Hughes', 'Ralph Jenkins', 'Archie Bell', 'Wilfred Carter',
     'Bertie Simmons', 'Frank Gibson', 'Hugh Collins', 'Cyril Watts', 'Robert Fletcher',
     'Oliver Hart', 'Samuel Briggs', 'Ned Palmer', 'Victor Shaw', 'Maurice Quinn', 'Lionel Drake',
-    'Arthur Cole', 'Henry Nash', 'Philip Dunn', 'Walter Ames'
+    'Arthur Cole', 'Henry Nash', 'Philip Dunn', 'Walter Ames',
+    'Harold Mercer', 'Edwin Brooks', 'Albert Finch', 'Clifford Reed', 'Sidney Marsh',
+    'Raymond Cox', 'Douglas Hale', 'Kenneth Webb', 'Leslie Grant', 'Gilbert Stone'
 ];
 export const ENEMY_NAMES = [
     'Hans Weber', 'Otto Meyer', 'Fritz Wagner', 'Karl Becker', 'Heinrich Schulz',
@@ -51,8 +53,10 @@ export const ALLIED_LIVES = [
     [35, 'Stepney', 'eski denizci'], [19, 'Shoreditch', 'ayakkabı boyacısı'], [21, 'Shoreditch', 'mobilyacı'], [19, 'Southwark', 'bahçıvan yamağı'], [27, 'Southwark', 'bira fabrikası işçisi'],
     [30, 'Battersea', 'demiryolu makasçısı'], [20, 'Fulham', 'postacı'], [24, 'Fulham', 'bakkal'], [19, 'Deptford', 'tornacı çırağı'], [23, 'Deptford', 'kazancı'],
     [36, 'Battersea', 'boksör'], [19, 'Peckham', 'kitapçı çırağı'], [25, 'Peckham', 'duvarcı'], [20, 'Whitechapel', 'berber çırağı'], [22, 'Whitechapel', 'kemancı'],
-    [28, 'Islington', 'fırıncı'], [21, 'Camden', 'kasap'], [23, 'Hackney', 'arabacı'], [19, 'Poplar', 'liman işçisi'], [26, 'Stepney', 'marangoz'], [32, 'Lambeth', 'postacı'],
-    [27, 'Hackney', 'tornacı'], [20, 'Bethnal Green', 'çırak'], [24, 'Poplar', 'dok işçisi'], [33, 'Camden', 'arabacı']
+    [28, 'Islington', 'fırıncı'], [21, 'Camden', 'kasap'], [23, 'Hackney', 'arabacı'], [19, 'Poplar', 'liman işçisi'], [26, 'Stepney', 'marangoz'],
+    [32, 'Lambeth', 'postacı'], [27, 'Hackney', 'tornacı'], [20, 'Bethnal Green', 'çırak'], [24, 'Poplar', 'dok işçisi'], [33, 'Camden', 'arabacı'],
+    [29, 'Greenwich', 'saat tamircisi'], [20, 'Woolwich', 'demirci çırağı'], [25, 'Woolwich', 'tersane işçisi'], [22, 'Bermondsey', 'derici'], [31, 'Bermondsey', 'hamal'],
+    [21, 'Clapham', 'manav'], [24, 'Clapham', 'testere ustası'], [19, 'Bow', 'kibritçi'], [27, 'Bow', 'fırıncı'], [34, 'Mile End', 'tramvay vatmanı']
 ];
 export const ENEMY_LIVES = [
     [34, 'Karlsruhe', 'ormancı'], [19, 'Freiburg', 'saatçi çırağı'], [23, 'Freiburg', 'dülger'], [20, 'Mannheim', 'fabrika işçisi'], [25, 'Mannheim', 'vinççi'],
@@ -74,8 +78,14 @@ export const TANK_CREW = [
 
 export const MAP_SIZE = 120;
 export const HALF_MAP = MAP_SIZE / 2;
-// Three squads of ten, numbered from the left. The middle one has the sergeant, the other two a corporal (rank 2 and 1).
-export const SQUADS = [{ no: 1, place: 'Sol kanat', rank: 1, color: 0x60a5fa, css: '#93c5fd' }, { no: 2, place: 'Merkez', rank: 2, color: 0x34d399, css: '#6ee7b7' }, { no: 3, place: 'Sağ kanat', rank: 1, color: 0xfbbf24, css: '#fcd34d' }];
+// Four squads of ten with fixed identity colors matching cards, minimap, and 3D rings.
+export const SQUADS = [
+    { no: 1, place: 'Sol kanat', rank: 1, color: 0x38bdf8, css: '#38bdf8' },
+    { no: 2, place: 'Merkez', rank: 2, color: 0x4ade80, css: '#4ade80' },
+    { no: 3, place: 'Sağ kanat', rank: 1, color: 0xfacc15, css: '#facc15' },
+    { no: 4, place: 'İhtiyat kanat', rank: 1, color: 0xc084fc, css: '#c084fc' }
+];
+export const TANK_COLOR = { hex: 0xfb923c, css: '#fb923c' };
 export const RANK_BONUS = [0, 15, 25]; // extra strength of a corporal and a sergeant
 export const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.32, enemy: 0.66 };
 export const SHELL = { radius: 4.6, damage: 105, spread: 3.2, reload: 6.2 }, TANK_MG = { hit: 0.2, damage: 14 };
@@ -92,8 +102,12 @@ export const state = {
     pending: null,
     weatherEnabled: true,
     fx: 'high',
+    paused: false,
+    pauseStartedAt: 0,
+    pausedMs: 0,
     keys: {},
     camTarget: new THREE.Vector3(viewStart().x, 0, viewStart().z),
+    camFocusGoal: null,                     // smooth camera focus target { x, z }
     camYaw: Math.PI * 0.22,
     camZoom: viewStart().zoom,
     isCamDrag: false,
@@ -103,13 +117,14 @@ export const state = {
     marqueeStart: { x: 0, y: 0 },
     selectedUnits: new Set(),
     hoveredUnit: null, pinned: false,      // pinned: a finger opened the card, it stays until the next tap
+    hoverDirty: false,
     mouseScreen: { x: 0, y: 0 },
     bayonetCooldown: 0,
-    bombCooldown: 0, aimingBomb: false, aimDown: false, aimingArty: false, pickingLeader: false, pointerOnCanvas: true,
+    bombCooldown: 0, bombsLeft: 20, aimingBomb: false, aimDown: false, aimingArty: false, pickingLeader: false, pointerOnCanvas: true,
     houseGap: 0,                            // the garrison falls back into the house one man at a time
     battleEnded: false,
-    phase: 'prep', phaseLeft: 0,            // prep, assault, turn, counter; seconds left where there is a clock
-    houseOurs: false, wave: 0, waveDue: 0, reservesIn: false, farmLost: 0, turnedAt: 0,
+    phase: 'prep', phaseLeft: 0, phaseSpan: 0, phaseDeadline: 0, // FPS-independent real-time countdowns
+    houseOurs: false, wave: 0, waveDue: 0, waveDeadline: 0, reservesIn: false, farmLost: 0, turnedAt: 0,
     supply: 0, building: false, tool: null, // supply points, whether the building row is open, what is being placed
     stats: { shellsFired: 0, rallies: 0 },
     lossStage: { friendly: 0, enemy: 0 },   // how many of the 50/60/70 percent steps each side has passed
@@ -119,8 +134,28 @@ export const state = {
     artilleryTimer: 5.5,
     artilleryFlash: 0,
     chimneyTimer: 0,
-    shake: 0                                // camera shake left from the last blasts, 0..1
+    shake: 0,                               // camera shake left from the last blasts, 0..1
+    // AI-controlled Albatros D.I air strike controller (limited 1916 ammo per battle)
+    air: {
+        mode: 'patrol',                     // 'patrol' | 'telegraph' | 'strike' | 'climb' | 'recon'
+        ammo: { strafe: 3, flechette: 2, bomb: 2 },
+        cooldown: 22,
+        timer: 0,
+        kind: null,                         // 'strafe' | 'flechette' | 'bomb'
+        targetX: 0, targetZ: 0,
+        dirX: 1, dirZ: 0.25,
+        dive: 0,
+        burstsDone: 0,
+        nextBurstAt: 0,
+        dropped: false,
+        emptyNotified: false
+    }
 };
+
+// Monotonic real-world milliseconds excluding paused intervals (FPS-independent)
+export function realNow() {
+    return (state.paused ? state.pauseStartedAt : performance.now()) - state.pausedMs;
+}
 
 
 export const units = [], unitHitboxes = [];

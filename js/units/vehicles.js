@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GUN_NEST, clearLine, createArmorTexture, createTreadTexture, fires, flashLight, getTerrainHeight, insideBuilding, paintedPart, scene, sees, smoke, withSnow, buildings, glow } from '../world/world.js';
-import { SHELL, TANK_CREW, heavyGun, state, tankUnit, units, TANK_MG, ownGun, unitHitboxes } from '../core/state.js';
+import { GUN_NEST, HOUSE, clearLine, createArmorTexture, createTreadTexture, fires, flashLight, getTerrainHeight, insideBuilding, paintedPart, scene, sees, smoke, tankObstacles, withSnow, buildings, glow } from '../world/world.js';
+import { SHELL, TANK_COLOR, TANK_CREW, heavyGun, state, tankUnit, units, TANK_MG, ownGun, unitHitboxes } from '../core/state.js';
 import { TANK_BREAKDOWN_CHANCE, TANK_GUNS, TANK_LENGTH, around, nodeKey, projectPlateUVs, spawnExplosion, spawnImpact, spawnMuzzleFlash, spawnRicochetSparks, spawnSmoke, spawnTracer, spawnTwinTracks, takeShell, tankModel, BREATH, DUST, FLAME, FLASH, POWDER, SPARK, TANK_BEAM, TANK_TRACKS, shells } from '../render/render.js';
 import { boxPart, findCoverSpot, pick, shoutFrom, squadOf } from './soldier.js';
-import { build, manGun, orderCover, orderRetreat } from '../sim/battle.js';
+import { WORKS, build, manGun, orderCover, orderRetreat, works } from '../sim/battle.js';
 import { checkBattleOutcome, pathLine, showToast, updateHUD } from '../ui/hud.js';
 import { sfx } from '../audio/sfx.js';
 
@@ -89,11 +89,11 @@ export class MarkITank {
         this.hitbox.position.y = 1.25; this.hitbox.userData.unit = this;
         this.root.add(this.hitbox); unitHitboxes.push(this.hitbox);
 
-        const rg = new THREE.RingGeometry(2.7, 3.0, 42); rg.rotateX(-Math.PI / 2);
-        this.selRing = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
+        const rg = new THREE.RingGeometry(2.65, 3.08, 42); rg.rotateX(-Math.PI / 2);
+        this.selRing = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: TANK_COLOR.hex, transparent: true, opacity: 0.96, side: THREE.DoubleSide, depthWrite: false }));
         this.selRing.position.y = 0.14; this.selRing.visible = false; this.root.add(this.selRing);
 
-        this.targetPos = null; this.focusTarget = null;
+        this.targetPos = null; this.focusTarget = null; this.fireMode = 'auto';
         this.cannonCD = 0.8; this.mgCD = 0.3; this.smokeTimer = 0;
         this.lastTrackPos = this.root.position.clone(); this.speed = 0;
         // The Mark I was unreliable: now and then one just stops on the way (distance driven before the engine gives up)
@@ -263,34 +263,79 @@ export class MarkITank {
         if (this.recoil > 0) { this.recoil = Math.max(0, this.recoil - dt * 1.8); for (const b of this.barrels) { b.userData.restZ ??= b.position.z; b.position.z = b.userData.restZ - this.recoil; } }
 
         let enemyTarget = (this.focusTarget && this.focusTarget.alive) ? this.focusTarget : null;
-        if (!enemyTarget && state.phase !== 'prep') {
-            let bestD = 36;
-            for (const u of units) if (u.team === 'enemy' && u.alive && !u.surrendered) { const d = this.root.position.distanceTo(u.root.position) - (u.atGun ? 5 : 0); if (d < bestD && sees(this, u)) { bestD = d; enemyTarget = u; } }
+        if (!enemyTarget) {
+            this.focusTarget = null;
+            if (this.fireMode !== 'auto') this.fireMode = 'auto';
+            if (state.phase !== 'prep') {
+                let bestD = 36;
+                for (const u of units) if (u.team === 'enemy' && u.alive && !u.surrendered) { const d = this.root.position.distanceTo(u.root.position) - (u.atGun ? 5 : 0); if (d < bestD && sees(this, u)) { bestD = d; enemyTarget = u; } }
+            }
         }
 
+        const isHardTarget = (t) => !!(t && (t.type === 'gun' || t.isHard || t.atGun || t.indoors));
+        const mode = this.fireMode || 'auto';
+        const wantHard = isHardTarget(enemyTarget);
+
         let moveGoal = this.targetPos;
-        if (!moveGoal && this.focusTarget && this.focusTarget.alive && this.root.position.distanceTo(this.focusTarget.root.position) > 26) moveGoal = this.focusTarget.root.position;
+        if (!moveGoal && enemyTarget && enemyTarget === this.focusTarget && mode !== 'cannon_hold') {
+            const distToFocus = this.root.position.distanceTo(enemyTarget.root.position);
+            if (mode === 'crush') {
+                moveGoal = enemyTarget.root.position;
+            } else if (mode === 'mg' || (mode === 'auto' && !wantHard)) {
+                if (distToFocus > 17.5) moveGoal = enemyTarget.root.position;
+            } else if (distToFocus > 29) {
+                moveGoal = enemyTarget.root.position;
+            }
+        }
 
         let currentSpeed = 0, turnDelta = 0;
         if (moveGoal) {
             const dx = moveGoal.x - this.root.position.x, dz = moveGoal.z - this.root.position.z, dist = Math.hypot(dx, dz);
-            if (dist > 0.6) {
+            const stopDist = mode === 'crush' ? 0.5 : 0.6;
+            if (dist > stopDist) {
                 let diff = Math.atan2(dx, dz) - this.root.rotation.y;
                 while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
                 turnDelta = THREE.MathUtils.clamp(diff, -1.25 * dt, 1.25 * dt);
                 this.root.rotation.y += turnDelta;
-                currentSpeed = (this.followers() ? 2.2 : 4.4) * Math.max(0.15, Math.cos(diff)); // walking pace while men shelter behind it
+                currentSpeed = (this.followers() && mode !== 'crush' ? 2.2 : 4.4) * Math.max(0.15, Math.cos(diff)); // walking pace while men shelter behind it
                 this.root.position.x += Math.sin(this.root.rotation.y) * currentSpeed * dt;
                 this.root.position.z += Math.cos(this.root.rotation.y) * currentSpeed * dt;
                 if (this.root.position.distanceTo(this.lastTrackPos) > 0.72) { spawnTwinTracks(this.root.position, this.root.rotation.y); this.lastTrackPos.copy(this.root.position); }
             } else if (moveGoal === this.targetPos) this.targetPos = null;
         }
-        for (const b of buildings) if (insideBuilding(b, this.root.position.x, this.root.position.z, 3.4)) { // hull and tracks stay outside walls, towers and gun pits
-            const dx = this.root.position.x - b.x, dz = this.root.position.z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c, ex = b.hw + 3.4 - Math.abs(lx), ez = b.hd + 3.4 - Math.abs(lz), mx = ex < ez ? Math.sign(lx || 1) * ex : 0, mz = ex < ez ? 0 : Math.sign(lz || 1) * ez;
-            this.root.position.x += mx * b.c + mz * b.s; this.root.position.z += -mx * b.s + mz * b.c;
+        const pushBox = (b, pad) => {
+            if (!insideBuilding(b, this.root.position.x, this.root.position.z, pad)) return;
+            const dx = this.root.position.x - b.x, dz = this.root.position.z - b.z;
+            const lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c;
+            const ex = b.hw + pad - Math.abs(lx), ez = b.hd + pad - Math.abs(lz);
+            const mx = ex < ez ? Math.sign(lx || 1) * ex : 0, mz = ex < ez ? 0 : Math.sign(lz || 1) * ez;
+            this.root.position.x += mx * b.c + mz * b.s;
+            this.root.position.z += -mx * b.s + mz * b.c;
+        };
+        for (const b of buildings) pushBox(b, 3.3);
+        for (const o of tankObstacles) {
+            if (o.r) {
+                const dx = this.root.position.x - o.x, dz = this.root.position.z - o.z, d = Math.hypot(dx, dz) || 0.01, minD = o.r + 2.25;
+                if (d < minD) { this.root.position.x = o.x + (dx / d) * minD; this.root.position.z = o.z + (dz / d) * minD; }
+            } else {
+                pushBox(o, 2.35);
+            }
         }
-        for (const pit of [GUN_NEST, ownGun && ownGun.ready ? ownGun.at : null]) if (pit && Math.hypot(this.root.position.x - pit.x, this.root.position.z - pit.z) < 3.1) { const d = Math.hypot(this.root.position.x - pit.x, this.root.position.z - pit.z) || 1; this.root.position.x = pit.x + (this.root.position.x - pit.x) / d * 3.1; this.root.position.z = pit.z + (this.root.position.z - pit.z) / d * 3.1; }
-        if (heavyGun.ready && Math.hypot(this.root.position.x - GUN_NEST.x, this.root.position.z - GUN_NEST.z) < 2.4) heavyGun.wreck('Mark I makineli yuvasını ezip geçti!');
+        for (const w of works) {
+            if (w.done <= 0.1 || (w.kind !== 'bags' && w.kind !== 'gun')) continue;
+            const spec = WORKS[w.kind];
+            pushBox({ x: w.x, z: w.z, c: 1, s: 0, hw: spec.half, hd: spec.deep }, 2.1);
+        }
+        for (const pit of [GUN_NEST, ownGun && ownGun.ready ? ownGun.at : null]) if (pit && Math.hypot(this.root.position.x - pit.x, this.root.position.z - pit.z) < 3.2) { const d = Math.hypot(this.root.position.x - pit.x, this.root.position.z - pit.z) || 1; this.root.position.x = pit.x + (this.root.position.x - pit.x) / d * 3.2; this.root.position.z = pit.z + (this.root.position.z - pit.z) / d * 3.2; }
+        if (heavyGun.ready && Math.hypot(this.root.position.x - GUN_NEST.x, this.root.position.z - GUN_NEST.z) < 2.6) heavyGun.wreck('Mark I makineli yuvasını ezip geçti!');
+        // Rolling Mark I crushes enemy infantry caught directly under its tracks
+        if (currentSpeed > 1.2) {
+            for (const u of units) {
+                if (u.team !== 'enemy' || !u.alive || u.indoors || u.type !== 'infantry') continue;
+                const d = Math.hypot(u.root.position.x - this.root.position.x, u.root.position.z - this.root.position.z);
+                if (d < 2.2) { u.scare(18); u.takeDamage(85 * dt * 2.5, this); }
+            }
+        }
         this.speed = currentSpeed; this.odometer += currentSpeed * dt;
         if (this.odometer > this.breakdownAt) { this.knockOut('Motor arızalandı, yerinden kıpırdamıyor'); return; }
         this.stateLabel = enemyTarget ? (currentSpeed > 0.2 ? 'Advancing & Firing' : 'Engaging Enemy') : (currentSpeed > 0.2 ? 'Advancing' : 'Idle');
@@ -318,8 +363,13 @@ export class MarkITank {
         this.cannonCD -= dt; this.mgCD -= dt;
         if (enemyTarget) {
             const d = this.root.position.distanceTo(enemyTarget.root.position);
-            if (d < 34 && this.cannonCD <= 0) this.fireCannon(enemyTarget);
-            if (d < 19 && this.mgCD <= 0) this.fireMG(enemyTarget);
+            const allowCannon = mode === 'cannon_hold' || mode === 'crush' || (mode === 'auto' && (wantHard || !this.focusTarget));
+            const allowMG = mode === 'mg' || mode === 'crush' || (mode === 'auto' && (!wantHard || !this.focusTarget));
+            if (allowCannon && d < 36 && this.cannonCD <= 0) this.fireCannon(enemyTarget);
+            if (allowMG && d < 20 && this.mgCD <= 0) {
+                this.fireMG(enemyTarget);
+                if (mode === 'mg') this.mgCD *= 0.78;
+            }
         }
     }
 }
@@ -385,7 +435,9 @@ export const SHOUTS = {
     mgSilent: ['Makineli sustu, koşun!', 'Sustu lan, yürüyün!'],
     mgProne: ['Makineli! Yat yere!', 'Yat yat yat!', 'Kafanı kaldırma!'], mgCover: ['Siper al, siper!', 'Çukura atla!'], mgTankWalk: ['Tankın arkasına geç!', 'Tankla beraber yürü, yavaş!'], mgUp: ['Kalk, sıçra!', 'Şimdi, koş koş!'],
     tankAlone: ['Tank yalnız kaldı, bombayla gidin!', 'Piyadesi yok bunun, yürüyün!'], intoHouse: ['Eve girin, eve!', 'Pencerelere geçin!'], outOfHouse: ['Ev başımıza yıkılıyor, çıkın!'],
-    bombThrow: ['Bomba gidiyor!', 'Al bunu, sıcak sıcak!', 'Yatın, bomba!'], bombSeen: ['Bomba! Bomba!', 'El bombası lan!']
+    bombThrow: ['Bomba gidiyor!', 'Al bunu, sıcak sıcak!', 'Yatın, bomba!'], bombSeen: ['Bomba! Bomba!', 'El bombası lan!'],
+    airRaid: ['Hava saldırısı! Yatın!', 'Albatros dalıyor, siper alın!', 'Yukarıdan geliyor, başınızı eğin!'],
+    suppress: ['Baskı ateşi! Başlarını kaldırmasınlar!', 'Yoğun ateş, bastırın!']
 };
 // ---- What goes on in a man's head -------------------------------------------------------------------------
 // A mood is never rolled: it follows from what happened to this man. short: on the squad card, lines: in his own words, why: the event behind it.
@@ -464,7 +516,7 @@ export class HeavyGun {
     }
     reset(fresh = true) {
         const y = getTerrainHeight(this.at.x, this.at.z); this.base.position.set(this.at.x, y, this.at.z); this.kit.rotation.y = this.face; this.base.visible = true;
-        this.yaw = this.face; this.pitch = 0; this.opened = false; if (fresh || this.hp == null) this.hp = 100; this.ready = true; this.rounds = MG.belt; this.reloading = 0; this.burst = 0; this.shotIn = 1.5; this.pause = 1.2; this.target = null; this.scanIn = 0; this.heat = 0; this.shake = 0;
+        this.yaw = this.face; this.pitch = 0; this.opened = false; if (fresh || this.hp == null) this.hp = 100; else this.hp = Math.max(0, Math.min(100, this.hp)); this.ready = this.hp > 0; this.rounds = MG.belt; this.reloading = 0; this.burst = 0; this.shotIn = 1.5; this.pause = 1.2; this.target = null; this.scanIn = 0; this.heat = 0; this.shake = 0;
         this.crew = []; this.swapIn = 0; this.joined = 0; this.lastShot = -99; this.silentSaid = false; this.startled = 0; this.tankBursts = 0; this.tankRetry = 0; this.sawTank = false; this.bounces = 0;
         this.turret.rotation.set(0, this.face, 0); this.turret.position.set(0, 0, 0); this.gun.rotation.set(0, 0, 0); this.beltIn.visible = this.beltOut.visible = true;
     }
@@ -499,7 +551,7 @@ export class HeavyGun {
         return along > 0 && along < n && Math.abs(tx * dz - tz * dx) / n < 1.6;
     }
     // Ours fires from anywhere, so a house may stand in between. A man at a window can be hit if the window looks this way.
-    clearTo(u) { const { x, z } = this.position, q = u.root.position, s = u.indoors && u.atPost; if (s && (x - s.x) * s.nx + (z - s.z) * s.nz < 2) return false; return clearLine(x, z, q.x, q.z, 0, s ? buildings[buildings.length - 1] : null); }
+    clearTo(u) { const { x, z } = this.position, q = u.root.position, s = u.indoors && u.atPost; if (s && (x - s.x) * s.nx + (z - s.z) * s.nz < 2) return false; return clearLine(x, z, q.x, q.z, 0, s ? HOUSE.footprint : null); }
     pickTarget() {
         const { x, z } = this.position; let best = null, score = Infinity;
         for (const u of units) {

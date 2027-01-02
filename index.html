@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>WW1 Winter Sector — Assault on the Northern Farmhouse</title>
+    <title>1916 Kış Cephesi — Kuzey Çiftliği Taarruzu</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b111c'/%3E%3Cpath d='M12 40h40l-4-12H16z' fill='%23fb923c'/%3E%3Crect x='22' y='20' width='20' height='8' rx='2' fill='%23fde68a'/%3E%3Crect x='40' y='23' width='16' height='3' rx='1' fill='%23e2e8f0'/%3E%3Ccircle cx='20' cy='43' r='4' fill='%231e293b' stroke='%2394a3b8' stroke-width='2'/%3E%3Ccircle cx='32' cy='43' r='4' fill='%231e293b' stroke='%2394a3b8' stroke-width='2'/%3E%3Ccircle cx='44' cy='43' r='4' fill='%231e293b' stroke='%2394a3b8' stroke-width='2'/%3E%3C/svg%3E" />
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,9 +26,19 @@
 <body>
     <div id="canvas-container"></div>
     <div class="vignette"></div>
+    <div id="unit-badges-layer"></div>
     <div id="barks-layer"></div>
     <div id="marquee-box"></div>
     <div id="bomb-label" class="font-mono-tech" style="position:fixed;display:none;pointer-events:none;z-index:31;transform:translate(-50%,18px);font-size:11px;font-weight:700;padding:3px 8px;border-radius:5px;background:rgba(9,14,24,0.92);white-space:nowrap"></div>
+
+    <!-- Rich Command / Build Hover Tooltip -->
+    <div id="cmd-tooltip" class="font-mono-tech">
+        <div id="cmd-tip-title"></div>
+        <div id="cmd-tip-body"></div>
+    </div>
+
+    <!-- Contextual Right-Click Attack Menu -->
+    <div id="ctx-menu" class="font-mono-tech" role="menu" aria-label="Bağlamsal Saldırı Menüsü"></div>
 
     <!-- Hover Inspection Dossier Tooltip -->
     <div id="dossier-tooltip" class="rounded-xl p-3 font-mono-tech text-xs"></div>
@@ -35,21 +46,21 @@
     <!-- Drag & Drop Overlay for Custom Mark 1.glb -->
     <div id="drop-overlay" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 border-4 border-dashed border-amber-400/75 m-4 rounded-2xl">
         <div class="text-center px-8 py-6 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl">
-            <div class="text-amber-400 text-xs font-mono-tech tracking-widest uppercase mb-2">3D Asset Import</div>
+            <div class="text-amber-400 text-xs font-mono-tech tracking-widest uppercase mb-2">3D Model Aktarımı</div>
             <div class="text-2xl font-bold text-slate-100">Mark 1.glb Dosyasını Buraya Bırak</div>
             <div class="text-sm text-slate-400 mt-1">Otomatik ölçeklenip animasyonlu tank şasisine bağlanacak</div>
         </div>
     </div>
 
-    <!-- Top Tactical Bar: Forces Status + Promotion Slots + Utility Controls -->
+    <!-- Top Tactical Bar: Forces Status + Utility Controls -->
     <div id="top-bar" class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
         <div id="forces" class="hud-panel rounded-xl px-4 py-2.5 pointer-events-auto flex flex-wrap items-center gap-4">
             <div class="roomy">
                 <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
-                    <span class="font-mono-tech text-xs sm:text-sm font-bold tracking-wider text-slate-100">1916 // WINTER SECTOR</span>
+                    <span class="font-mono-tech text-xs sm:text-sm font-bold tracking-wider text-slate-100">1916 // KIŞ CEPHESİ</span>
                 </div>
-                <div class="text-[10px] font-mono-tech text-slate-400 mt-0.5">ASSAULT ON THE NORTHERN FARMHOUSE</div>
+                <div class="text-[10px] font-mono-tech text-slate-400 mt-0.5">KUZEY ÇİFTLİĞİ TAARRUZU</div>
             </div>
 
             <div class="roomy h-7 w-px bg-slate-700/80"></div>
@@ -57,18 +68,18 @@
             <!-- Friendly Forces -->
             <div class="flex items-center gap-3 font-mono-tech text-xs">
                 <div class="flex flex-col">
-                    <span class="text-[9px] text-emerald-400/80 uppercase">Allied Inf</span>
-                    <span class="font-bold text-emerald-300 whitespace-nowrap"><span id="hud-friendly-inf">10 / 10</span> <span id="hud-morale-txt" class="text-[10px] text-red-300"></span></span>
-                    <div class="flex items-center gap-1 mt-0.5" title="Ortalama moral"><span class="text-[8px] text-slate-400 uppercase">Moral</span><div class="w-12 h-1.5 rounded-full bg-slate-800 overflow-hidden border border-slate-600/60"><div id="hud-morale-bar" class="h-full transition-all duration-300" style="width: 80%"></div></div></div>
+                    <span class="text-[9px] text-emerald-400/90 uppercase font-semibold">DOST PİYADE</span>
+                    <span class="font-bold text-emerald-300 whitespace-nowrap"><span id="hud-friendly-inf">40 / 40</span> <span id="hud-morale-txt" class="text-[10px] text-red-300"></span></span>
+                    <div class="flex items-center gap-1 mt-0.5" title="Dost ortalama moral"><span class="text-[8px] text-slate-400 uppercase">Moral</span><div class="w-12 h-1.5 rounded-full bg-slate-800 overflow-hidden border border-slate-600/60"><div id="hud-morale-bar" class="h-full transition-all duration-300" style="width: 80%"></div></div></div>
                     <span id="hud-own-mg" class="roomy text-[10px] whitespace-nowrap"></span>
                 </div>
                 <div class="flex flex-col">
-                    <span class="text-[9px] text-amber-300/80 uppercase">Mark I Armor</span>
+                    <span class="text-[9px] text-orange-300/90 uppercase font-semibold">MARK I ZIRH</span>
                     <div class="flex items-center gap-1.5">
                         <div class="w-14 h-2 rounded-full bg-slate-800 overflow-hidden border border-slate-600/60">
-                            <div id="hud-tank-hp-bar" class="h-full bg-emerald-400 transition-all duration-150" style="width: 100%"></div>
+                            <div id="hud-tank-hp-bar" class="h-full bg-orange-400 transition-all duration-150" style="width: 100%"></div>
                         </div>
-                        <span id="hud-tank-hp-txt" class="font-bold text-amber-200">100%</span>
+                        <span id="hud-tank-hp-txt" class="font-bold text-orange-200">100%</span>
                     </div>
                 </div>
             </div>
@@ -78,101 +89,172 @@
             <!-- Enemy Forces -->
             <div class="font-mono-tech text-xs">
                 <div class="flex flex-col">
-                    <span class="text-[9px] text-rose-400/90 uppercase">Enemy Garrison</span>
-                    <span class="font-bold text-rose-300 whitespace-nowrap"><span id="hud-enemy-inf">10 / 10</span> <span id="hud-enemy-morale-txt" class="text-[10px] text-red-300"></span></span>
+                    <span class="text-[9px] text-rose-400/90 uppercase font-semibold">DÜŞMAN GARNİZONU</span>
+                    <span class="font-bold text-rose-300 whitespace-nowrap"><span id="hud-enemy-inf">13 / 13</span> <span id="hud-enemy-morale-txt" class="text-[10px] text-red-300"></span></span>
                     <span id="hud-mg" class="text-[10px] whitespace-nowrap"></span>
-                    <div class="flex items-center gap-1 mt-0.5" title="Ortalama moral"><span class="text-[8px] text-slate-400 uppercase">Moral</span><div class="w-12 h-1.5 rounded-full bg-slate-800 overflow-hidden border border-slate-600/60"><div id="hud-enemy-morale-bar" class="h-full transition-all duration-300" style="width: 80%"></div></div></div>
+                    <div class="flex items-center gap-1 mt-0.5" title="Düşman ortalama moral"><span class="text-[8px] text-slate-400 uppercase">Moral</span><div class="w-12 h-1.5 rounded-full bg-slate-800 overflow-hidden border border-slate-600/60"><div id="hud-enemy-morale-bar" class="h-full transition-all duration-300" style="width: 80%"></div></div></div>
                 </div>
             </div>
         </div>
 
-        <!-- Right: Utility Buttons -->
+        <!-- Right: Utility Controls + Prominent Pause Button -->
         <div id="tools" class="flex flex-wrap justify-end gap-1.5 pointer-events-auto">
             <label for="glb-input" class="roomy btn-mil cursor-pointer rounded-lg px-2.5 py-2 text-[11px] font-mono-tech font-semibold text-amber-300 flex items-center gap-1.5">
-                <span>Load Mark 1.glb</span>
+                <span>Mark 1.glb Yükle</span>
             </label>
             <input id="glb-input" type="file" accept=".glb,.gltf" class="hidden" />
-            <button id="btn-audio" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-emerald-300">Audio: ON</button>
-            <button id="btn-weather" class="roomy btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-sky-200">Snow: ON</button>
-            <button id="btn-reset-cam" class="roomy btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-slate-200">Reset Cam</button>
-            <button id="btn-fx" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-amber-200">FX: HIGH</button>
+            <button id="btn-audio" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-emerald-300" data-tip-title="Ses Aç / Kapat" data-tip-body="Tüm silah, patlama, asker sesi ve kış ambiyansını açar veya susturur.">Ses: AÇIK</button>
+            <button id="btn-weather" class="roomy btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-sky-200" data-tip-title="Kar Yağışı" data-tip-body="Kar yağışı ve cephe sisini görsel performans için açıp kapatır.">Kar: AÇIK</button>
+            <button id="btn-reset-cam" class="roomy btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-slate-200" data-tip-title="Kamera Sıfırla" data-tip-body="Kamerayı başlangıç taktik açısına ve konumuna döndürür.">Kamera Sıfırla</button>
+            <button id="btn-fx" class="btn-mil rounded-lg px-2.5 py-2 text-[11px] font-mono-tech text-amber-200" data-tip-title="Grafik Kalitesi" data-tip-body="Gölge, ışık parlaması ve kenar yumuşatma düzeyini değiştirir (YÜKSEK / DÜŞÜK / KAPALI).">Grafik: DÜŞÜK</button>
+            <button id="btn-pause" class="btn-pause rounded-lg px-3 py-2 text-[11px] font-mono-tech font-bold text-amber-100" data-tip-title="Oyunu Duraklat [Esc / Pause]" data-tip-body="Savaşı, geri sayımları ve tüm sesleri anında dondurur. Kontroller ve menüyü açar.">⏸ Duraklat</button>
         </div>
     </div>
 
-    <!-- Which part of the battle this is -->
+    <!-- Phase Banner -->
     <div id="phase-bar" class="hud-panel"><div id="phase-title"></div><div id="phase-note"></div><div id="phase-grip"><div></div></div></div>
 
     <!-- Toast Notification -->
-    <div id="toast" style="top:110px" class="fixed left-4 z-20 hud-panel rounded-lg px-3.5 py-2 text-xs font-mono-tech text-amber-200 border-amber-500/40 opacity-0 transition-opacity duration-300 pointer-events-none">
-        Ready.
+    <div id="toast" style="top:114px" class="fixed left-4 z-20 hud-panel rounded-lg px-3.5 py-2 text-xs font-mono-tech text-amber-200 border-amber-500/40 opacity-0 transition-opacity duration-300 pointer-events-none">
+        Hazır.
     </div>
     <div id="aim-banner">Haritaya sol tıkla · sağ tık veya Esc vazgeç</div>
 
-    <!-- Bottom-Left: squads and orders -->
-    <div id="deck" class="fixed bottom-3 left-3 z-20 hud-panel rounded-xl p-3 pointer-events-auto" style="width:min(640px, calc(100vw - 24px))">
-        <div id="squad-cards" class="flex gap-1.5"></div>
-        <div id="sel-summary" class="mt-2 text-[11px] font-mono-tech text-emerald-300"></div>
-        <div id="orders" class="mt-2 flex flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
-            <button id="btn-sel-all" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-semibold" title="Bütün mangaları ve tankı seçer"><span class="key">[5] </span>HEPSİ</button>
-            <button id="btn-charge" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold" title="Seçili birlikler kuzeye ilerler"><span class="key">[SPACE] </span>TAARRUZ</button>
-            <button id="btn-cover" class="btn-mil rounded-lg px-2.5 py-1.5 text-sky-200 font-bold" title="Seçili piyade en yakın sipere gider"><span class="key">[C] </span>SİPER AL</button>
-            <button id="btn-retreat" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold" title="Seçili birlik kendi hattına döner"><span class="key">[R] </span>GERİ ÇEKİL</button>
-            <button id="btn-bayonet" class="btn-bayonet rounded-lg px-2.5 py-1.5 text-rose-50 font-bold" title="Seçili piyade süngüyle yüklenir"><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
-            <button id="btn-bomb" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold" title="Sonra haritada hedefe tıkla"><span class="key">[G] </span><span id="bomb-count">BOMBA</span><span id="bomb-cd"></span></button>
-            <button id="btn-ready" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold" style="display:none" title="Mevzi süresini bitirir"><span class="key">[SPACE] </span>HAZIRIM</button>
-            <button id="btn-dig" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-bold" title="İnşa sırasını açar, emirler yerinde kalır"><span class="key">[F] </span>İNŞA</button>
-            <button id="btn-arty" class="btn-charge rounded-lg px-2.5 py-1.5 text-amber-50 font-bold" title="Sonra topçunun vuracağı yere tıkla">TOPÇU 2</button>
-            <button id="btn-promote" class="btn-promote rounded-lg px-2.5 py-1.5 text-emerald-50 font-bold" disabled title="Komutan olacak askere tıkla"><span class="key">[P] </span>KOMUTAN SEÇ</button>
+    <!-- Bottom-Left: Interactive Tactical Mini-Map -->
+    <div id="minimap-wrap" class="hud-panel rounded-xl p-2 pointer-events-auto">
+        <div class="flex items-center justify-between text-[10px] font-mono-tech text-slate-300 mb-1 px-0.5">
+            <span class="font-bold tracking-wider text-amber-300">TAKTİK HARİTA</span>
+            <span class="text-slate-400">K ↑</span>
         </div>
-        <div id="build" class="mt-2 flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
-            <div id="supply" class="rounded-lg px-2.5 py-1.5 font-bold text-amber-200 flex items-center justify-center" style="background:rgba(15,23,42,0.8)" title="İkmal puanı">İKMAL 0</div>
-            <button id="build-gun" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
-            <button id="build-trench" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
-            <button id="build-bags" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
-            <button id="build-wire" class="btn-build rounded-lg px-2.5 py-1.5 text-stone-100 font-semibold"></button>
-            <button id="btn-undo" class="btn-mil rounded-lg px-2.5 py-1.5 text-slate-200">GERİ AL</button>
-            <button id="btn-ready-made" class="plan btn-mil rounded-lg px-2.5 py-1.5 text-sky-200">HAZIR DÜZEN</button>
-            <button id="btn-orders" class="battle btn-mil rounded-lg px-2.5 py-1.5 text-slate-100 font-bold" title="İnşa sırasını kapatır"><span class="key">[F] </span>KAPAT</button>
-            <button id="btn-begin" class="before wide btn-charge rounded-lg px-3 py-1.5 text-amber-50 font-bold" title="Hazırlığı bitirir, hücum başlar"><span class="key">[SPACE] </span>SAVAŞA BAŞLA</button>
+        <div class="relative rounded-lg overflow-hidden border border-slate-600/60 bg-slate-950">
+            <canvas id="minimap" width="190" height="190"></canvas>
         </div>
-        <div id="help-mouse" class="roomy mt-1.5 pt-1.5 border-t border-slate-700/60 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
-            <span><strong class="text-slate-200">1 2 3 / tıkla:</strong> manga seç</span>
-            <span><strong class="text-slate-200">Shift+1 2 3:</strong> ekle</span>
-            <span><strong class="text-slate-200">Sağ tık:</strong> yürü, ateş et, eve gir</span>
-            <span><strong class="text-slate-200">Üstüne gel:</strong> asker kartı</span>
-            <span><strong class="text-slate-200">WASD Q E:</strong> kamera</span>
-        </div>
-        <div id="help-touch" class="roomy mt-1.5 pt-1.5 border-t border-slate-700/60 flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
-            <span><strong class="text-slate-200">Mangaya dokun:</strong> seç</span><span><strong class="text-slate-200">Yere dokun:</strong> yürüsünler</span><span><strong class="text-slate-200">Düşmana dokun:</strong> ateş</span><span><strong class="text-slate-200">Basılı tut:</strong> asker kartı</span><span><strong class="text-slate-200">Kaydır, iki parmak:</strong> kamera</span>
+        <div class="text-[9px] font-mono-tech text-slate-400 mt-1 flex justify-between px-0.5">
+            <span>Sol: Kamera</span>
+            <span>Sağ: Emir</span>
         </div>
     </div>
 
-    <!-- Victory / Defeat Overlay Modal -->
+    <!-- Bottom-Right: Fixed-Height Non-Shifting Squad & Command Deck -->
+    <div id="deck" class="fixed bottom-3 right-3 z-20 hud-panel rounded-xl p-3 pointer-events-auto">
+        <div id="squad-cards" class="grid grid-cols-5 gap-1.5"></div>
+        <div id="sel-summary" class="mt-2 text-[11px] font-mono-tech text-emerald-300 truncate"></div>
+
+        <!-- Fixed-Height Action Grid: zero layout shift across all phases & build/orders toggles -->
+        <div id="deck-controls" class="mt-2">
+            <!-- Left 8-slot grid: swaps cleanly between Orders and Build in the exact same height -->
+            <div id="deck-main-grid">
+                <div id="orders" class="cmd-grid font-mono-tech text-[11px]">
+                    <button id="btn-sel-all" class="btn-mil rounded-lg font-semibold text-slate-100" data-tip-title="[6] HEPSİ" data-tip-body="Dört piyade mangasını ve Mark I tankını aynı anda seçer."><span class="key">[6] </span>HEPSİ</button>
+                    <button id="btn-cover" class="btn-mil rounded-lg font-bold text-sky-200" data-tip-title="[C] SİPER AL" data-tip-body="Seçili mangayı en yakın krater veya siper hattına yatırır, gelen hasarı azaltır."><span class="key">[C] </span>SİPER AL</button>
+                    <button id="btn-retreat" class="btn-mil rounded-lg font-bold text-slate-100" data-tip-title="[R] GERİ ÇEKİL" data-tip-body="Seçili birlikleri kendi siper hattına çekip nefes aldırır ve moralini toparlar."><span class="key">[R] </span>GERİ ÇEKİL</button>
+                    <button id="btn-bayonet" class="btn-bayonet rounded-lg font-bold text-rose-50" data-tip-title="[B] SÜNGÜ HÜCUMU" data-tip-body="Siper düdüğüyle seçili piyadeyi yakın dövüş hücumuna kaldırır (14 sn bekleme)."><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
+                    <button id="btn-bomb" class="btn-charge rounded-lg font-bold text-amber-50" data-tip-title="[G] EL BOMBASI" data-tip-body="Seçili askerlerin hedef siper, makineli yuvası veya pencereye Mills bombası atmasını sağlar."><span class="key">[G] </span><span id="bomb-count">BOMBA ×20</span><span id="bomb-cd"></span></button>
+                    <button id="btn-arty" class="btn-charge rounded-lg font-bold text-amber-50" data-tip-title="SAHRA TOPÇUSU" data-tip-body="Haritada seçtiğin noktaya 2 saniye içinde 5 mermilik yoğun topçu barajı indirir.">TOPÇU 2</button>
+                    <button id="btn-dig" class="btn-build rounded-lg font-bold text-stone-100" data-tip-title="[F] İNŞA" data-tip-body="İkmal puanıyla siper, kum torbası, dikenli tel veya Vickers makineli yuvası kurar."><span class="key">[F] </span>İNŞA</button>
+                    <button id="btn-promote" class="btn-promote rounded-lg font-bold text-emerald-50" disabled data-tip-title="[P] KOMUTAN SEÇ" data-tip-body="Komutanını kaybeden mangadan bir askeri onbaşı yapıp moral ve emir hızını geri kazandırır."><span class="key">[P] </span>KOMUTAN</button>
+                </div>
+
+                <div id="build" class="cmd-grid font-mono-tech text-[11px]">
+                    <div id="supply" class="supply-pill rounded-lg font-bold text-amber-200 flex items-center justify-center" title="Kalan ikmal puanı">İKMAL 100</div>
+                    <button id="build-gun" class="btn-build rounded-lg font-semibold text-stone-100" data-tip-title="[N] MAKİNELİ YERİ (40 İkmal)" data-tip-body="Kum torbalı Vickers ağır makineli yuvası kurar; yakındaki iki asker başına geçer."></button>
+                    <button id="build-trench" class="btn-build rounded-lg font-semibold text-stone-100" data-tip-title="[Z] SİPER (25 İkmal)" data-tip-body="4 askerlik güçlü siper kazar; piyadeye en yüksek ateş koruması ve moral desteği verir."></button>
+                    <button id="build-bags" class="btn-build rounded-lg font-semibold text-stone-100" data-tip-title="[X] KUM TORBASI (10 İkmal)" data-tip-body="Hızlı kurulan 3 kişilik kum torbası mevzisi yerleştirir, tüfek ateşini yarı yarıya keser."></button>
+                    <button id="build-wire" class="btn-build rounded-lg font-semibold text-stone-100" data-tip-title="[V] DİKENLİ TEL (10 İkmal)" data-tip-body="Karşı taarruzda kuzeyden gelen düşman piyadesini yavaşlatacak tel engeli çeker."></button>
+                    <button id="btn-undo" class="btn-mil rounded-lg font-semibold text-slate-200" data-tip-title="GERİ AL" data-tip-body="Son yerleştirdiğin mevziyi kaldırır ve ikmal puanını eksiksiz iade eder.">GERİ AL</button>
+                    <button id="btn-ready-made" class="btn-mil rounded-lg font-semibold text-sky-200" data-tip-title="HAZIR DÜZEN" data-tip-body="Kalan ikmal puanıyla önerilen siper, kum torbası ve Vickers savunma düzenini otomatik kurar.">HAZIR DÜZEN</button>
+                    <button id="btn-orders" class="btn-mil rounded-lg font-bold text-slate-100" data-tip-title="[F] EMİRLERE DÖN" data-tip-body="İnşa menüsünü kapatır ve birlik emir butonlarına geri döner."><span class="key">[F] </span>EMİRLER</button>
+                </div>
+            </div>
+
+            <!-- Right dedicated column: Single primary [SPACE] button, visually separated so it NEVER shifts! -->
+            <div id="primary-action-col" class="font-mono-tech">
+                <button id="btn-charge" class="btn-primary-space rounded-lg font-bold text-amber-50" data-tip-title="[SPACE] ANA HAMLE" data-tip-body="Hazırlıkta savaşı başlatır; hücumda genel taarruza, mevzi çevirmede karşı taarruza, savunmada kuzey hattına geçirir.">
+                    <span class="key text-[10px] opacity-85">[SPACE]</span>
+                    <span id="btn-charge-label" class="text-xs tracking-wide">SAVAŞA BAŞLA</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="help-mouse" class="roomy mt-2 pt-1.5 border-t border-slate-700/60 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
+            <span><strong class="text-slate-200">1-4:</strong> manga · <strong class="text-slate-200">5:</strong> tank · <strong class="text-slate-200">6:</strong> hepsi</span>
+            <span><strong class="text-slate-200">Düşmana sol tık:</strong> saldır</span>
+            <span><strong class="text-slate-200">Düşmana sağ tık:</strong> saldırı menüsü</span>
+            <span><strong class="text-slate-200">Esc:</strong> duraklat</span>
+        </div>
+        <div id="help-touch" class="roomy mt-2 pt-1.5 border-t border-slate-700/60 flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
+            <span><strong class="text-slate-200">Mangaya dokun:</strong> seç</span><span><strong class="text-slate-200">Yere dokun:</strong> yürüsünler</span><span><strong class="text-slate-200">Düşmana dokun:</strong> ateş</span><span><strong class="text-slate-200">Basılı tut:</strong> asker kartı</span>
+        </div>
+    </div>
+
+    <!-- Pause Modal Overlay (Esc / Pause / ⏸ Duraklat) -->
+    <div id="pause-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+        <div class="hud-panel rounded-2xl p-6 sm:p-7 max-w-lg w-full border-amber-400/40">
+            <div class="flex items-center justify-between border-b border-slate-700/80 pb-3 mb-4">
+                <div>
+                    <div class="text-[10px] font-mono-tech tracking-widest uppercase text-amber-400">1916 // KIŞ CEPHESİ</div>
+                    <h2 class="text-2xl font-bold text-slate-100 tracking-tight mt-0.5">OYUN DURAKLATILDI</h2>
+                </div>
+                <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/35 font-mono-tech text-xs text-amber-200">⏸ DURDU</span>
+            </div>
+
+            <div class="rounded-xl bg-slate-900/85 border border-slate-700/70 p-3.5 text-xs space-y-2.5 mb-5">
+                <div>
+                    <div class="font-mono-tech text-[11px] font-bold text-amber-300 uppercase mb-1">Görev & Kazanma Koşulu</div>
+                    <p class="text-slate-300 leading-relaxed">
+                        Önce kuzeydeki çiftlik evini ele geçir, ardından 45 saniyede mevziyi kuzeye çevir.
+                        <strong class="text-emerald-300">5 savaş boyunca çiftliği tutarsan Zafer</strong>; tüm piyadeni kaybedersen veya <strong class="text-rose-300">çiftlik düşerse Yenilgi</strong>.
+                        Düşman <strong class="text-rose-300">Albatros D.I</strong> hava saldırılarına karşı siper al veya eve sığın!
+                    </p>
+                </div>
+                <div class="border-t border-slate-800 pt-2">
+                    <div class="font-mono-tech text-[11px] font-bold text-sky-300 uppercase mb-1">Kısayollar & Kontroller</div>
+                    <div class="grid grid-cols-2 gap-x-3 gap-y-1 font-mono-tech text-[11px] text-slate-300">
+                        <div><strong class="text-slate-100">[1][2][3][4]</strong> Mangalar (2× odak)</div>
+                        <div><strong class="text-slate-100">[5] / [6]</strong> Tank / Tüm birlikler</div>
+                        <div><strong class="text-slate-100">Sol tık (Düşman)</strong> Akıllı saldırı</div>
+                        <div><strong class="text-slate-100">Sağ tık (Düşman)</strong> Saldırı menüsü</div>
+                        <div><strong class="text-slate-100">[SPACE]</strong> Başla / Taarruz / Hazırım</div>
+                        <div><strong class="text-slate-100">[C] / [R]</strong> Siper al / Geri çekil</div>
+                        <div><strong class="text-slate-100">[B] / [G]</strong> Süngü / El bombası</div>
+                        <div><strong class="text-slate-100">Esc / Pause</strong> Duraklat / Devam et</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5 font-mono-tech text-xs font-bold">
+                <button id="btn-resume" class="flex-1 btn-promote rounded-xl py-3 text-emerald-50 tracking-wider cursor-pointer">▶ DEVAM ET</button>
+                <button id="btn-pause-restart" class="flex-1 btn-charge rounded-xl py-3 text-amber-50 tracking-wider cursor-pointer">↻ SAVAŞI YENİDEN BAŞLAT</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Victory / Defeat Overlay Modal (Full Turkish) -->
     <div id="outcome-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
         <div class="hud-panel rounded-2xl p-6 sm:p-8 max-w-md w-full text-center border-amber-500/40">
             <div id="outcome-badge" class="inline-block px-3 py-1 rounded-full text-xs font-mono-tech font-bold tracking-widest uppercase mb-3 bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
-                SECTOR SECURED
+                BÖLGE GÜVENDE
             </div>
-            <h2 id="outcome-title" class="text-3xl font-bold text-slate-100 tracking-tight">VICTORY</h2>
+            <h2 id="outcome-title" class="text-3xl font-bold text-slate-100 tracking-tight">ZAFER</h2>
             <p id="outcome-sub" class="text-sm text-slate-300 mt-2">
-                The northern farmhouse strongpoint has been overrun by the Mark I assault group.
+                Kuzeydeki çiftlik evi ele geçirildi.
             </p>
             <div class="grid grid-cols-3 gap-2 mt-5 p-3 rounded-xl bg-slate-900/80 border border-slate-700/70 font-mono-tech text-xs">
                 <div>
-                    <div class="text-[10px] text-slate-400 uppercase">Allied Lost</div>
+                    <div class="text-[10px] text-slate-400 uppercase">Dost Kayıp</div>
                     <div id="stat-allied-lost" class="text-lg font-bold text-emerald-300 mt-0.5">0</div>
                 </div>
                 <div>
-                    <div class="text-[10px] text-slate-400 uppercase">Enemy KIA</div>
+                    <div class="text-[10px] text-slate-400 uppercase">Düşman Kayıp</div>
                     <div id="stat-enemy-lost" class="text-lg font-bold text-rose-300 mt-0.5">10</div>
                 </div>
                 <div>
-                    <div class="text-[10px] text-slate-400 uppercase">6-pdr Shells</div>
+                    <div class="text-[10px] text-slate-400 uppercase">6-pdr Mermi</div>
                     <div id="stat-shells" class="text-lg font-bold text-amber-300 mt-0.5">0</div>
                 </div>
             </div>
             <button id="btn-restart" class="mt-6 w-full btn-charge rounded-xl py-3 text-sm font-mono-tech font-bold text-amber-50 tracking-wider shadow-xl cursor-pointer">
-                RESTART SKIRMISH
+                YENİDEN BAŞLAT
             </button>
         </div>
     </div>
