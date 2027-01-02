@@ -556,11 +556,11 @@ export class HeavyGun {
     pickTarget() {
         const { x, z } = this.position; let best = null, score = Infinity;
         for (const u of units) {
-            if (u.team === this.team || !u.alive || u.surrendered || (u.type !== 'infantry' && !(u.type === 'sniper' && u.revealed)) || u.indoors && !(this.ours && u.atPost)) continue;
+            if (u.team === this.team || !u.alive || u.surrendered || (u.type !== 'infantry' && u.type !== 'cavalry' && !(u.type === 'sniper' && u.revealed)) || u.indoors && !(this.ours && u.atPost)) continue;
             const dx = u.root.position.x - x, dz = u.root.position.z - z, d = Math.hypot(dx, dz), yaw = this.toward(dx, dz);
             if (d > MG.range || d < 1.5 || !this.inArc(yaw) || this.ours && !this.clearTo(u)) continue;
-            let s = d + (u.drill && u.drill.kind === 'prone' ? 7 : 0) + (u.cover ? 5 : 0) + (this.behindSteel(u) ? 14 : 0) + (u.panic === 'flee' ? 6 : 0) + Math.abs(yaw - this.yaw) * 5 + (u.indoors ? 9 : 0);
-            for (const o of units) if (o !== u && o.team === u.team && o.alive && o.type === 'infantry' && Math.abs(o.root.position.x - u.root.position.x) + Math.abs(o.root.position.z - u.root.position.z) < 4) s -= 0.9;
+            let s = d + (u.type === 'cavalry' ? -5.5 : 0) + (u.drill && u.drill.kind === 'prone' ? 7 : 0) + (u.cover ? 5 : 0) + (this.behindSteel(u) ? 14 : 0) + (u.panic === 'flee' ? 6 : 0) + Math.abs(yaw - this.yaw) * 5 + (u.indoors ? 9 : 0);
+            for (const o of units) if (o !== u && o.team === u.team && o.alive && (o.type === 'infantry' || o.type === 'cavalry') && Math.abs(o.root.position.x - u.root.position.x) + Math.abs(o.root.position.z - u.root.position.z) < 4) s -= 0.9;
             if (s < score) { score = s; best = u; }
         }
         return best;
@@ -639,12 +639,21 @@ export class HeavyGun {
         if (tankUnit && !this.ours) { const dx = tankUnit.root.position.x - x, dz = tankUnit.root.position.z - z, along = dx * sx + dz * cz; if (along > 0 && Math.abs(dx * cz - dz * sx) < 1.75) { stop = Math.max(1, along - 1.9); steel = true; } }
         const near = [];
         for (const u of units) {
-            if (u.team === this.team || (u.type !== 'infantry' && !(u.type === 'sniper' && u.revealed)) || !u.alive || u.surrendered || u.indoors && !(this.ours && u.atPost)) continue;
+            if (u.team === this.team || (u.type !== 'infantry' && u.type !== 'cavalry' && !(u.type === 'sniper' && u.revealed)) || !u.alive || u.surrendered || u.indoors && !(this.ours && u.atPost)) continue;
             const dx = u.root.position.x - x, dz = u.root.position.z - z, along = dx * sx + dz * cz; if (along < 1 || along > stop) continue;
-            const across = Math.abs(dx * cz - dz * sx); if (across < 1.9) u.underFire((1 - across / 2.4) * 0.16); if (across < 0.55) near.push([along, u]);
+            const across = Math.abs(dx * cz - dz * sx);
+            if (across < (u.type === 'cavalry' ? 2.4 : 1.9)) u.underFire((1 - across / 2.6) * (u.type === 'cavalry' ? 0.24 : 0.16));
+            if (across < (u.type === 'cavalry' ? 0.88 : 0.55)) near.push([along, u]);
         }
         near.sort((a, b) => a[0] - b[0]);
-        for (const [along, u] of near) if ((!this.ours || this.clearTo(u)) && Math.random() < MG.hit * (1 - along / 70) * u.exposure()) { u.takeDamage(MG.damage + Math.random() * 16, this.man('gunner') || this.crew[0]); spawnTracer(this.muzzleAt, u.root.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xffb066, 0.07); return; }
+        for (const [along, u] of near) {
+            const cavMul = u.type === 'cavalry' ? 1.85 : 1.0;
+            if ((!this.ours || this.clearTo(u)) && Math.random() < MG.hit * cavMul * (1 - along / 70) * u.exposure()) {
+                u.takeDamage(MG.damage + Math.random() * 16, this.man('gunner') || this.crew[0]);
+                spawnTracer(this.muzzleAt, u.root.position.clone().add(new THREE.Vector3(0, u.type === 'cavalry' ? 1.35 : 0.8, 0)), 0xffb066, 0.07);
+                return;
+            }
+        }
         if (steel) {
             const at = new THREE.Vector3(x + sx * stop, tankUnit.root.position.y + 0.7 + Math.random() * 1.1, z + cz * stop); spawnTracer(this.muzzleAt, at, 0xffb066, 0.07);
             if (tankUnit.alive) tankUnit.bounce(at, sx, cz); else spawnRicochetSparks(at); this.bounces++; return;

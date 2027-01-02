@@ -898,6 +898,7 @@ export function sniperPosts() {
 
 // Solid low obstacles (stone walls, sandbag emplacements, barricade, watchtowers) that the Mark I tank cannot clip through
 export const tankObstacles = [];
+export const BARBED_WIRES = [];
 // Northern Strongpoint Cover
 (function buildCover() {
     const g = new THREE.Group();
@@ -957,6 +958,7 @@ export const tankObstacles = [];
     const wire = [];
     for (const [kx, kz, ry] of [[-2.2, -15.9, 0.1], [2.6, -15.4, -0.12], [12.8, -18.2, -0.5], [-15.4, -18.4, 0.25]]) {
         const c = Math.cos(ry), s = Math.sin(ry), yy = getTerrainHeight(kx, kz);
+        BARBED_WIRES.push({ x: kx, z: kz, c, s, hw: 1.65, hd: 0.65 });
         for (const o of [-1.1, 0, 1.1]) posts.push([kx + c * o, yy + 0.42, kz - s * o, 0.75, 0, 1.15], [kx + c * o, yy + 0.42, kz - s * o, -0.75, 0, 1.15]);
         posts.push([kx, yy + 0.44, kz, 0, Math.PI / 2, 2.9]);
         for (let i = 0; i < 70; i++) for (const j of [i, i + 1]) { const o = -1.4 + j * 0.04, a = j * 0.62; wire.push(new THREE.Vector3(kx + c * o, yy + 0.46 + Math.sin(a) * 0.34, kz - s * o + Math.cos(a) * 0.34)); }
@@ -997,6 +999,7 @@ export const tankObstacles = [];
         if (Math.abs(x - getRoadCenterX(22)) < 5.5) continue;
         posts.push([x, y + 0.45, z, 0.62, 0, 1.25], [x, y + 0.45, z, -0.62, 0, 1.25]);
         if (Math.abs(x + 2.6 - getRoadCenterX(22)) < 5.5 || x + 2.6 > 46) continue;
+        BARBED_WIRES.push({ x: x + 1.3, z: 22 + Math.sin((x + 1.3) * 0.2) * 1.2, c: 1, s: 0, hw: 1.45, hd: 0.7 });
         for (let n = 0; n < 44; n++) wire.push(point(x + n * 2.6 / 44, n * 0.62), point(x + (n + 1) * 2.6 / 44, (n + 1) * 0.62));
         for (const top of [0.85, 0.5]) wire.push(new THREE.Vector3(x, y + top, z), new THREE.Vector3(x + 2.6, getTerrainHeight(x + 2.6, 22 + Math.sin((x + 2.6) * 0.2) * 1.2) + top, 22 + Math.sin((x + 2.6) * 0.2) * 1.2));
     }

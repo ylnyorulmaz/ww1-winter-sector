@@ -219,7 +219,7 @@ export function spawnExplosion(pos, attacker, radius = 6.2, damage = 140, mills 
         if (!u.alive || u.type === 'tank' || u.type === 'mortar') continue;
         const d = Math.hypot(u.root.position.x - pos.x, u.root.position.z - pos.z, (u.root.position.y - pos.y) * 0.8), wall = walled !== !!u.indoors ? 0.3 : 1; // a wall between them takes most of it
         if (d < radius * 1.8) u.scare(15 * (1 - d / (radius * 2)) * (wall < 1 ? 0.6 : 1));
-        if (d < radius) u.takeDamage(damage * (1 - d / (radius * 1.15)) * wall * (u.cover && !(mills && d < 1.35) ? (u.cover === COVER_KIND.nest ? 0.3 : 0.6) : 1) * (u.isProne() ? 0.6 : 1) * (mills && attacker && u.team === attacker.team ? 0.5 : mills && u.team === 'friendly' && (!attacker || attacker.team === 'friendly') ? 0.5 : 1), attacker);
+        if (d < radius) u.takeDamage(damage * (1 - d / (radius * 1.15)) * wall * (u.cover && !(mills && d < 1.35) ? (u.cover === COVER_KIND.nest ? 0.3 : 0.6) : 1) * (u.isProne && u.isProne() ? 0.6 : 1) * (mills && attacker && u.team === attacker.team ? 0.5 : mills && u.team === 'friendly' && (!attacker || attacker.team === 'friendly') ? 0.5 : 1), attacker);
     }
 }
 

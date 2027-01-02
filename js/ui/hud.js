@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MG, MOODS, MOOD_TONE, MORALE_SHAKEN, MORALE_BREAK } from '../units/vehicles.js';
-import { HALF_MAP, MORTAR, SQUADS, TANK_COLOR, fieldGun, heavyGun, mortars, ownGun, squads, state, tankUnit, units } from '../core/state.js';
+import { CAVALRY_COLOR, HALF_MAP, MORTAR, SQUADS, TANK_COLOR, cavalryUnits, fieldGun, heavyGun, mortars, ownGun, squads, state, tankUnit, units } from '../core/state.js';
 import { TAKE_OVER, beginTurn, houseHeldBy, rememberSurvivors, updateBombButton, works } from '../sim/battle.js';
 import { CRATERS, FIRE_TRENCHES, GUN_NEST, HOUSE, biplane, camera, getRoadCenterX, scene, updateCamera } from '../world/world.js';
 import { squadMood, squadOf } from '../units/soldier.js';
@@ -37,7 +37,13 @@ document.getElementById('squad-cards').innerHTML =
         `<span id="squad-${s.no}-doing" class="card-doing"></span>` +
         `</button>`
     ).join('') +
-    `<button id="squad-tank" class="squad-card" style="--squad:${TANK_COLOR.css}" data-tip-title="[5] MARK I TANKI (Iron Duke)" data-tip-body="Tıkla: seç · Çift tıkla veya [5] çift bas: kamerayı tanka odakla. Zırhlı 6-pdr top ve Hotchkiss makineli.">` +
+    `<button id="squad-cavalry" class="squad-card" style="--squad:${CAVALRY_COLOR.css}" data-tip-title="[5] İNGİLİZ SÜVARİ TAKIMI (Hussars)" data-tip-body="Tıkla: seç · Çift tıkla veya [5] çift bas: kamerayı odakla. Hızlı kanat hücumu, nişancı ve sahra topu avcısı. MG 08 ve dikenli telden kaçın!">` +
+    `<span class="card-head"><span style="color:${CAVALRY_COLOR.css}">SÜVARİ</span><span id="squad-cavalry-count" class="text-slate-100">5/5</span></span>` +
+    `<span id="squad-cavalry-pips" class="pips"></span>` +
+    `<span id="squad-cavalry-leader" class="card-leader">19. Hussars</span>` +
+    `<span id="squad-cavalry-doing" class="card-doing">Emir bekliyor</span>` +
+    `</button>` +
+    `<button id="squad-tank" class="squad-card" style="--squad:${TANK_COLOR.css}" data-tip-title="[6] MARK I TANKI (Iron Duke)" data-tip-body="Tıkla: seç · Çift tıkla veya [6] çift bas: kamerayı tanka odakla. Zırhlı 6-pdr top ve Hotchkiss makineli.">` +
     `<span class="card-head"><span style="color:${TANK_COLOR.css}">MARK I</span><span id="squad-tank-count" class="text-slate-100">100%</span></span>` +
     `<span class="card-leader">Iron Duke · Zırhlı</span>` +
     `<span id="squad-tank-doing" class="card-doing">Bekliyor</span>` +
@@ -50,7 +56,7 @@ export const outcomeModal = document.getElementById('outcome-modal');
 export const dropOverlay = document.getElementById('drop-overlay');
 export const glbInput = document.getElementById('glb-input');
 
-// Floating 3D-projected identity badges for selected squads (1..4) and TANK
+// Floating 3D-projected identity badges for selected squads (1..4), SÜVARİ, and TANK
 const badgeEls = new Map();
 function ensureBadge(key, text, color) {
     let el = badgeEls.get(key);
@@ -82,6 +88,22 @@ export function updateUnitBadges() {
         el.style.display = 'inline-flex';
         el.style.left = `${sx}px`;
         el.style.top = `${sy}px`;
+    }
+    const cEl = ensureBadge('cavalry', 'SÜVARİ', CAVALRY_COLOR.css);
+    if (cEl) {
+        const aliveCav = cavalryUnits.filter((u) => u.alive && u.selected);
+        if (aliveCav.length) {
+            let cx = 0, cy = 0, cz = 0;
+            for (const u of aliveCav) { cx += u.root.position.x; cy += u.root.position.y; cz += u.root.position.z; }
+            badgeProj.set(cx / aliveCav.length, cy / aliveCav.length + 3.6, cz / aliveCav.length).project(camera);
+            if (badgeProj.z <= 1) {
+                cEl.style.display = 'inline-flex';
+                cEl.style.left = `${(badgeProj.x * 0.5 + 0.5) * window.innerWidth}px`;
+                cEl.style.top = `${(-badgeProj.y * 0.5 + 0.5) * window.innerHeight}px`;
+            } else cEl.style.display = 'none';
+        } else {
+            cEl.style.display = 'none';
+        }
     }
     const tEl = ensureBadge('tank', 'TANK', TANK_COLOR.css);
     if (tEl) {
@@ -347,6 +369,22 @@ export function drawMinimap() {
         }
     }
 
+    // British Cavalry: bright rose-pink (#f472b6) directional diamonds
+    for (const u of cavalryUnits) {
+        if (!u.alive || !u.root.visible) continue;
+        const cx = toX(u.root.position.x), cy = toY(u.root.position.z);
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(-u.root.rotation.y);
+        c.fillStyle = CAVALRY_COLOR.css;
+        c.strokeStyle = u.selected ? '#ffffff' : '#0f172a';
+        c.lineWidth = u.selected ? 1.2 : 0.8;
+        c.beginPath();
+        c.moveTo(0, -4.0); c.lineTo(2.8, 0); c.lineTo(0, 3.2); c.lineTo(-2.8, 0); c.closePath();
+        c.fill(); c.stroke();
+        c.restore();
+    }
+
     // Mark I Tank: bright orange square
     if (tankUnit) {
         const tx = toX(tankUnit.root.position.x), ty = toY(tankUnit.root.position.z);
@@ -469,6 +507,35 @@ export function updateDossierTooltip() {
             </div>
             <div class="text-[11px] text-slate-300">Mark I tankına doğrudan ateş eder. Piyade, topçu veya tank ateşiyle susturulabilir.</div>
         `;
+    } else if (u.type === 'cavalry') {
+        const hpPct = Math.max(0, Math.round((u.hp / u.maxHp) * 100));
+        const horseStatus = u.inWire ? 'Dikenli telde yaralı!' : u.chargeActive ? 'Dörtnala hücumda' : u.hp < u.maxHp * 0.5 ? 'Yaralı / Yorgun' : 'Dinç & Sağlam';
+        const chargeTxt = state.cavalryChargeCooldown > 0 ? `${Math.ceil(state.cavalryChargeCooldown)} sn` : 'Hazır';
+        html = `
+            <div class="flex items-start justify-between gap-2 border-b border-slate-700/80 pb-1.5 mb-1.5">
+                <div>
+                    <div class="font-bold text-[13px]" style="color:${CAVALRY_COLOR.css}">${u.rank} ${u.name}</div>
+                    <div class="text-[10px] text-amber-300">İngiliz Süvarisi · Kılıç & Karabina</div>
+                    <div class="text-[10px] text-slate-400">${u.regiment}</div>
+                </div>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-pink-900/60 text-pink-200">SÜVARİ</span>
+            </div>
+            <div class="text-[10px] mb-2 space-y-0.5">
+                <div class="text-slate-400">${u.age} yaşında, ${u.home}, ${u.trade}</div>
+                <div class="text-slate-300">At: <strong class="text-amber-200">“${u.horseName}”</strong> · <span class="${u.inWire ? 'text-rose-300 font-bold' : 'text-emerald-300'}">${horseStatus}</span></div>
+            </div>
+            <div class="flex justify-between text-[10px]"><span class="text-slate-400">Sağlık (Binici & At)</span><span class="text-slate-400">Vurduğu: <strong class="text-amber-300">${u.kills}</strong></span></div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full" style="width:${hpPct}%;background:${CAVALRY_COLOR.css}"></div></div>
+            <div class="flex justify-between text-[10px]">
+                <span class="text-slate-400">Moral</span><strong style="color:${moraleColor(u.morale, u.panic)}">${Math.round(u.morale)} · ${moraleWord(u.morale, u.panic)}</strong>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full" style="width:${Math.round(u.morale)}%;background:${moraleColor(u.morale, u.panic)}"></div></div>
+            ${u.moraleFactors.slice(0, 3).map(([label, v]) => `<div class="flex justify-between text-[10px]"><span class="text-slate-400">${label}</span><span class="${v > 0 ? 'text-emerald-300' : 'text-rose-300'}">${v > 0 ? '+' : ''}${v}</span></div>`).join('')}
+            <div class="mt-1.5 pt-1.5 border-t border-slate-700/60 flex justify-between text-[10px] text-slate-400">
+                <span>Şu an: <strong class="text-slate-100">${u.stateLabel}</strong></span>
+                <span>Hücum: <strong class="text-pink-300">${chargeTxt}</strong></span>
+            </div>
+        `;
     } else if (u.type === 'tank') {
         const hpPct = Math.max(0, Math.round((u.hp / u.maxHp) * 100));
         html = `
@@ -573,24 +640,29 @@ export function updateHUD() {
 
     const selArr = Array.from(state.selectedUnits);
     const hasTank = selArr.some(u => u.type === 'tank');
+    const selCav = selArr.filter(u => u.type === 'cavalry');
     const selInf = selArr.filter(u => u.type === 'infantry');
 
-    const chosen = squads.filter(isPicked).map((s) => `${s.no}.`), parts = [...(chosen.length === squads.length && squads.length > 0 ? ['Bütün mangalar'] : chosen.length ? [`${chosen.join(' ve ')} manga`] : []), ...(hasTank ? ['Mark I "Iron Duke"'] : [])];
+    const chosen = squads.filter(isPicked).map((s) => `${s.no}.`), parts = [
+        ...(chosen.length === squads.length && squads.length > 0 ? ['Bütün mangalar'] : chosen.length ? [`${chosen.join(' ve ')} manga`] : []),
+        ...(selCav.length ? [`Süvari (${selCav.length} atlı)`] : []),
+        ...(hasTank ? ['Mark I "Iron Duke"'] : [])
+    ];
     const doing = squads.filter(isPicked).map((s) => squadDoing(s)[0]).filter((v, i, a) => a.indexOf(v) === i).join(', ');
     if (state.pickedMortar && state.pickedMortar.ready) {
         selSummaryEl.textContent = `Stokes Havan Topu · ${state.pickedMortar.stateLabel} · hedefe tıkla`;
     } else {
-        selSummaryEl.textContent = parts.length ? `${parts.join(' + ')} · ${selInf.length} asker${doing ? ' · ' + doing : ''}` : 'Bir manga veya tank seç.';
+        const countPart = selInf.length ? ` · ${selInf.length} piyade` : '';
+        selSummaryEl.textContent = parts.length ? `${parts.join(' + ')}${countPart}${doing ? ' · ' + doing : ''}` : 'Bir manga, süvari veya tank seç.';
     }
     updateSquadCards();
 
-    // Disable (never hide!) infantry-only buttons when only tank is selected -> zero layout shift
-    const tankOnly = hasTank && selInf.length === 0;
+    // Disable (never hide!) infantry-only buttons when only tank/cavalry is selected -> zero layout shift
     const noInf = selInf.length === 0;
     const coverBtn = document.getElementById('btn-cover');
-    if (coverBtn) coverBtn.disabled = tankOnly || noInf || state.phase === 'prep';
+    if (coverBtn) coverBtn.disabled = noInf || state.phase === 'prep';
     const retreatBtn = document.getElementById('btn-retreat');
-    if (retreatBtn) retreatBtn.disabled = (!hasTank && noInf) || state.phase === 'prep';
+    if (retreatBtn) retreatBtn.disabled = (!hasTank && noInf && selCav.length === 0) || state.phase === 'prep';
     btnPromote.disabled = !squads.some((s) => (!s.leader || !s.leader.alive) && s.men.some((u) => u.alive));
     btnBayonet.disabled = noInf || state.bayonetCooldown > 0 || state.phase === 'prep';
     const artyBtn = document.getElementById('btn-arty');
@@ -614,7 +686,7 @@ export function refreshAimBanner() {
 
 export function checkBattleOutcome() {
     if (state.battleEnded) return;
-    const alliedAlive = units.some(u => u.team === 'friendly' && u.type === 'infantry' && u.alive && !u.surrendered);
+    const alliedAlive = units.some(u => u.team === 'friendly' && (u.type === 'infantry' || u.type === 'cavalry') && u.alive && !u.surrendered);
     const enemyAlive = units.some(u => u.team === 'enemy' && u.alive && !u.surrendered && !u.fled);
     if (!alliedAlive) { endBattle(false); return; }
     if (state.phase === 'assault') { if (!enemyAlive || houseHeldBy('friendly')) beginTurn(); return; }
@@ -649,9 +721,9 @@ export function endBattle(victory, rout = false) {
     clearTimeout(outcomeTimer); outcomeTimer = setTimeout(() => { if (state.battleEnded) { outcomeModal.classList.remove('hidden'); outcomeModal.classList.add('flex'); } }, 2400);
 }
 
-// mode: 'all', 'tank', 'infantry'
+// mode: 'all', 'tank', 'cavalry', 'infantry'
 export function selectByFilter(mode) {
-    select(units.filter((u) => mode === 'all' || (mode === 'tank') === (u.type === 'tank')));
+    select(units.filter((u) => mode === 'all' || u.type === mode));
 }
 export function select(list, add = false) {
     if (!add) { for (const u of state.selectedUnits) u.selected = false; state.selectedUnits.clear(); }
@@ -666,6 +738,10 @@ export function focusCameraOn(x, z) {
 export function lookAtSquad(squad) {
     const men = squad.men.filter((u) => u.alive); if (!men.length) return;
     focusCameraOn(men.reduce((n, u) => n + u.root.position.x, 0) / men.length, men.reduce((n, u) => n + u.root.position.z, 0) / men.length);
+}
+export function lookAtCavalry() {
+    const riders = cavalryUnits.filter((u) => u.alive); if (!riders.length) return;
+    focusCameraOn(riders.reduce((n, u) => n + u.root.position.x, 0) / riders.length, riders.reduce((n, u) => n + u.root.position.z, 0) / riders.length);
 }
 export function lookAtTank() {
     if (!tankUnit) return;
@@ -700,6 +776,43 @@ export function updateSquadCards() {
         if (doingEl.textContent !== doingText) doingEl.textContent = doingText;
         doingEl.className = `card-doing${alarm ? ' alarm' : ''}`;
         if (mood && !alarm) doingEl.style.color = MOOD_TONE[mood.tone]; else doingEl.style.color = '';
+    }
+    const cavCard = document.getElementById('squad-cavalry');
+    if (cavCard) {
+        const aliveCav = cavalryUnits.filter((u) => u.alive);
+        const pickedCav = aliveCav.some((u) => u.selected);
+        cavCard.className = `squad-card${pickedCav ? ' on' : ''}${aliveCav.length ? '' : ' gone'}`;
+        const cCount = document.getElementById('squad-cavalry-count');
+        if (cCount) cCount.textContent = `${aliveCav.length}/${cavalryUnits.length || 5}`;
+        const cPips = document.getElementById('squad-cavalry-pips');
+        if (cPips) {
+            if (cPips.childElementCount !== cavalryUnits.length) cPips.innerHTML = cavalryUnits.map(() => '<i></i>').join('');
+            cavalryUnits.forEach((u, i) => {
+                const pip = cPips.children[i];
+                if (!pip) return;
+                const col = u.alive ? moraleColor(u.morale, u.panic) : '#334155';
+                if (pip.style.background !== col) pip.style.background = col;
+            });
+        }
+        const cLeader = document.getElementById('squad-cavalry-leader');
+        if (cLeader) {
+            const lead = aliveCav[0];
+            cLeader.textContent = lead ? `${lead.rank} ${lead.name.split(' ').slice(-1)[0]} · Hussars` : 'Takım dağıldı';
+        }
+        const cDoing = document.getElementById('squad-cavalry-doing');
+        if (cDoing) {
+            let txt = 'Emir bekliyor', alarm = false;
+            if (!aliveCav.length) { txt = 'Şehit düştü'; alarm = true; }
+            else if (aliveCav.some((u) => u.inWire)) { txt = 'Telde takıldı!'; alarm = true; }
+            else if (aliveCav.some((u) => u.panic)) { txt = 'Panikte'; alarm = true; }
+            else if (aliveCav.some((u) => u.chargeActive)) { txt = 'Süvari hücumu!'; }
+            else if (aliveCav.some((u) => u.fallingBack)) { txt = 'Geri çekiliyor'; }
+            else if (aliveCav.some((u) => u.harassMode)) { txt = 'Karabina taciz'; }
+            else if (aliveCav.some((u) => u.speed > 4)) { txt = 'Dörtnala'; }
+            else if (state.cavalryChargeCooldown > 0) { txt = `Hücum ${Math.ceil(state.cavalryChargeCooldown)}s`; }
+            if (cDoing.textContent !== txt) cDoing.textContent = txt;
+            cDoing.className = `card-doing${alarm ? ' alarm' : ''}`;
+        }
     }
     const tankCard = document.getElementById('squad-tank');
     if (tankCard && tankUnit) {

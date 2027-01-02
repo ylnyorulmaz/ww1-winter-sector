@@ -262,6 +262,9 @@ export const sfx = (() => {
         charge:   { max: 1, gap: 2.200 },
         melee:    { max: 4, gap: 0.065 },
         air:      { max: 5, gap: 0.040 },
+        hoof:     { max: 4, gap: 0.075 },
+        horse:    { max: 2, gap: 0.550 },
+        bugle:    { max: 1, gap: 2.400 },
         far:      { max: 2, gap: 1.500 },
         ui:       { max: 3, gap: 0.040 }
     };
@@ -2779,6 +2782,213 @@ export const sfx = (() => {
                 try { drive.disconnect(); } catch (_) {}
                 sp.cleanup();
             }, sp.h.lag + totalDur + 0.06);
+        }
+
+        // =================================================================
+        // BRITISH CAVALRY PROCEDURAL SFX (Hooves in Snow, Equine Whinny, 1916 Bugle)
+        // =================================================================
+
+        // Rhythmic muffled snow/frozen-earth hoofbeat (layered low thud + packed snow crunch)
+        playHoofbeat(at, speedRatio = 0.7) {
+            const release = this._acquire('hoof', false);
+            if (!release) return;
+
+            const ctx = this.ctx;
+            const spd = clamp(speedRatio || 0.7, 0.25, 1.3);
+            const sp = this._spatialOut(at, { gain: 0.26 + spd * 0.20, reverb: 0.16 });
+            const t0 = ctx.currentTime + sp.h.lag;
+
+            // Two quick staggered hoof strikes (gallop pair feel)
+            const strikes = spd > 0.55 ? [0, rand(0.055, 0.082)] : [0];
+            for (let i = 0; i < strikes.length; i++) {
+                const ts = t0 + strikes[i];
+                const pVar = rand(0.88, 1.14);
+
+                // Layer 1: Frozen turf / packed snow hoof thud
+                const thud = ctx.createOscillator();
+                thud.type = 'triangle';
+                thud.frequency.setValueAtTime(this._safeFreq((112 + spd * 24) * pVar), ts);
+                thud.frequency.exponentialRampToValueAtTime(42, ts + 0.052);
+                const thG = ctx.createGain();
+                thG.gain.setValueAtTime(0.001, ts);
+                thG.gain.linearRampToValueAtTime(0.55 * (i === 0 ? 1 : 0.78), ts + 0.004);
+                thG.gain.exponentialRampToValueAtTime(0.001, ts + 0.062);
+                thud.connect(thG); thG.connect(sp.input);
+                thud.start(ts); thud.stop(ts + 0.07);
+
+                // Layer 2: Crisp snow crunch & horseshoe clack
+                const crunch = this._noiseSrc(this.pinkBuf, ts, ts + 0.075);
+                const cBP = ctx.createBiquadFilter();
+                cBP.type = 'bandpass';
+                cBP.frequency.value = this._safeFreq(rand(820, 1550) * pVar);
+                cBP.Q.value = 1.45;
+                const cG = ctx.createGain();
+                cG.gain.setValueAtTime(0.001, ts);
+                cG.gain.linearRampToValueAtTime(0.46 * (i === 0 ? 1 : 0.8), ts + 0.006);
+                cG.gain.exponentialRampToValueAtTime(0.001, ts + 0.068);
+                crunch.connect(cBP); cBP.connect(cG); cG.connect(sp.input);
+            }
+
+            this._scheduleRelease(release, sp.cleanup, sp.h.lag + 0.24);
+        }
+
+        // Procedural formant-filtered horse whinny / distressed snort
+        playHorseWhinny(at, distressed = false) {
+            const release = this._acquire('horse', distressed);
+            if (!release) return;
+
+            const ctx = this.ctx;
+            const sp = this._spatialOut(at, { gain: distressed ? 0.54 : 0.44, reverb: 0.42 });
+            const t0 = ctx.currentTime + sp.h.lag;
+            const dur = distressed ? rand(0.62, 0.88) : rand(0.52, 0.74);
+
+            // Glottal source with equine rapid vibrato (11–14 Hz)
+            const src = ctx.createOscillator();
+            src.type = 'sawtooth';
+            const fTop = distressed ? rand(620, 740) : rand(510, 620);
+            const fBot = distressed ? rand(240, 310) : rand(210, 270);
+            src.frequency.setValueAtTime(this._safeFreq(fTop * 0.82), t0);
+            src.frequency.exponentialRampToValueAtTime(this._safeFreq(fTop), t0 + dur * 0.16);
+            src.frequency.exponentialRampToValueAtTime(this._safeFreq(fBot), t0 + dur);
+
+            const vib = ctx.createOscillator();
+            vib.type = 'sine';
+            vib.frequency.setValueAtTime(rand(11.5, 14.5), t0);
+            const vibG = ctx.createGain();
+            vibG.gain.setValueAtTime(distressed ? 42 : 30, t0);
+            vib.connect(vibG); vibG.connect(src.frequency);
+
+            const drive = ctx.createWaveShaper();
+            drive.curve = this.voiceCurve;
+            src.connect(drive);
+
+            const sum = ctx.createGain();
+            sum.gain.setValueAtTime(0.0001, t0);
+            sum.gain.linearRampToValueAtTime(0.95, t0 + 0.045);
+            sum.gain.setValueAtTime(0.82, t0 + dur * 0.45);
+            sum.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+            sum.connect(sp.input);
+
+            // 3 equine vocal-tract formants (F1/F2/F3)
+            const formants = distressed
+                ? [[680, 5.2, 0.85], [1480, 6.0, 0.75], [2650, 7.5, 0.45]]
+                : [[560, 4.8, 0.85], [1260, 5.6, 0.70], [2350, 7.0, 0.40]];
+            const filters = formants.map(([freq, q, gVal]) => {
+                const bp = ctx.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.frequency.setValueAtTime(this._safeFreq(freq * 1.15), t0);
+                bp.frequency.exponentialRampToValueAtTime(this._safeFreq(freq * 0.78), t0 + dur);
+                bp.Q.value = q;
+                const fg = ctx.createGain();
+                fg.gain.value = gVal;
+                drive.connect(bp); bp.connect(fg); fg.connect(sum);
+                return [bp, fg];
+            });
+
+            // Breathy nostril snort burst at start/end
+            const snort = this._noiseSrc(this.pinkBuf, t0, t0 + dur * 0.55);
+            const sBP = ctx.createBiquadFilter();
+            sBP.type = 'bandpass';
+            sBP.frequency.value = 1150;
+            sBP.Q.value = 1.9;
+            const sG = ctx.createGain();
+            sG.gain.setValueAtTime(0.001, t0);
+            sG.gain.linearRampToValueAtTime(0.28, t0 + 0.03);
+            sG.gain.exponentialRampToValueAtTime(0.001, t0 + dur * 0.52);
+            snort.connect(sBP); sBP.connect(sG); sG.connect(sp.input);
+
+            src.start(t0); src.stop(t0 + dur + 0.03);
+            vib.start(t0); vib.stop(t0 + dur + 0.03);
+
+            this._scheduleRelease(release, () => {
+                try { drive.disconnect(); sum.disconnect(); for (const [a, b] of filters) { a.disconnect(); b.disconnect(); } } catch (_) {}
+                sp.cleanup();
+            }, sp.h.lag + dur + 0.12);
+        }
+
+        // 1916 British Cavalry "Charge!" Brass Bugle Call + Metallic Sabre Draw/Clash
+        playCavalryBugle(at) {
+            const release = this._acquire('bugle', true);
+            if (!release) return;
+
+            const ctx = this.ctx;
+            const sp = this._spatialOut(at, { gain: 0.62, reverb: 0.62 });
+            const t0 = ctx.currentTime + sp.h.lag;
+
+            // Classic British Cavalry Charge motif: G4 -> C5 -> E5 -> G5 (quick) -> E5 -> G5 (held)
+            const notes = [
+                [392.0, 0.00, 0.13],
+                [523.25, 0.14, 0.13],
+                [659.25, 0.28, 0.14],
+                [783.99, 0.43, 0.24],
+                [659.25, 0.69, 0.12],
+                [783.99, 0.82, 0.54]
+            ];
+
+            const brassDrive = ctx.createWaveShaper();
+            brassDrive.curve = this.warmCurve;
+            const bellLP = ctx.createBiquadFilter();
+            bellLP.type = 'lowpass';
+            bellLP.frequency.value = 3200;
+            bellLP.Q.value = 1.6;
+            const bellPeak = ctx.createBiquadFilter();
+            bellPeak.type = 'peaking';
+            bellPeak.frequency.value = 1280;
+            bellPeak.Q.value = 2.4;
+            bellPeak.gain.value = 5.5;
+            brassDrive.connect(bellPeak); bellPeak.connect(bellLP); bellLP.connect(sp.input);
+
+            for (const [freq, off, dur] of notes) {
+                const ts = t0 + off;
+                const te = ts + dur;
+                const o1 = ctx.createOscillator();
+                const o2 = ctx.createOscillator();
+                o1.type = 'sawtooth';
+                o2.type = 'triangle';
+                // Subtle brass lip scoop on attack
+                o1.frequency.setValueAtTime(this._safeFreq(freq * 0.975), ts);
+                o1.frequency.exponentialRampToValueAtTime(this._safeFreq(freq), ts + 0.028);
+                o2.frequency.setValueAtTime(this._safeFreq(freq * 2.002), ts);
+
+                const g = ctx.createGain();
+                g.gain.setValueAtTime(0.0001, ts);
+                g.gain.linearRampToValueAtTime(0.42, ts + 0.022);
+                g.gain.setValueAtTime(0.36, Math.max(ts + 0.03, te - 0.05));
+                g.gain.exponentialRampToValueAtTime(0.0001, te + 0.04);
+
+                const g2 = ctx.createGain();
+                g2.gain.value = 0.24;
+
+                o1.connect(g);
+                o2.connect(g2); g2.connect(g);
+                g.connect(brassDrive);
+
+                o1.start(ts); o1.stop(te + 0.06);
+                o2.start(ts); o2.stop(te + 0.06);
+            }
+
+            // Layered metallic sabre draw & steel shimmer right behind the first brass notes
+            const tsab = t0 + 0.16;
+            const ring1 = ctx.createOscillator();
+            ring1.type = 'sine';
+            ring1.frequency.setValueAtTime(3150, tsab);
+            ring1.frequency.exponentialRampToValueAtTime(2280, tsab + 0.34);
+            const ring2 = ctx.createOscillator();
+            ring2.type = 'sine';
+            ring2.frequency.setValueAtTime(4820, tsab);
+            ring2.frequency.exponentialRampToValueAtTime(3690, tsab + 0.26);
+            const rg = ctx.createGain();
+            rg.gain.setValueAtTime(0.001, tsab);
+            rg.gain.linearRampToValueAtTime(0.16, tsab + 0.014);
+            rg.gain.exponentialRampToValueAtTime(0.001, tsab + 0.36);
+            ring1.connect(rg); ring2.connect(rg); rg.connect(sp.input);
+            ring1.start(tsab); ring1.stop(tsab + 0.38);
+            ring2.start(tsab); ring2.stop(tsab + 0.38);
+
+            this._scheduleRelease(release, () => {
+                try { brassDrive.disconnect(); bellPeak.disconnect(); bellLP.disconnect(); } catch (_) {}
+                sp.cleanup();
+            }, sp.h.lag + 1.65);
         }
     }
 

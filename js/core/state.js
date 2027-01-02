@@ -86,6 +86,14 @@ export const SQUADS = [
     { no: 4, place: 'İhtiyat kanat', rank: 1, color: 0xc084fc, css: '#c084fc' }
 ];
 export const TANK_COLOR = { hex: 0xfb923c, css: '#fb923c' };
+export const CAVALRY_COLOR = { hex: 0xf472b6, css: '#f472b6' };
+export const CAVALRY_TROOP = [
+    { name: 'Edward Cavendish', rank: 'Çvş.', rankLevel: 2, age: 29, home: 'Yorkshire', trade: 'at eğitmeni', horse: 'Bramble', coat: 0x100, exp: 2 },
+    { name: 'Alistair Fraser', rank: 'Onb.', rankLevel: 1, age: 25, home: 'Edinburgh', trade: 'seyis', horse: 'Thistle', coat: 0x0e0, exp: 2 },
+    { name: 'Rupert Thornton', rank: 'Süv.', rankLevel: 0, age: 22, home: 'Kent', trade: 'çiftlik kâhyası', horse: 'Copper', coat: 0x115, exp: 1 },
+    { name: 'Nigel Beaumont', rank: 'Süv.', rankLevel: 0, age: 24, home: 'Devon', trade: 'nalbant', horse: 'Storm', coat: 0x0c8, exp: 1 },
+    { name: 'Colin MacLeod', rank: 'Süv.', rankLevel: 0, age: 21, home: 'Sussex', trade: 'jokey çırağı', horse: 'Ash', coat: 0x0f0, exp: 1 }
+];
 export const RANK_BONUS = [0, 15, 25]; // extra strength of a corporal and a sergeant
 export const RIFLE_RANGE = 26, RIFLE_DAMAGE = 20, RIFLE_HIT = { friendly: 0.32, enemy: 0.66 };
 export const SHELL = { radius: 4.6, damage: 105, spread: 3.2, reload: 6.2 }, TANK_MG = { hit: 0.2, damage: 14 };
@@ -123,6 +131,7 @@ export const state = {
     pickedMortar: null,                     // the mortar pit the player is aiming, if any
     mouseScreen: { x: 0, y: 0 },
     bayonetCooldown: 0,
+    cavalryChargeCooldown: 0,
     bombCooldown: 0, bombsLeft: 20, aimingBomb: false, aimDown: false, aimingArty: false, pickingLeader: false, pointerOnCanvas: true,
     houseGap: 0,                            // the garrison falls back into the house one man at a time
     battleEnded: false,
@@ -165,6 +174,7 @@ export const units = [], unitHitboxes = [];
 export let tankUnit = null;
 export let heavyGun = null, ownGun = null;
 export const squads = [];
+export const cavalryUnits = [];
 export let fieldGun = null;
 export const mortars = [];
 

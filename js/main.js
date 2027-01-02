@@ -4,10 +4,11 @@ import './world/world.js';
 import './render/render.js';
 import './units/soldier.js';
 import './units/vehicles.js';
+import './units/cavalry.js';
 import './ui/hud.js';
 import './sim/battle.js';
 import './ui/input.js';
-import { ctx, attach, ownGun, squads } from './core/state.js';
+import { ctx, attach, cavalryUnits, ownGun, squads } from './core/state.js';
 import * as THREE from 'three';
 import { SHELL, fieldGun, heavyGun, mortars, state, tankUnit, units } from './core/state.js';
 import { SNOW_COUNT, albatros, artilleryLight, balloonAnchor, balloonGroup, bigFlakes, biplane, camera, flickerLights, fogObj, fxLightScale, glowStatic, mist, moonLight, prop, renderer, scene, searchlightPivot, smoke, snowBig, snowGeo, tetherEnd, tetherLine, updateCamera, updateFlashLights, windTime, chimneySources, glow, snowPos, snowSpd, windowGlowMat } from './world/world.js';
@@ -38,6 +39,7 @@ export const SIM_STEP = 1 / 30;
 export function stepBattle(dt) {
     state.time += dt;
     if (state.bayonetCooldown > 0) state.bayonetCooldown = Math.max(0, state.bayonetCooldown - dt);
+    if (state.cavalryChargeCooldown > 0) state.cavalryChargeCooldown = Math.max(0, state.cavalryChargeCooldown - dt);
     tickBombs(dt);
     heavyGun.update(dt); if (ownGun) ownGun.update(dt); for (const m of mortars) { if (m.ready && (!m.man('mortarGunner') || !m.man('mortarLoader'))) manMortar(m); m.update(dt); } state.houseGap -= dt;
     updateSquads(dt); updatePhase(dt); updateRescue(dt); updateFieldGun(dt); updateArty(dt);
@@ -118,7 +120,7 @@ export function animate() {
     camera.updateMatrixWorld(); camRight.setFromMatrixColumn(camera.matrixWorld, 0); camBack.setFromMatrixColumn(camera.matrixWorld, 2);
     sfx.listen(camera.position, state.camTarget, camRight);
     barField.begin(); ringField.begin();
-    for (const u of units) { if ((u.type === 'infantry' || u.type === 'sniper') && (u.alive || u.surrendered)) u.updateBars(); if (u.drawBody) u.drawBody(); }
+    for (const u of units) { if ((u.type === 'infantry' || u.type === 'sniper' || u.type === 'cavalry') && (u.alive || u.surrendered)) u.updateBars(); if (u.drawBody) u.drawBody(); }
     crowds.friendly.flush(); crowds.enemy.flush();
     drawFieldGunBar(); for (const m of mortars) if (m.ready && m.root.visible) drawBar(m.root.position, 1.7, 1, m.hp / m.maxHp, 0x6ee7b7); barField.end(); ringField.end();
     state.moraleHudTimer -= dt; if (state.moraleHudTimer <= 0) { state.moraleHudTimer = 0.3; updateMoraleHUD(); updateSquadCards(); }
@@ -223,6 +225,7 @@ window.oyun = {
     state: ctx.state,
     get units() { return ctx.units; },
     get squads() { return ctx.squads; },
+    get cavalry() { return cavalryUnits; },
     get mortars() { return mortars; },
     spawnSkirmish, startAssault, beginTurn, startCounter, houseHeldBy, readyMade, orderDefend, orderRetreat, triggerGeneralAssault,
     step(sec) {

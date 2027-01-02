@@ -1106,7 +1106,7 @@ export class Sniper {
     pickTarget() {
         let best = null, score = Infinity;
         for (const u of units) {
-            if (u.team !== 'friendly' || u.type !== 'infantry' || !u.alive || u.surrendered || u.panic === 'flee') continue;
+            if (u.team !== 'friendly' || (u.type !== 'infantry' && u.type !== 'cavalry') || !u.alive || u.surrendered || u.panic === 'flee') continue;
             const d = Math.hypot(u.root.position.x - this.root.position.x, u.root.position.z - this.root.position.z);
             if (d > 62 || d < 8 || !(this.postKind === 'roof' || sees(this, u))) continue;
             const open = u.cover || u.indoors || u.isProne && u.isProne() ? 8 : 0;

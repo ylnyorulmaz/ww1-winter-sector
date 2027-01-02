@@ -280,9 +280,9 @@ html, body {
     cursor: pointer;
 }
 
-/* Bottom-Right Fixed-Height Command & Squad Deck (Zero Layout Shift, fits 4 Squads + Tank) */
+/* Bottom-Right Fixed-Height Command & Squad Deck (Zero Layout Shift, fits 4 Squads + Cavalry + Tank) */
 #deck {
-    width: min(830px, calc(100vw - 236px));
+    width: min(920px, calc(100vw - 236px));
 }
 #deck-controls {
     display: grid;

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { HALF_MAP, SQUADS, ZOOM_NEAR, fieldGun, heavyGun, mortars, squads, state, tankUnit, units, viewStart, ZOOM_FAR, onTouch, ownGun, unitHitboxes } from '../core/state.js';
+import { HALF_MAP, SQUADS, ZOOM_NEAR, cavalryUnits, fieldGun, heavyGun, mortars, squads, state, tankUnit, units, viewStart, ZOOM_FAR, onTouch, ownGun, unitHitboxes } from '../core/state.js';
 import { GUN_NEST, HOUSE, camera, fogObj, getTerrainHeight, renderer, scene, snowPoints, updateCamera } from '../world/world.js';
-import { WORKS, appointAt, appointLeader, callArtyAt, issueGroupOrder, issueHouseOrder, manGun, openBuilding, orderBayonetTarget, orderBombTarget, orderCover, orderMortar, orderRetreat, orderSuppressTarget, orderTankMode, placeAt, readyMade, setBombAim, setTool, smartAttackTarget, spawnSkirmish, startAssault, startCounter, throwAtAim, triggerBayonetCharge, triggerGeneralAssault, undoWork, updateBombAim } from '../sim/battle.js';
-import { bindTooltips, btnBayonet, btnBomb, btnPause, btnPromote, closeCtxMenu, container, ctxMenuEl, dossierTooltip, dropOverlay, glbInput, hideCmdTooltip, isCtxMenuOpen, isPicked, lookAtSquad, lookAtTank, marqueeBox, minimapCanvas, minimapToWorld, openCtxMenu, refreshAimBanner, select, selectByFilter, selectSquads, setPaused, showToast, togglePause, updateDossierTooltip } from './hud.js';
+import { WORKS, appointAt, appointLeader, callArtyAt, issueGroupOrder, issueHouseOrder, manGun, openBuilding, orderBayonetTarget, orderBombTarget, orderCavalryCharge, orderCavalryHarass, orderCover, orderMortar, orderRetreat, orderSuppressTarget, orderTankMode, placeAt, readyMade, setBombAim, setTool, smartAttackTarget, spawnSkirmish, startAssault, startCounter, throwAtAim, triggerBayonetCharge, triggerGeneralAssault, undoWork, updateBombAim } from '../sim/battle.js';
+import { bindTooltips, btnBayonet, btnBomb, btnPause, btnPromote, closeCtxMenu, container, ctxMenuEl, dossierTooltip, dropOverlay, glbInput, hideCmdTooltip, isCtxMenuOpen, isPicked, lookAtCavalry, lookAtSquad, lookAtTank, marqueeBox, minimapCanvas, minimapToWorld, openCtxMenu, refreshAimBanner, select, selectByFilter, selectSquads, setPaused, showToast, togglePause, updateDossierTooltip } from './hud.js';
 import { sfx } from '../audio/sfx.js';
 import { useTankModel } from '../units/vehicles.js';
 
@@ -39,15 +39,17 @@ export function raycastAt(cx, cy) {
     return { unitHits: raycaster.intersectObjects(unitHitboxes, false), groundHits: ground ? [ground] : [] };
 }
 
-// The soldier, tank, mortar, or field gun under the pointer, or the closest visible unit within a few pixels
+// The soldier, cavalryman, tank, mortar, or field gun under the pointer, or the closest visible unit within a few pixels
 export const onScreen = new THREE.Vector3();
 export function unitNear(x, y, reach, fits = () => true) {
-    const hits = raycastAt(x, y).unitHits.map((h) => h.object.userData.unit).filter((u) => u && u.alive && fits(u)), man = hits.find((u) => u.type === 'infantry'); if (man) return man;
+    const hits = raycastAt(x, y).unitHits.map((h) => h.object.userData.unit).filter((u) => u && u.alive && fits(u));
+    const man = hits.find((u) => u.type === 'infantry' || u.type === 'cavalry');
+    if (man) return man;
     let best = null, bestD = reach;
     for (const u of units) {
         if (!u.alive || !fits(u) || !u.root.visible || u.type === 'tank') continue;
         if (u.type === 'sniper' && !u.revealed) continue;
-        onScreen.copy(u.root.position); onScreen.y += 0.9; onScreen.project(camera); const d = Math.hypot((onScreen.x * 0.5 + 0.5) * window.innerWidth - x, (-onScreen.y * 0.5 + 0.5) * window.innerHeight - y);
+        onScreen.copy(u.root.position); onScreen.y += u.type === 'cavalry' ? 1.3 : 0.9; onScreen.project(camera); const d = Math.hypot((onScreen.x * 0.5 + 0.5) * window.innerWidth - x, (-onScreen.y * 0.5 + 0.5) * window.innerHeight - y);
         if (d < bestD) { best = u; bestD = d; }
     }
     if (best) return best;
@@ -93,6 +95,7 @@ function targetCoords(targetInfo) {
 function openEnemyContextMenu(x, y, targetInfo) {
     const sel = Array.from(state.selectedUnits).filter((u) => u.alive);
     const hasInf = sel.some((u) => u.type === 'infantry' && !u.role);
+    const hasCav = sel.some((u) => u.type === 'cavalry');
     const hasTank = !!(tankUnit && tankUnit.alive && tankUnit.selected);
     const hasMortar = !!(state.pickedMortar && state.pickedMortar.ready && state.pickedMortar.alive);
     const sections = [];
@@ -108,6 +111,17 @@ function openEnemyContextMenu(x, y, targetInfo) {
                 { label: '💣 El Bombası At', sub: bombSub, disabled: bombs <= 0 || state.bombCooldown > 0, action: () => orderBombTarget(targetInfo) },
                 { label: '⚔ Süngü Hücumu', sub: baySub, disabled: state.bayonetCooldown > 0, action: () => orderBayonetTarget(targetInfo) },
                 { label: '🔥 Baskı Ateşi', sub: 'Moral kırar', action: () => orderSuppressTarget(targetInfo) }
+            ]
+        });
+    }
+    if (hasCav) {
+        const chgSub = state.cavalryChargeCooldown > 0 ? `${Math.ceil(state.cavalryChargeCooldown)} sn` : 'Mızrak & şok';
+        sections.push({
+            label: 'İngiliz Süvari Takımı',
+            items: [
+                { label: '⚔ Süvari Hücumu (Kılıç)', sub: chgSub, disabled: state.cavalryChargeCooldown > 0, action: () => orderCavalryCharge(targetInfo) },
+                { label: '🎯 Karabina ile Taciz', sub: 'Hareketli ateş', action: () => orderCavalryHarass(targetInfo) },
+                { label: '↩ Geri Çekil', sub: 'Hattına dön', action: () => orderRetreat() }
             ]
         });
     }
@@ -200,7 +214,7 @@ export function touchUp(e) {
     const u = unitNear(t.x, t.y, 22, (o) => o.team === 'friendly' && o.type !== 'mortar');
     if (u) {
         const only = u.squad && isPicked(u.squad) && squads.filter(isPicked).length === 1;
-        if (only) pinCard(u); else { pinCard(null); if (u.squad) selectSquads([u.squad]); else select([u]); }
+        if (only) pinCard(u); else { pinCard(null); if (u.squad) selectSquads([u.squad]); else if (u.type === 'cavalry') select(cavalryUnits); else select([u]); }
         return;
     }
     if (state.pinned) { pinCard(null); return; }
@@ -400,13 +414,16 @@ export function bindInput() {
                 const minY = Math.min(e.clientY, state.marqueeStart.y), maxY = Math.max(e.clientY, state.marqueeStart.y);
                 const inBox = (u) => { const p = u.root.position.clone().project(camera), sx = (p.x * 0.5 + 0.5) * window.innerWidth, sy = (-p.y * 0.5 + 0.5) * window.innerHeight; return sx >= minX && sx <= maxX && sy >= minY && sy <= maxY; };
                 const caught = units.filter((u) => u.team === 'friendly' && u.alive && inBox(u));
-                select(units.filter((u) => caught.includes(u) || u.squad && caught.some((o) => o.squad === u.squad)), e.ctrlKey || e.metaKey);
+                const caughtCav = caught.some((o) => o.type === 'cavalry');
+                select(units.filter((u) => caught.includes(u) || (u.squad && caught.some((o) => o.squad === u.squad)) || (caughtCav && u.type === 'cavalry')), e.ctrlKey || e.metaKey);
             } else {
-                // Friendly left-click still selects friendly squad/tank; enemy left-click with units/mortar selected issues Smart Default Attack!
+                // Friendly left-click still selects friendly squad/cavalry/tank; enemy left-click with units/mortar selected issues Smart Default Attack!
                 const u = unitNear(e.clientX, e.clientY, 12, (o) => o.team === 'friendly' && o.type !== 'mortar');
                 if (u) {
                     state.pickedMortar = null;
-                    if (u.squad) selectSquads([u.squad], e.ctrlKey || e.metaKey); else select([u], e.ctrlKey || e.metaKey);
+                    if (u.squad) selectSquads([u.squad], e.ctrlKey || e.metaKey);
+                    else if (u.type === 'cavalry') select(cavalryUnits, e.ctrlKey || e.metaKey);
+                    else select([u], e.ctrlKey || e.metaKey);
                 } else if (state.phase !== 'prep' && (state.selectedUnits.size > 0 || (state.pickedMortar && state.pickedMortar.ready))) {
                     const enemyTarget = pickEnemyTarget(e.clientX, e.clientY, 12);
                     if (enemyTarget) {
@@ -464,10 +481,15 @@ export function bindInput() {
         }
         if (e.code === 'Digit5') {
             state.pickedMortar = null;
-            selectByFilter('tank');
-            handleDoubleTap('Digit5', lookAtTank);
+            select(cavalryUnits, e.shiftKey || e.ctrlKey);
+            handleDoubleTap('Digit5', lookAtCavalry);
         }
-        if (e.code === 'Digit6') { state.pickedMortar = null; selectByFilter('all'); }
+        if (e.code === 'Digit6') {
+            state.pickedMortar = null;
+            selectByFilter('tank');
+            handleDoubleTap('Digit6', lookAtTank);
+        }
+        if (e.code === 'Digit7') { state.pickedMortar = null; selectByFilter('all'); }
         if (e.ctrlKey || e.metaKey) return;
         if (e.code === 'KeyP') appointLeader();
         if (e.code === 'KeyB') triggerBayonetCharge();
@@ -481,7 +503,12 @@ export function bindInput() {
     });
     window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
 
-    // --- Squad & Tank Card Click + Double-Click Focus ---
+    // --- Squad, Cavalry & Tank Card Click + Double-Click Focus ---
+    const cavBtn = document.getElementById('squad-cavalry');
+    if (cavBtn) {
+        cavBtn.addEventListener('click', (e) => { if (!state.paused) select(cavalryUnits, e.shiftKey || e.ctrlKey || e.metaKey); });
+        cavBtn.addEventListener('dblclick', () => { if (!state.paused) { select(cavalryUnits); lookAtCavalry(); } });
+    }
     const tankBtn = document.getElementById('squad-tank');
     tankBtn.addEventListener('click', () => { if (!state.paused) selectByFilter('tank'); });
     tankBtn.addEventListener('dblclick', () => { if (!state.paused) { selectByFilter('tank'); lookAtTank(); } });

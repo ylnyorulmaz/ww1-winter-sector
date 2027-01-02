@@ -138,7 +138,7 @@
 
     <!-- Bottom-Right: Fixed-Height Non-Shifting Squad & Command Deck -->
     <div id="deck" class="fixed bottom-3 right-3 z-20 hud-panel rounded-xl p-3 pointer-events-auto">
-        <div id="squad-cards" class="grid grid-cols-5 gap-1.5"></div>
+        <div id="squad-cards" class="grid grid-cols-6 gap-1.5"></div>
         <div id="sel-summary" class="mt-2 text-[11px] font-mono-tech text-emerald-300 truncate"></div>
 
         <!-- Fixed-Height Action Grid: zero layout shift across all phases & build/orders toggles -->
@@ -146,7 +146,7 @@
             <!-- Left fixed-height grid: swaps cleanly between Orders and Build in the exact same height -->
             <div id="deck-main-grid">
                 <div id="orders" class="cmd-grid font-mono-tech text-[11px]">
-                    <button id="btn-sel-all" class="btn-mil rounded-lg font-semibold text-slate-100" data-tip-title="[6] HEPSİ" data-tip-body="Dört piyade mangasını ve Mark I tankını aynı anda seçer."><span class="key">[6] </span>HEPSİ</button>
+                    <button id="btn-sel-all" class="btn-mil rounded-lg font-semibold text-slate-100" data-tip-title="[7] HEPSİ" data-tip-body="Dört piyade mangasını, İngiliz süvari takımını ve Mark I tankını aynı anda seçer."><span class="key">[7] </span>HEPSİ</button>
                     <button id="btn-cover" class="btn-mil rounded-lg font-bold text-sky-200" data-tip-title="[C] SİPER AL" data-tip-body="Seçili mangayı en yakın krater veya siper hattına yatırır, gelen hasarı azaltır."><span class="key">[C] </span>SİPER AL</button>
                     <button id="btn-retreat" class="btn-mil rounded-lg font-bold text-slate-100" data-tip-title="[R] GERİ ÇEKİL" data-tip-body="Seçili birlikleri kendi siper hattına çekip nefes aldırır ve moralini toparlar."><span class="key">[R] </span>GERİ ÇEKİL</button>
                     <button id="btn-bayonet" class="btn-bayonet rounded-lg font-bold text-rose-50" data-tip-title="[B] SÜNGÜ HÜCUMU" data-tip-body="Siper düdüğüyle seçili piyadeyi yakın dövüş hücumuna kaldırır (14 sn bekleme)."><span class="key">[B] </span><span id="bayonet-label">SÜNGÜ</span></button>
@@ -179,13 +179,13 @@
         </div>
 
         <div id="help-mouse" class="roomy mt-2 pt-1.5 border-t border-slate-700/60 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
-            <span><strong class="text-slate-200">1-4:</strong> manga · <strong class="text-slate-200">5:</strong> tank · <strong class="text-slate-200">6:</strong> hepsi</span>
+            <span><strong class="text-slate-200">1-4:</strong> manga · <strong class="text-slate-200">5:</strong> süvari · <strong class="text-slate-200">6:</strong> tank · <strong class="text-slate-200">7:</strong> hepsi</span>
             <span><strong class="text-slate-200">Düşmana sol tık:</strong> saldır</span>
             <span><strong class="text-slate-200">Düşmana sağ tık:</strong> saldırı menüsü</span>
             <span><strong class="text-slate-200">Esc:</strong> duraklat</span>
         </div>
         <div id="help-touch" class="roomy mt-2 pt-1.5 border-t border-slate-700/60 flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-mono-tech text-slate-400">
-            <span><strong class="text-slate-200">Mangaya dokun:</strong> seç</span><span><strong class="text-slate-200">Yere dokun:</strong> yürüsünler</span><span><strong class="text-slate-200">Düşmana dokun:</strong> ateş</span><span><strong class="text-slate-200">Basılı tut:</strong> asker kartı</span>
+            <span><strong class="text-slate-200">Birliğe dokun:</strong> seç</span><span><strong class="text-slate-200">Yere dokun:</strong> yürüsünler</span><span><strong class="text-slate-200">Düşmana dokun:</strong> ateş</span><span><strong class="text-slate-200">Basılı tut:</strong> asker kartı</span>
         </div>
     </div>
 
@@ -206,14 +206,14 @@
                     <p class="text-slate-300 leading-relaxed">
                         Önce kuzeydeki çiftlik evini ele geçir, ardından 45 saniyede mevziyi kuzeye çevir.
                         <strong class="text-emerald-300">5 savaş boyunca çiftliği tutarsan Zafer</strong>; tüm piyadeni kaybedersen veya <strong class="text-rose-300">çiftlik düşerse Yenilgi</strong>.
-                        Düşman <strong class="text-rose-300">Albatros D.I</strong> hava saldırılarına karşı siper al veya eve sığın!
+                        Düşman <strong class="text-rose-300">Albatros D.I</strong> hava saldırılarına karşı siper al; <strong class="text-pink-300">İngiliz Süvarisi</strong> ile keskin nişancı ve topu kanattan avla!
                     </p>
                 </div>
                 <div class="border-t border-slate-800 pt-2">
                     <div class="font-mono-tech text-[11px] font-bold text-sky-300 uppercase mb-1">Kısayollar & Kontroller</div>
                     <div class="grid grid-cols-2 gap-x-3 gap-y-1 font-mono-tech text-[11px] text-slate-300">
                         <div><strong class="text-slate-100">[1][2][3][4]</strong> Mangalar (2× odak)</div>
-                        <div><strong class="text-slate-100">[5] / [6]</strong> Tank / Tüm birlikler</div>
+                        <div><strong class="text-slate-100">[5] / [6] / [7]</strong> Süvari / Tank / Hepsi</div>
                         <div><strong class="text-slate-100">Sol tık (Düşman)</strong> Akıllı saldırı</div>
                         <div><strong class="text-slate-100">Sağ tık (Düşman)</strong> Saldırı menüsü</div>
                         <div><strong class="text-slate-100">[SPACE]</strong> Başla / Taarruz / Hazırım</div>

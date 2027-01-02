@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { ALLIED_LIVES, ALLIED_NAMES, ENEMY_LIVES, ENEMY_NAMES, FRIENDS, HALF_MAP, MILLS, MORTAR, RIFLE_RANGE, SQUADS, fieldGun, heavyGun, mortars, realNow, setFieldGun, setHeavyGun, setOwnGun, setTankUnit, squads, state, tankUnit, units, onTouch, ownGun, unitHitboxes } from '../core/state.js';
+import { ALLIED_LIVES, ALLIED_NAMES, CAVALRY_TROOP, ENEMY_LIVES, ENEMY_NAMES, FRIENDS, HALF_MAP, MILLS, MORTAR, RIFLE_RANGE, SQUADS, cavalryUnits, fieldGun, heavyGun, mortars, realNow, setFieldGun, setHeavyGun, setOwnGun, setTankUnit, squads, state, tankUnit, units, onTouch, ownGun, unitHitboxes } from '../core/state.js';
 import { COVER_KIND, CRATERS, DUG, FIRE_TRENCHES, GUN_NEST, GroundMarks, HOUSE, bagGeo, biplane, clearLine, clearScenery, coverSpots, fires, flashLight, flat, getRoadCenterX, getTerrainHeight, groundWithoutWorks, insideBuilding, puffTexture, refreshGround, renderer, restoreScenery, sandbagMat, scene, sees, smoke, sniperPosts, updateCamera, woodMat, BARRICADE, buildings, darkWoodMat, glow } from '../world/world.js';
 import { HeavyGun, MarkITank, SHOUTS, SQUAD_EXPERIENCE, StokesMortar, wreckLight } from '../units/vehicles.js';
+import { BritishCavalry, CAVALRY_SHOUTS } from '../units/cavalry.js';
 import { InfantrySoldier, Sniper, crowds, findAttackCoverSpot, findCoverSpot, lossStage, shoutFrom, squadOf } from '../units/soldier.js';
 import { around, clearAirEffects, drawBar, footprints, grenades, mortarBombPool, mortarBombs, scorches, setAirWarning, shockRings, spawnAirBomb, spawnBark, spawnExplosion, spawnFlechetteVolley, spawnImpact, spawnMuzzleFlash, spawnTracer, stains, takeShell, tracers, tracks, updateAirBombs, updateFlechettes, barks, shells } from '../render/render.js';
 import { btnBomb, closeCtxMenu, dossierTooltip, endBattle, outcomeModal, pathLine, phaseTitle, refreshAimBanner, selectSquads, showToast, updateHUD, wpRing, bombCount, bombLabel, phaseGrip, phaseNote } from '../ui/hud.js';
@@ -13,12 +14,13 @@ import { sfx } from '../audio/sfx.js';
 // =========================================================================
 export function clearUnits() {
     for (const u of units) { // free what the last battle put on the graphics card (the soldiers' parts are shared and stay)
+        if (u.type === 'cavalry') { u.dispose(); continue; }
         scene.remove(u.root); if (u.type === 'tank') u.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
         if (u.type === 'sniper') u.dispose();
         if (u.type === 'tank') { u.leftTreadTex.dispose(); u.rightTreadTex.dispose(); u.root.traverse((o) => { if (o.isMesh && o.material.map && o.material.userData.snowAmount) o.material.map.dispose(); }); }
     }
     pinCard(null); closeCtxMenu(); clearAirEffects();
-    units.length = 0; unitHitboxes.length = 0; squads.length = 0; state.selectedUnits.clear(); for (const crowd of Object.values(crowds)) crowd.reset();
+    units.length = 0; unitHitboxes.length = 0; squads.length = 0; cavalryUnits.length = 0; state.selectedUnits.clear(); for (const crowd of Object.values(crowds)) crowd.reset();
     for (const marks of [scorches, stains, footprints, tracks]) marks.clear();
     smoke.items.length = glow.items.length = 0; wreckLight.intensity = 0; for (let i = fires.length - 1; i >= 0; i--) if (tankUnit && fires[i] === tankUnit.fire) fires.splice(i, 1);
     for (const b of barks) b.el.remove(); barks.length = 0;
@@ -136,7 +138,7 @@ export function spawnSkirmish() {
     const carry = state.pending; state.pending = null;
     state.battleNo = carry ? Math.min(5, (state.battleNo || 1) + 1) : 1;
     clearUnits();
-    state.time = 0; state.battleEnded = false; state.endWhy = null; state.stats.shellsFired = 0; state.stats.rallies = 0; state.bayonetCooldown = 0;
+    state.time = 0; state.battleEnded = false; state.endWhy = null; state.stats.shellsFired = 0; state.stats.rallies = 0; state.bayonetCooldown = 0; state.cavalryChargeCooldown = 0;
     state.houseOurs = false; state.wave = 0; state.waveDue = 0; state.waveDeadline = 0; state.reservesIn = false; state.farmLost = 0; state.turnedAt = 0; state.lull = 0;
     state.artyLeft = 2; state.artyDue = null; state.aimingArty = false; state.pointerOnCanvas = true; state.camFocusGoal = null;
     state.bombsLeft = 20;
@@ -152,6 +154,15 @@ export function spawnSkirmish() {
     const startZ = 20;
     setTankUnit(new MarkITank(getRoadCenterX(startZ), startZ));
     units.push(tankUnit);
+
+    // Elite 5-rider British Cavalry Troop (19th Royal Hussars) staged on the eastern flank clear of barbed wire
+    const cavalryOffsets = [[18.5, 25.0], [21.2, 24.5], [23.9, 25.2], [19.8, 27.6], [22.6, 27.8]];
+    CAVALRY_TROOP.forEach((spec, idx) => {
+        const [cx, cz] = cavalryOffsets[idx];
+        const rider = new BritishCavalry(idx, spec, cx, cz);
+        units.push(rider);
+        cavalryUnits.push(rider);
+    });
 
     const friendlyOffsets = [ // four sections of ten: 2. Merkez (0..9), 1. Sol kanat (10..19), 3. Sağ kanat (20..29), 4. İhtiyat kanat (30..39)
         [-6.5, 21], [-4.5, 20.5], [-8.3, 22], [-5.2, 23.8], [-3.2, 24.2], [5.5, 21], [7.3, 20.8], [3.4, 23.2], [6.2, 24.0], [4.0, 24.6],
@@ -581,7 +592,7 @@ export function startPrep() {
 export function startAssault() {
     if (state.phase !== 'prep') return; sfx.init(); openBuilding(false); enterPhase('assault');
     const leaders = squads.map((s) => s.leader).filter(Boolean); if (leaders[0]) { sfx.playTrenchWhistle(leaders[0].root.position); sfx.playCharge(leaders[0].root.position); } for (const u of leaders) { u.gestureTimer = 1.2; shoutFrom(u, SHOUTS.orderMove, 'gold'); }
-    showToast(onTouch() ? 'Mangaya dokun, sonra gideceği yere veya düşmana dokun.' : 'Birlik seç ([1]-[4] manga, [5] tank). Düşmana sol tık: akıllı saldırı · sağ tık: saldırı menüsü.', 8000);
+    showToast(onTouch() ? 'Birliğe dokun, sonra gideceği yere veya düşmana dokun.' : 'Birlik seç ([1]-[4] manga, [5] süvari, [6] tank). Düşmana sol tık: saldır · sağ tık: menü.', 8000);
 }
 export function updatePhase(dt) {
     showPhase(); updateSites(dt);
@@ -660,6 +671,28 @@ export function issueGroupOrder(point, focusEnemy = null) {
         tankUnit.targetPos = focusEnemy ? null : point.clone();
         if (!men.length) spawnBark(tankUnit.root.position, 'Tank ilerliyor!', 'friendly');
     }
+    const cav = sel.filter((u) => u.type === 'cavalry' && u.alive);
+    if (cav.length) {
+        const cx = cav.reduce((s, u) => s + u.root.position.x, 0) / cav.length;
+        const cz = cav.reduce((s, u) => s + u.root.position.z, 0) / cav.length;
+        let fx = point.x - cx, fz = point.z - cz;
+        const flen = Math.hypot(fx, fz);
+        if (flen < 2) { fx = 0; fz = -1; } else { fx /= flen; fz /= flen; }
+        cav.forEach((u, i) => {
+            if (u.panic) return;
+            u.takeOrder();
+            u.focusTarget = focusEnemy;
+            if (!focusEnemy) {
+                const row = i < 3 ? 0 : 1;
+                const col = row === 0 ? (i - 1) : (i - 3.5);
+                const side = col * 2.9, back = row * 2.7;
+                u.targetPos = standable(point.x - fz * side - fx * back, point.z + fx * side - fz * back);
+            } else {
+                u.targetPos = null;
+            }
+        });
+        if (!men.length && !tankUnit?.selected) spawnBark(cav[0].root.position, focusEnemy ? 'Süvari hedefe yöneldi!' : 'Süvari dörtnala!', 'friendly');
+    }
     if (tankUnit && tankUnit.selected && !focusEnemy) {
         const pts = [];
         for (let i = 0; i <= 12; i++) {
@@ -730,7 +763,78 @@ export function smartAttackTarget(targetInfo) {
         pathLine.visible = false;
         if (!men.length) spawnBark(tankUnit.root.position, targetInfo.hard ? '6-pdr top nişan alıyor!' : 'Makineli hedefe kilitlendi!', 'friendly');
     }
+
+    const cav = sel.filter((u) => u.type === 'cavalry' && u.alive && !u.panic);
+    if (cav.length) {
+        const avgDist = cav.reduce((s, u) => s + Math.hypot(u.root.position.x - pos.x, u.root.position.z - pos.z), 0) / cav.length;
+        const goodChargeTarget = targetInfo.kind === 'sniper' || targetInfo.kind === 'fieldGun' || (targetInfo.kind === 'infantry' && avgDist < 24);
+        if (goodChargeTarget && state.cavalryChargeCooldown <= 0) {
+            orderCavalryCharge(targetInfo);
+            return;
+        }
+        // Otherwise flank & harass with Lee-Enfield carbines (warn if MG 08 is active!)
+        for (const u of cav) {
+            u.takeOrder();
+            u.focusTarget = target;
+            u.harassMode = true;
+            u.targetPos = null;
+        }
+        if (targetInfo.kind === 'mg' && heavyGun && heavyGun.ready && heavyGun.man('gunner')) {
+            spawnBark(cav[0].root.position, CAVALRY_SHOUTS.mgDanger[0], 'panic');
+        } else if (!men.length && !tankUnit?.selected) {
+            spawnBark(cav[0].root.position, CAVALRY_SHOUTS.harass[0], 'friendly');
+        }
+    }
     showToast(`Hedef: ${targetInfo.label} — ateş emri verildi.`, 2200);
+}
+
+export function orderCavalryCharge(targetInfo) {
+    if (state.phase === 'prep' || state.paused || !targetInfo) return;
+    sfx.init();
+    if (state.cavalryChargeCooldown > 0) {
+        showToast(`Süvari hücumu için ${Math.ceil(state.cavalryChargeCooldown)} sn bekle.`, 1800);
+        return;
+    }
+    const target = resolveTargetUnit(targetInfo);
+    const cav = [...state.selectedUnits].filter((u) => u.type === 'cavalry' && u.alive && !u.panic);
+    if (!target || !cav.length) return;
+
+    state.cavalryChargeCooldown = 12.0;
+    sfx.playCavalryBugle(cav[0].root.position);
+    sfx.playHorseWhinny(cav[cav.length >> 1].root.position, false);
+
+    for (const u of cav) u.startCharge(target);
+    const barkLine = targetInfo.kind === 'sniper'
+        ? CAVALRY_SHOUTS.sniperHunt[0]
+        : targetInfo.kind === 'fieldGun'
+            ? CAVALRY_SHOUTS.gunHunt[0]
+            : CAVALRY_SHOUTS.charge[0];
+    spawnBark(cav[0].root.position, barkLine, 'gold');
+
+    wpRing.material.color.setHex(0xf472b6);
+    wpRing.position.set(target.root.position.x, getTerrainHeight(target.root.position.x, target.root.position.z) + 0.16, target.root.position.z);
+    wpRing.visible = true;
+    showToast(`SÜVARİ HÜCUMU! Hedef: ${targetInfo.label}`, 2800);
+}
+
+export function orderCavalryHarass(targetInfo) {
+    if (state.phase === 'prep' || state.paused || !targetInfo) return;
+    sfx.init();
+    const target = resolveTargetUnit(targetInfo);
+    const cav = [...state.selectedUnits].filter((u) => u.type === 'cavalry' && u.alive && !u.panic);
+    if (!target || !cav.length) return;
+
+    for (const u of cav) {
+        u.takeOrder();
+        u.focusTarget = target;
+        u.harassMode = true;
+        u.targetPos = null;
+    }
+    spawnBark(cav[0].root.position, CAVALRY_SHOUTS.harass[0], 'friendly');
+    wpRing.material.color.setHex(0xf472b6);
+    wpRing.position.set(target.root.position.x, getTerrainHeight(target.root.position.x, target.root.position.z) + 0.16, target.root.position.z);
+    wpRing.visible = true;
+    showToast(`Karabina ile taciz: ${targetInfo.label}`, 2400);
 }
 
 export function orderSuppressTarget(targetInfo) {
@@ -860,8 +964,10 @@ export function orderDefend() {
     showToast('Savunma! Siperdekiler kuzeye bakıyor, evdekiler kuzey pencerelerine geçiyor.', 3200);
 }
 export function orderRetreat() {
-    sfx.init(); if (state.phase === 'prep') return; const men = pickedMen(), withTank = tankUnit && tankUnit.alive && tankUnit.selected;
-    if (!men.length && !withTank) { showToast('Önce bir manga seç.', 2000); return; }
+    sfx.init(); if (state.phase === 'prep') return;
+    const men = pickedMen(), withTank = tankUnit && tankUnit.alive && tankUnit.selected;
+    const cav = [...state.selectedUnits].filter((u) => u.type === 'cavalry' && u.alive);
+    if (!men.length && !withTank && !cav.length) { showToast('Önce bir birlik seç.', 2000); return; }
     const second = state.phase === 'turn' || state.phase === 'counter';
     const home = coverSpots.filter((s) => s.kind === COVER_KIND.trench && (second ? s.z > 2 && s.z < 18 : s.z > 24)), taken = new Set(); let stubborn = 0;
     if (!home.length) home.push({ x: -8, z: second ? 10 : 27 }, { x: 0, z: second ? 11 : 28 }, { x: 8, z: second ? 10 : 27 });
@@ -875,7 +981,17 @@ export function orderRetreat() {
         if (u.vengeance > 0 || u.mood && u.mood[0] === 'blood') { u.orderLag += 2 + Math.random() * 1.5; if (stubborn++ < 2) shoutFrom(u, u.vengeance > 0 ? SHOUTS.unfinished : SHOUTS.stubborn, 'gold'); } // he does not want to go
     }
     if (withTank) { tankUnit.fireMode = 'auto'; tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(getRoadCenterX(19), 0, 19); }
-    wpRing.visible = false; showToast(men.length ? (second ? 'Geri çekil! İkinci hatta, eski siperlere.' : 'Geri çekil! Siperde toparlanıyorlar.') : 'Tank geri çekiliyor.', 2400);
+    if (cav.length) {
+        cav.forEach((u, i) => {
+            u.takeOrder();
+            u.focusTarget = null;
+            u.fallingBack = true;
+            u.targetPos = standable(19 + (i - 2) * 2.8, second ? 14 : 26);
+        });
+        spawnBark(cav[0].root.position, CAVALRY_SHOUTS.retreat[0], 'friendly');
+    }
+    wpRing.visible = false;
+    showToast(men.length ? (second ? 'Geri çekil! İkinci hatta, eski siperlere.' : 'Geri çekil! Siperde toparlanıyorlar.') : cav.length ? 'Süvari takımı geri çekiliyor.' : 'Tank geri çekiliyor.', 2400);
 }
 
 // First press: everyone advances on the strongpoint. Once the line is close, the next press sends them in: trenches, nest and house, room by room.
@@ -885,17 +1001,21 @@ export function triggerGeneralAssault() {
     if (state.phase === 'counter') { orderDefend(); return; }
     sfx.init();
     const men = [...state.selectedUnits].filter((u) => u.type === 'infantry' && !u.panic && !u.role), tankOn = tankUnit && tankUnit.alive && tankUnit.selected;
-    if (!men.length && !tankOn) { showToast('Önce bir manga veya tank seç.', 2000); return; }
+    const cav = [...state.selectedUnits].filter((u) => u.type === 'cavalry' && u.alive && !u.panic);
+    if (!men.length && !tankOn && !cav.length) { showToast('Önce bir birlik seç.', 2000); return; }
     const close = men.filter((u) => u.root.position.z < 1).length, left = squadOf('enemy').filter((u) => u.alive && !u.surrendered).length;
     if (men.length && (close > men.length * 0.55 || left <= 4 && close)) {
         for (const u of men) { u.takeOrder(); u.targetPos = u.focusTarget = u.post = null; u.hunt = true; }
         if (tankOn) { tankUnit.fireMode = 'auto'; tankUnit.focusTarget = null; tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -8); }
+        if (cav.length) {
+            cav.forEach((u, i) => { u.takeOrder(); u.targetPos = standable(14 + (i - 2) * 2.6, -12); });
+        }
         sfx.playTrenchWhistle(men[0].root.position); sfx.playCharge(men[men.length >> 1].root.position); showToast('SON HAMLE! Siperlere ve eve giriliyor!', 3000); return;
     }
-    if (men.length) {
+    if (men.length || cav.length) {
         issueGroupOrder(new THREE.Vector3(0, getTerrainHeight(0, -7), -7), null);
-        sfx.playTrenchWhistle(men[0].root.position);
-        sfx.playCharge(men[men.length >> 1].root.position);
+        if (men.length) { sfx.playTrenchWhistle(men[0].root.position); sfx.playCharge(men[men.length >> 1].root.position); }
+        else if (cav.length) sfx.playCavalryBugle(cav[0].root.position);
     }
     if (tankOn) { tankUnit.fireMode = 'auto'; tankUnit.targetPos = new THREE.Vector3(-1.5, 0, -4.2); } // just out of reach of the bundled grenades
     showToast('Taarruz: seçili birlikler kuzeye ilerliyor.', 3000);
@@ -1069,14 +1189,14 @@ function applyFlechetteDamage(cx, cz, dirX, dirZ) {
     const yaw = Math.atan2(dirX, dirZ), cos = Math.cos(yaw), sin = Math.sin(yaw);
     const rx = 7.6, rz = 5.6;
     for (const u of units) {
-        if (!u.alive || u.type !== 'infantry' || u.indoors) continue; // Farmhouse roof completely protects men inside!
+        if (!u.alive || (u.type !== 'infantry' && u.type !== 'cavalry') || u.indoors) continue; // Farmhouse roof completely protects men inside!
         const dx = u.root.position.x - cx, dz = u.root.position.z - cz;
         const lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
         const norm = (lx * lx) / (rx * rx) + (lz * lz) / (rz * rz);
         if (norm > 1.0) continue;
         const edge = 1 - norm * 0.45;
         // High damage & heavy panic in the open; trench/prone reduces steel dart exposure
-        const coverMult = u.cover === COVER_KIND.trench ? 0.42 : u.cover ? 0.58 : u.isProne() ? 0.62 : 1.0;
+        const coverMult = u.type === 'cavalry' ? 1.15 : (u.cover === COVER_KIND.trench ? 0.42 : u.cover ? 0.58 : u.isProne() ? 0.62 : 1.0);
         u.scare(18 * edge);
         if (u.underFire) u.underFire(1.2);
         if (Math.random() < 0.72 * coverMult) {
@@ -1205,14 +1325,14 @@ export function updateAlbatrosAI(dt) {
                 spawnImpact(gx, gz);
                 if (a.burstsDone % 2 === 0) sfx.playAirStrafe(_airTracerEnd);
 
-                // Damage & suppress exposed soldiers along strafe line
+                // Damage & suppress exposed soldiers and cavalry along strafe line
                 for (const u of units) {
-                    if (!u.alive || u.type !== 'infantry' || u.indoors) continue;
+                    if (!u.alive || (u.type !== 'infantry' && u.type !== 'cavalry') || u.indoors) continue;
                     const d = Math.hypot(u.root.position.x - gx, u.root.position.z - gz);
                     if (d < 3.4) {
                         u.scare(9);
                         if (u.underFire) u.underFire(0.95);
-                        const coverMult = u.cover === COVER_KIND.trench ? 0.25 : u.cover ? 0.45 : u.isProne() ? 0.42 : 1.0;
+                        const coverMult = u.type === 'cavalry' ? 1.15 : (u.cover === COVER_KIND.trench ? 0.25 : u.cover ? 0.45 : u.isProne() ? 0.42 : 1.0);
                         if (Math.random() < 0.55 * coverMult) u.takeDamage((28 + Math.random() * 20) * coverMult, null);
                     }
                 }
