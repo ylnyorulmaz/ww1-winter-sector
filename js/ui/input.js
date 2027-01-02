@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { HALF_MAP, SQUADS, ZOOM_NEAR, fieldGun, squads, state, tankUnit, units, viewStart, ZOOM_FAR, onTouch, ownGun, unitHitboxes } from '../core/state.js';
+import { HALF_MAP, SQUADS, ZOOM_NEAR, fieldGun, mortars, squads, state, tankUnit, units, viewStart, ZOOM_FAR, onTouch, ownGun, unitHitboxes } from '../core/state.js';
 import { HOUSE, camera, fogObj, getTerrainHeight, renderer, scene, snowPoints, updateCamera } from '../world/world.js';
-import { WORKS, appointAt, appointLeader, callArtyAt, issueGroupOrder, issueHouseOrder, manGun, openBuilding, orderCover, orderRetreat, placeAt, readyMade, setBombAim, setTool, spawnSkirmish, startAssault, startCounter, throwAtAim, triggerBayonetCharge, triggerGeneralAssault, undoWork, updateBombAim } from '../sim/battle.js';
+import { WORKS, appointAt, appointLeader, callArtyAt, issueGroupOrder, issueHouseOrder, manGun, openBuilding, orderCover, orderMortar, orderRetreat, placeAt, readyMade, setBombAim, setTool, spawnSkirmish, startAssault, startCounter, throwAtAim, triggerBayonetCharge, triggerGeneralAssault, undoWork, updateBombAim } from '../sim/battle.js';
 import { btnBayonet, btnBomb, btnPromote, container, dossierTooltip, dropOverlay, glbInput, isPicked, marqueeBox, refreshAimBanner, select, selectByFilter, selectSquads, showToast, updateDossierTooltip } from './hud.js';
 import { sfx } from '../audio/sfx.js';
 import { useTankModel } from '../units/vehicles.js';
@@ -49,6 +49,12 @@ export function unitNear(x, y, reach, fits = () => true) {
         onScreen.copy(u.root.position); onScreen.y += 0.9; onScreen.project(camera); const d = Math.hypot((onScreen.x * 0.5 + 0.5) * window.innerWidth - x, (-onScreen.y * 0.5 + 0.5) * window.innerHeight - y);
         if (d < bestD) { best = u; bestD = d; }
     }
+    if (best) return best;
+    for (const m of mortars) {
+        if (!m.ready || !m.alive || !m.root.visible || !fits(m)) continue;
+        onScreen.copy(m.root.position); onScreen.y += 0.8; onScreen.project(camera); const d = Math.hypot((onScreen.x * 0.5 + 0.5) * window.innerWidth - x, (-onScreen.y * 0.5 + 0.5) * window.innerHeight - y);
+        if (d < bestD) { best = m; bestD = d; }
+    }
     return best || hits[0] || null; // men walking beside the tank come before the tank
 }
 
@@ -57,6 +63,7 @@ export function unitNear(x, y, reach, fits = () => true) {
 export function orderAt(x, y) {
     const foe = unitNear(x, y, onTouch() ? 20 : 8, (u) => u.team === 'enemy' && !u.surrendered), { groundHits } = raycastAt(x, y);
     const gunHit = fieldGun && fieldGun.alive && groundHits[0] && Math.hypot(groundHits[0].point.x - fieldGun.root.position.x, groundHits[0].point.z - fieldGun.root.position.z) < 2.6;
+    if (state.pickedMortar && state.pickedMortar.ready && groundHits[0] && state.phase !== 'prep') { orderMortar(state.pickedMortar, groundHits[0].point.x, groundHits[0].point.z); return; }
     if (gunHit && state.phase !== 'prep') issueGroupOrder(fieldGun.root.position, fieldGun);
     else if (foe && state.phase !== 'prep') issueGroupOrder(foe.root.position, foe);
     else if (state.phase !== 'prep' && raycaster.intersectObject(HOUSE.box, false).length) issueHouseOrder();
@@ -96,7 +103,9 @@ export function touchUp(e) {
     if (state.pickingLeader) { appointAt(t.x, t.y); return; }
     if (state.aimingArty) { callArtyAt(t.x, t.y); return; }
     if (state.tool) { placeAt(t.x, t.y); return; }
-    const u = unitNear(t.x, t.y, 22, (o) => o.team === 'friendly');
+    const pit = unitNear(t.x, t.y, 22, (o) => o.type === 'mortar');
+    if (pit) { state.pickedMortar = pit; showToast('Havan seçildi. Baskı için yere dokun.', 2000); return; }
+    const u = unitNear(t.x, t.y, 22, (o) => o.team === 'friendly' && o.type !== 'mortar');
     if (u) {
         const only = u.squad && isPicked(u.squad) && squads.filter(isPicked).length === 1; // the second tap on a picked squad opens the card of the man under the finger
         if (only) pinCard(u); else { pinCard(null); if (u.squad) selectSquads([u.squad]); else select([u]); }
@@ -157,7 +166,11 @@ export function bindInput() {
         if (state.aimingArty && e.button === 2) { state.aimingArty = false; refreshAimBanner(); return; }
         if (state.tool && e.button === 0) { placeAt(e.clientX, e.clientY); return; } if (state.tool && e.button === 2) { setTool(null); return; }
         if (e.button === 0 && state.aimingBomb) { state.aimDown = true; state.mouseScreen.x = e.clientX; state.mouseScreen.y = e.clientY; updateBombAim(); return; }
-        if (e.button === 0) { state.isMarquee = true; state.marqueeStart = { x: e.clientX, y: e.clientY }; }
+        if (e.button === 0) {
+            const pit = unitNear(e.clientX, e.clientY, 14, (o) => o.type === 'mortar');
+            if (pit) { state.pickedMortar = pit; state.isMarquee = false; showToast('Havan seçildi. Sağ tıkla baskı ateşi ver.', 2200); return; }
+            state.pickedMortar = null; state.isMarquee = true; state.marqueeStart = { x: e.clientX, y: e.clientY };
+        }
         else if (e.button === 2) {
             if (state.aimingBomb) { setBombAim(false); return; }
             orderAt(e.clientX, e.clientY);
@@ -233,9 +246,9 @@ export function bindInput() {
         if (e.code === 'KeyC') orderCover();
         if (e.code === 'KeyR') orderRetreat();
         if (e.code === 'KeyG') setBombAim(!state.aimingBomb);
-        if (e.code === 'Escape') { setBombAim(false); setTool(null); state.aimingArty = false; state.pickingLeader = false; refreshAimBanner(); }
+        if (e.code === 'Escape') { setBombAim(false); setTool(null); state.aimingArty = false; state.pickingLeader = false; state.pickedMortar = null; refreshAimBanner(); }
         if (e.code === 'KeyF' && state.phase !== 'prep') openBuilding(!state.building);
-        const buildKey = ['KeyN', 'KeyZ', 'KeyX', 'KeyV'].indexOf(e.code); if (buildKey >= 0 && state.building) { const kind = Object.keys(WORKS)[buildKey]; if (kind) setTool(state.tool === kind ? null : kind); }
+        const buildKey = ['KeyN', 'KeyZ', 'KeyX', 'KeyV', 'KeyH'].indexOf(e.code); if (buildKey >= 0 && state.building) { const kind = Object.keys(WORKS)[buildKey]; if (kind) setTool(state.tool === kind ? null : kind); }
         if (e.code === 'Space') { e.preventDefault(); triggerGeneralAssault(); }
     });
     window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });

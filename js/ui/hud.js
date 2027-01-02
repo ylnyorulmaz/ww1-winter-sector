@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MG, MOODS, MOOD_TONE, MORALE_SHAKEN, MORALE_BREAK } from '../units/vehicles.js';
-import { SQUADS, heavyGun, squads, state, tankUnit, units, ownGun } from '../core/state.js';
+import { MORTAR, SQUADS, heavyGun, mortars, squads, state, tankUnit, units, ownGun } from '../core/state.js';
 import { TAKE_OVER, beginTurn, houseHeldBy, rememberSurvivors } from '../sim/battle.js';
 import { scene, updateCamera } from '../world/world.js';
 import { squadMood, squadOf } from '../units/soldier.js';
@@ -47,6 +47,7 @@ export function updateMoraleHUD() {
     }
     const line = (g, el, name, silent, color) => { const manned = g.man('gunner'); el.textContent = !g.ready ? `${name}: parçalandı` : !manned ? `${name}: ${silent}` : `${name}: ${Math.max(0, Math.round(g.hp))} can · ${g.reloading > 0 ? 'şerit' : g.rounds + '/' + MG.belt}`; el.style.color = !g.ready || !manned ? '#94a3b8' : g.reloading > 0 ? '#fde68a' : color; };
     if (heavyGun) line(heavyGun, hudGun, 'MG 08', 'susturuldu', '#fb7185'); const own = document.getElementById('hud-own-mg'); if (ownGun && ownGun.base.visible) line(ownGun, own, 'Vickers', 'boşta', '#6ee7b7'); else own.textContent = '';
+    const mortarHud = document.getElementById('hud-own-mortar'); if (mortarHud) { const live = mortars.filter((m) => m.ready); mortarHud.textContent = live.length ? live.map((m) => `Havan: ${Math.max(0, Math.round(m.hp))} can · ${m.stateLabel}`).join(' · ') : ''; mortarHud.style.color = '#6ee7b7'; }
 }
 
 export let cardShown = '';
@@ -69,6 +70,22 @@ export function updateDossierTooltip() {
             <div class="space-y-1 text-[11px]">
                 ${u.crew.map(c => `<div class="flex justify-between"><span class="text-slate-400">${c.role}:</span><span class="text-slate-100">${c.rank} ${c.name}</span></div>`).join('')}
             </div>
+        `;
+    } else if (u.type === 'mortar') {
+        const hpPct = Math.round((u.hp / u.maxHp) * 100);
+        html = `
+            <div class="flex items-start justify-between gap-2 border-b border-slate-700/80 pb-1.5 mb-1.5">
+                <div>
+                    <div class="text-emerald-300 font-bold text-[13px]">Stokes Havan Mevzisi</div>
+                    <div class="text-[10px] text-amber-300">Dolaylı ateş · ${MORTAR.min}–${MORTAR.max} m</div>
+                    <div class="text-[10px] text-slate-400">4. Royal Fusiliers, havan takımı</div>
+                </div>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-900/70 text-emerald-200">BİZDEN</span>
+            </div>
+            <div class="flex justify-between text-[10px]"><span class="text-slate-400">Sağlık</span><span class="text-slate-200">${Math.max(0, Math.round(u.hp))}</span></div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full bg-emerald-400" style="width:${hpPct}%"></div></div>
+            <div class="mt-1.5 pt-1.5 border-t border-slate-700/60 text-[10px] text-slate-400">Şu an: <strong class="text-slate-100">${u.stateLabel}</strong></div>
+            <div class="text-[10px] text-slate-400">Menzil: <strong class="text-slate-100">${MORTAR.min}–${MORTAR.max} m</strong></div>
         `;
     } else if (u.type === 'sniper') {
         const hpPct = Math.round((u.hp / u.maxHp) * 100);
