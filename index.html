@@ -4837,6 +4837,7 @@
             if (pace.shadows) { pace.shadows = false; renderer.shadowMap.enabled = false; moonLight.castShadow = false; }
         }
         let simHold = false;
+        const perfClock = { sim: 0, hud: 0, draw: 0 };
         let frameDt = 0.016, simAcc = 0, shadowTick = 0;
         const SIM_STEP = 1 / 30;
         function stepBattle(dt) {
@@ -4862,8 +4863,11 @@
             if (simHold) { drawFrame(); return; }
             simAcc += Math.min(frame, 0.5);
             let steps = 0;
+            const simT = performance.now();
             while (simAcc >= SIM_STEP && steps < 8) { stepBattle(SIM_STEP); simAcc -= SIM_STEP; steps++; }
             if (steps === 8) simAcc = 0;
+            perfClock.sim = performance.now() - simT;
+            const hudT = performance.now();
             const dt = Math.min(frame, 0.25);
 
             const bayonetText = state.bayonetCooldown > 0 ? `SÜNGÜ ${Math.ceil(state.bayonetCooldown)}s` : 'SÜNGÜ';
@@ -4957,11 +4961,14 @@
             if (state.tool) updateGhost(state.pointerOnCanvas !== false);
             if (state.hoveredUnit) updateDossierTooltip();
             if ((shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
+            perfClock.hud = performance.now() - hudT;
 
+            const drawT = performance.now();
             drawFrame();
+            perfClock.draw = performance.now() - drawT;
         }
 
-        window.oyun = { state, get units() { return units; }, get squads() { return squads; }, spawnSkirmish, startAssault, beginTurn, startCounter, houseHeldBy, readyMade, orderDefend, orderRetreat, triggerGeneralAssault, step(sec) { simHold = true; for (let t = 0; t < sec; t += 0.05) stepBattle(0.05); simHold = false; }, fxInfo() { return { mode: state.fx, window: windowGlowMat.emissiveIntensity, windowTone: windowGlowMat.toneMapped, boost: glow.material.uniforms.boost.value, toneMapping: renderer.toneMapping, exposureSet: Object.prototype.hasOwnProperty.call(tonePass, 'exposure') }; } };
+        window.oyun = { state, get units() { return units; }, get squads() { return squads; }, spawnSkirmish, startAssault, beginTurn, startCounter, houseHeldBy, readyMade, orderDefend, orderRetreat, triggerGeneralAssault, step(sec) { simHold = true; for (let t = 0; t < sec; t += 0.05) stepBattle(0.05); simHold = false; }, fxInfo() { return { mode: state.fx, window: windowGlowMat.emissiveIntensity, windowTone: windowGlowMat.toneMapped, boost: glow.material.uniforms.boost.value, toneMapping: renderer.toneMapping, exposureSet: Object.prototype.hasOwnProperty.call(tonePass, 'exposure') }; }, perf() { const p = ghost.visible ? ghost.position.clone().project(camera) : null; return { ...perfClock, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ghost: p ? { x: (p.x * 0.5 + 0.5) * window.innerWidth, y: (-p.y * 0.5 + 0.5) * window.innerHeight } : null }; } };
         window.onload = () => { spawnSkirmish(); animate(); };
     </script>
 </body>
